@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dragon Overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+      }
+      #root,
+      .stage,
+      .wrap {
+        position: absolute;
+        inset: 0;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .wrap.rainbow {
+        animation: rainbow var(--rb, 6s) linear infinite;
+      }
+      @keyframes rainbow {
+        to {
+          filter: hue-rotate(360deg);
+        }
+      }
+      #cam {
+        position: absolute;
+        box-sizing: border-box;
+        border: 3px dashed rgba(255, 255, 255, 0.55);
+        background: repeating-linear-gradient(
+          45deg,
+          #2a2f3a 0 24px,
+          #232731 24px 48px
+        );
+        color: rgba(255, 255, 255, 0.6);
+        font:
+          600 28px/1 system-ui,
+          sans-serif;
+        display: grid;
+        place-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="m" color-interpolation-filters="sRGB">
+        <feColorMatrix
+          id="mx"
+          type="matrix"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"
+        />
+      </filter>
+    </svg>
+    <div id="root"></div>
+    <script type="module" src="player.js"></script>
+  </body>
+</html>

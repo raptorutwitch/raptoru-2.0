@@ -1,0 +1,215 @@
+/* Dragon Overlay — Studio's screen (docs/DRAGON_OVERLAY.md). The preview is the real OBS page: nothing here restyles it. */
+
+.drg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .drg {
+    grid-template-columns: 1fr;
+  }
+}
+.drg-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.drg-scn iframe {
+  /* Same colour scheme as the page inside: Chromium paints an opaque backdrop behind a mismatched iframe. */
+  color-scheme: normal;
+  display: block;
+  width: 1920px;
+  height: 1080px;
+  border: 0;
+  background: transparent;
+}
+.drg-bar,
+.drg-acts,
+.drg-trow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.drg-bar small {
+  margin-left: 6px;
+  color: var(--ink3);
+  font: 500 11px var(--num);
+}
+.drg-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-height: 18px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.drg-status b {
+  color: var(--ink);
+}
+
+.drg-look {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--sheet);
+}
+.drg-look h3,
+.drg-trig h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.drg-trig h3 small {
+  margin-left: 8px;
+  color: var(--ink3);
+  font-weight: 400;
+}
+.drg-color {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.drg-color input {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+.drg-color span {
+  display: grid;
+  gap: 2px;
+}
+.drg-color small {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.drg-sl {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.drg-sl b {
+  text-align: right;
+  color: var(--ink);
+  font: 500 12px var(--num);
+}
+.drg-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.drg-line > span:first-child {
+  flex: 1;
+}
+.drg-line input[type='color'] {
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: none;
+}
+.drg-line input:disabled {
+  opacity: 0.35;
+}
+.drg-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+.drg-trig {
+  display: grid;
+  gap: 8px;
+}
+.drg-tcard {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+}
+.drg-tcard.is-off {
+  opacity: 0.7;
+}
+.drg-tname {
+  min-width: 180px;
+  flex: 1;
+}
+.drg-trow select,
+.drg-tname,
+.drg-url input,
+.drg-dir input {
+  padding: 5px 8px;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.drg-trow input[type='color'] {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--hair2);
+  border-radius: 6px;
+  background: none;
+}
+.drg-trow .d-fld input {
+  width: 64px;
+}
+.drg-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+.drg-url {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.drg-url span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.drg-url .d-btn {
+  justify-self: start;
+}
+.drg-dir {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.drg-dir input {
+  flex: 1;
+  min-width: 0;
+}
+.drg-warn {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--gold);
+  font-size: 12px;
+}

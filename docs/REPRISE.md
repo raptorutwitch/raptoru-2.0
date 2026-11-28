@@ -8,6 +8,11 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **28/11/2026 — Dragon Overlay** (demande d'Antoni) : nouveau module **Studio seul** (aucun Core, aucune migration,
+> rien de Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) : specs d'export données à Antoni, 2 sources OBS, couleur et
+> effets, animations, déclencheurs préparés **non branchés**. Testé en local ; **ni publié ni installé** : la release de
+> Studio attend la demande d'Antoni. Antoni produit les assets.
+>
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
 >
 > - **Core `8312a535` DÉPLOYÉ** le 27/11 à 18:54 UTC (Chaos dans le Dock OBS, PR #139 ; aucune migration ; retour
