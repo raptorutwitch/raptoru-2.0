@@ -68,6 +68,7 @@ interface State {
     transitionMs: number;
     triggers: Trigger[];
     previewCam: Cam;
+    links: Record<string, { entries: number[]; resume: number }>;
   };
   assets: {
     dir: string;
@@ -86,7 +87,13 @@ interface State {
   };
   status: {
     now: number;
-    timeline: { name: string; startAt: number; endAt: number; by: string }[];
+    timeline: {
+      name: string;
+      startAt: number;
+      endAt: number;
+      by: string;
+      entryFrame: number;
+    }[];
     effects: { patch: Partial<Appearance>; endAt: number; by: string }[];
     pending: { patch: Partial<Appearance>; durationMs: number; by: string }[];
     cooldowns: Record<string, number>;
@@ -242,7 +249,7 @@ export function mountDragonPage(root: HTMLElement) {
               )
               .join('')
           : `<span class="d-muted">Aucune animation ponctuelle : ajoute un dossier à côté de « ${esc(s.idle)} », puis Recharger.</span>`
-      }<span class="d-sp"></span><button type="button" class="d-btn ghost" data-stop="animations">${ic('pause')}Interrompre</button><button type="button" class="d-btn ghost" data-stop="effects">Arrêter les effets</button>`,
+      }<span class="d-sp"></span><button type="button" class="d-btn ghost" data-stop="finish" title="L’animation en cours se termine et rend la main à l’Idle sur sa frame de reprise ; la file est vidée.">Finir proprement</button><button type="button" class="d-btn ghost" data-stop="animations" title="Retour immédiat à la frame 0 de l’Idle (saut visible).">${ic('pause')}Couper</button><button type="button" class="d-btn ghost" data-stop="effects">Arrêter les effets</button>`,
     );
 
     const now = st.status.now;
@@ -253,9 +260,11 @@ export function mountDragonPage(root: HTMLElement) {
       cur
         ? `En cours : <b>${esc(cur.name)}</b> (${secs(cur.endAt - now)} restantes)`
         : `Idle : <b>${esc(s.idle)}</b>`,
-      waiting.length
-        ? `En file : ${waiting.map((e) => esc(e.name)).join(', ')}`
-        : '',
+      ...waiting.map((e, i) =>
+        i === 0 && !cur
+          ? `<b>${esc(e.name)}</b> attend son raccord : frame ${e.entryFrame} de l’Idle, départ dans ${secs(e.startAt - now)}`
+          : `En file : <b>${esc(e.name)}</b> (raccord frame ${e.entryFrame}, départ dans ${secs(e.startAt - now)})`,
+      ),
       ...st.status.effects.map(
         (e) =>
           `Effet : ${esc(patchText(e.patch))} — ${secs(e.endAt - now)} (${esc(byText(e.by))})`,
@@ -302,16 +311,24 @@ export function mountDragonPage(root: HTMLElement) {
           <div class="drg-acts"><button type="button" class="d-btn" data-reload>${ic('repeat')}Recharger les assets</button>${s.assetsDir ? '<button type="button" class="d-btn ghost" data-dir-clear>Revenir aux placeholders</button>' : ''}</div>
           <p class="d-note">${st.assets.scanning ? 'Lecture…' : `${st.assets.placeholders ? '<b>Placeholders</b> (tes assets ne sont pas branchés). ' : ''}${st.assets.canvas ? `Canevas ${st.assets.canvas.w} × ${st.assets.canvas.h} · ` : ''}${st.assets.images} images distinctes.`}</p>
           ${st.assets.animations
-            .map((x) =>
-              numrow(
-                `${x.name}${x.name === s.idle ? ' (Idle)' : ''} — ${x.frames > 1 ? `${x.frames} frames, ${secs(x.durationMs)}` : 'image fixe'}, ${x.layers.join(' + ')}`,
-                fld(
-                  `data-fps="${esc(x.name)}" min="1" max="60" step="1"`,
-                  x.fps,
-                  'i/s',
-                ),
-                'animation fps cadence',
-              ),
+            .map(
+              (x) =>
+                numrow(
+                  `${x.name}${x.name === s.idle ? ' (Idle)' : ''} — ${x.frames > 1 ? `${x.frames} frames, ${secs(x.durationMs)}` : 'image fixe'}, ${x.layers.join(' + ')}`,
+                  fld(
+                    `data-fps="${esc(x.name)}" min="1" max="60" step="1"`,
+                    x.fps,
+                    'i/s',
+                  ),
+                  'animation fps cadence',
+                ) +
+                (x.name === s.idle
+                  ? ''
+                  : row(
+                      `${x.name} : raccords`,
+                      `<span class="drg-link">entre à la place de la frame ${fld(`data-entries="${esc(x.name)}" placeholder="0" title="Frames de l’Idle (n° de fichier) où l’animation peut démarrer : 0, 12, 24"`, (s.links[x.name]?.entries ?? [0]).join(', '), '', '', 'text')} · reprise ${fld(`data-resume="${esc(x.name)}" min="0" step="1" title="Frame de l’Idle affichée juste après la dernière frame"`, s.links[x.name]?.resume ?? 0)}</span>`,
+                      'raccord entree reprise transition idle',
+                    )),
             )
             .join('')}
           ${row(
@@ -468,7 +485,34 @@ export function mountDragonPage(root: HTMLElement) {
         send('/api/dragon/settings', { transitionMs: Number(el.value) }),
       );
     else if (el.dataset.t !== undefined) editTrigger(el);
-    else if (el.dataset.fps)
+    else if (
+      el.dataset.entries !== undefined ||
+      el.dataset.resume !== undefined
+    ) {
+      const name = el.dataset.entries ?? el.dataset.resume!;
+      const box = root.querySelector<HTMLInputElement>(
+        `[data-entries="${CSS.escape(name)}"]`,
+      );
+      const res = root.querySelector<HTMLInputElement>(
+        `[data-resume="${CSS.escape(name)}"]`,
+      );
+      const entries = (box?.value ?? '0')
+        .split(/[\s,;]+/)
+        .filter(Boolean)
+        .map(Number);
+      void run(
+        null,
+        () =>
+          send('/api/dragon/settings', {
+            links: { [name]: { entries, resume: Number(res?.value ?? 0) } },
+          }),
+        'Raccords enregistrés',
+        {
+          invalid_links:
+            'Raccords : des numéros de frame entiers (ex. 0, 12, 24).',
+        },
+      );
+    } else if (el.dataset.fps)
       void run(
         null,
         () =>

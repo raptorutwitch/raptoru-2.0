@@ -1,0 +1,196 @@
+// Dragon Visual Lab — pure precomputation and compositing maths (docs/DRAGON_OVERLAY.md § 7). No DOM: the lab page
+// and the Node tests use the same code. Everything here is "précalculable": computed once per distinct drawing,
+// never per displayed frame.
+
+/** Separable box blur of a Float32 map (w×h), `passes` times (3 passes ≈ a gaussian). */
+export function blur(src, w, h, r, passes = 3) {
+  let a = Float32Array.from(src);
+  let b = new Float32Array(a.length);
+  const n = 2 * r + 1;
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) {
+      let s = 0;
+      const row = y * w;
+      for (let x = -r; x <= r; x++)
+        s += a[row + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) {
+        b[row + x] = s / n;
+        s += a[row + Math.min(w - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let y = -r; y <= r; y++)
+        s += b[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) {
+        a[y * w + x] = s / n;
+        s +=
+          b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x];
+      }
+    }
+  }
+  return a;
+}
+
+/**
+ * Chamfer (3-4) distance, in pixels, from every pixel to the nearest "seed" pixel (seed[i] = 1). `owner` (optional,
+ * Uint8) carries, for each pixel, the label of its nearest seed (the halo's front/back split).
+ */
+export function distance(seed, w, h, owner = null) {
+  const INF = 1e9;
+  const d = new Float32Array(w * h);
+  for (let i = 0; i < d.length; i++) d[i] = seed[i] ? 0 : INF;
+  const own = owner ? Uint8Array.from(owner) : null;
+  const relax = (i, j, c) => {
+    if (d[j] + c < d[i]) {
+      d[i] = d[j] + c;
+      if (own) own[i] = own[j];
+    }
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (x > 0) relax(i, i - 1, 3);
+      if (y > 0) {
+        relax(i, i - w, 3);
+        if (x > 0) relax(i, i - w - 1, 4);
+        if (x < w - 1) relax(i, i - w + 1, 4);
+      }
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if (x < w - 1) relax(i, i + 1, 3);
+      if (y < h - 1) {
+        relax(i, i + w, 3);
+        if (x < w - 1) relax(i, i + w + 1, 4);
+        if (x > 0) relax(i, i + w - 1, 4);
+      }
+    }
+  for (let i = 0; i < d.length; i++) d[i] /= 3;
+  return { d, owner: own };
+}
+
+/** Half-resolution average (maps are smooth: half the memory, a quarter of the work). */
+export function half(src, w, h) {
+  const W = w >> 1;
+  const H = h >> 1;
+  const out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = 2 * y * w + 2 * x;
+      out[y * W + x] = (src[i] + src[i + 1] + src[i + w] + src[i + w + 1]) / 4;
+    }
+  return { map: out, w: W, h: H };
+}
+
+/** Union coverage of stacked materials (fill, then eye, then line): 1 - Π(1 - a). */
+export const cover = (l, f, e) => 1 - (1 - l) * (1 - f) * (1 - e);
+
+/**
+ * The maps of one group (front or back) for one drawing, at half resolution, packed RGBA8:
+ * R = silhouette blurred (r≈8 px: shading offsets), G = inside distance (px / 32), B = silhouette blurred wide
+ * (r≈20 px: volume), A = line blurred (r≈4 px: line glow).
+ */
+export function groupMaps(L, S, w, h) {
+  const s = half(S, w, h);
+  const l = half(L, w, h);
+  const b1 = blur(s.map, s.w, s.h, 4);
+  const b2 = blur(s.map, s.w, s.h, 10);
+  const lb = blur(l.map, l.w, l.h, 2);
+  const outside = new Uint8Array(s.map.length);
+  for (let i = 0; i < outside.length; i++) outside[i] = s.map[i] < 0.5 ? 1 : 0;
+  const din = distance(outside, s.w, s.h).d;
+  const out = new Uint8Array(s.map.length * 4);
+  for (let i = 0; i < s.map.length; i++) {
+    out[i * 4] = b1[i] * 255;
+    out[i * 4 + 1] = Math.min(255, ((din[i] * 2) / 32) * 255);
+    out[i * 4 + 2] = b2[i] * 255;
+    out[i * 4 + 3] = Math.min(1, lb[i] * 1.5) * 255;
+  }
+  return { data: out, w: s.w, h: s.h };
+}
+
+/** Signed distance (full-resolution px, −32…96) ↔ one byte. */
+export const sdByte = (sd) =>
+  Math.round((Math.min(96, Math.max(-32, sd)) + 32) * (255 / 128));
+export const byteSd = (v) => (v * 128) / 255 - 32;
+
+/**
+ * The maps of the WHOLE dragon (head + tail + body) for one frame, half resolution, RGBA8: R = signed distance to
+ * the union silhouette (outside > 0, inside < 0; sdByte), G = which source owns that halo pixel (255 front, 0 back),
+ * B = union blurred (light and shade bands), A = union coverage. Every edge effect follows this one silhouette: the
+ * head's inner edge against the body is never drawn as an edge (one object).
+ */
+export function unionMaps(Sf, Sb, w, h) {
+  const f = half(Sf, w, h);
+  const b = half(Sb, w, h);
+  const n = f.map.length;
+  const ins = new Uint8Array(n);
+  const outs = new Uint8Array(n);
+  const label = new Uint8Array(n);
+  const u = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    u[i] = Math.max(f.map[i], b.map[i]);
+    ins[i] = u[i] >= 0.5 ? 1 : 0;
+    outs[i] = 1 - ins[i];
+    label[i] = f.map[i] >= b.map[i] ? 1 : 0;
+  }
+  const { d: dout, owner } = distance(ins, f.w, f.h, label);
+  const { d: din } = distance(outs, f.w, f.h);
+  const ub = blur(u, f.w, f.h, 6);
+  const out = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    out[i * 4] = sdByte((dout[i] - din[i]) * 2);
+    out[i * 4 + 1] = owner[i] ? 255 : 0;
+    out[i * 4 + 2] = ub[i] * 255;
+    out[i * 4 + 3] = u[i] * 255;
+  }
+  return { data: out, w: f.w, h: f.h };
+}
+
+// --- Compositing (mirrored in the shader) -----------------------------------------------------------------------
+// One object, two OBS sources, the real webcam between them. The dragon is first flattened OPAQUELY (head and tail
+// over the body by their coverage, like After Effects at 100 %), then made transparent once by an opacity map τ (the
+// global opacity × the opacity of the material on top: fill, line, eye). With Sf the front's coverage, τf / τb the
+// opacity of the front's / back's material, the back source must carry
+//     k = τb · (1 − Sf) / (1 − τf · Sf)
+// of the body: OBS's "front over (back over background)" then equals "the flattened dragon at τ over the background"
+// at every pixel and every frame. Under the head (Sf = 1) k = 0 at any opacity: a hidden line stays hidden, no
+// double opacity. On the head's anti-aliased edge at 100 % k = 1: no seam.
+
+/** The back source's factor for one pixel (corrected mode). */
+export function backFactor(tauF, tauB, frontCover) {
+  const den = 1 - tauF * frontCover;
+  return den < 1e-4 ? 0 : (tauB * (1 - frontCover)) / den;
+}
+
+/** OBS stacking of premultiplied layers over an opaque background colour (one channel): back, then front. */
+export function obsStack(bg, back, front) {
+  const x = back.p + (1 - back.a) * bg;
+  return front.p + (1 - front.a) * x;
+}
+
+/**
+ * The reference: the opaque flattening (front coverage `sf` over back coverage `sb`, colours `cf`, `cb`) made
+ * transparent by the opacity of each material (`tf`, `tb`, global opacity included), over the background.
+ */
+export function objectOver(bg, { cf, sf, tf, cb, sb, tb }) {
+  const p = tf * sf * cf + tb * (1 - sf) * sb * cb;
+  const a = tf * sf + tb * (1 - sf) * sb;
+  return p + (1 - a) * bg;
+}
+
+/** The two sources' premultiplied outputs for one pixel: corrected, or naive (each part transparent on its own). */
+export function sources({ cf, sf, tf, cb, sb, tb }, naive = false) {
+  if (naive)
+    return {
+      back: { p: tb * sb * cb, a: tb * sb },
+      front: { p: tf * sf * cf, a: tf * sf },
+    };
+  const k = backFactor(tf, tb, sf);
+  return {
+    back: { p: k * sb * cb, a: k * sb },
+    front: { p: tf * sf * cf, a: tf * sf },
+  };
+}

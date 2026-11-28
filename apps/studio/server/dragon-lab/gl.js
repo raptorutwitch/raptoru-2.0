@@ -1,0 +1,394 @@
+// Dragon Visual Lab — WebGL2 renderer. One canvas, one context, every panel drawn into its own viewport, four
+// passes per panel exactly like OBS stacks them: background, BACK source (body), the real webcam, FRONT source
+// (webcam frame, then head + tail). The shader never stores a colour: base colour, shades, light, grain, halo and the
+// eye are derived at draw time from the artist's masks (line, fill, eye) and precomputed maps — recolourable.
+
+export const P = [
+  'cel1',
+  'cel2',
+  'highlight',
+  'lightAngle',
+  'celOffset',
+  'celSoft',
+  'grain',
+  'pool',
+  'paper',
+  'pencil',
+  'lineVar',
+  'boil',
+  'halo',
+  'haloRadius',
+  'wisps',
+  'inner',
+  'rim',
+  'fresnel',
+  'fillAlpha',
+  'lineAlpha',
+  'flow',
+  'dissipate',
+  'lineGlow',
+  'lumLine',
+  'eyeGlow',
+  'opacity',
+];
+export const FP = [
+  'thickness',
+  'radius',
+  'opacity',
+  'glow',
+  'diffusion',
+  'speed',
+  'pulse',
+  'length',
+  'organic',
+  'sync',
+];
+
+const VS = `#version 300 es
+in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
+
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+out vec4 o;
+uniform vec4 uPanel; uniform vec4 uView; uniform vec4 uCrop; uniform vec4 uCam;
+uniform int uMode; uniform int uBg; uniform int uCamKind; uniform int uNaive; uniform int uAE;
+uniform float uTime; uniform float uSeedF; uniform float uSeedB;
+uniform sampler2DArray tF0; uniform sampler2DArray tB0; uniform sampler2DArray tFM; uniform sampler2DArray tBM;
+uniform sampler2DArray tU; uniform sampler2DArray tAF; uniform sampler2DArray tAB;
+uniform float uLF; uniform float uLB; uniform float uLU; uniform float uLA; uniform float uLAB;
+uniform vec3 uColor; uniform vec3 uEye; uniform float uP[${P.length}];
+uniform int uFrameMode; uniform vec3 uFrameColor; uniform float uF[${FP.length}];
+${P.map((n, i) => `#define ${n.toUpperCase()} uP[${i}]`).join('\n')}
+${FP.map((n, i) => `#define F_${n.toUpperCase()} uF[${i}]`).join('\n')}
+
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= .5; } return s; }
+float luma(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+
+vec2 cuv(vec2 p){ return (p - uCrop.xy) / uCrop.zw; }
+bool inside(vec2 uv){ return uv.x >= 0. && uv.y >= 0. && uv.x <= 1. && uv.y <= 1.; }
+vec4 at(sampler2DArray t, float layer, vec2 p){ vec2 uv = cuv(p); return inside(uv) ? texture(t, vec3(uv, layer)) : vec4(0.); }
+// The whole-dragon map outside the crop: far from the dragon (no halo, no shade), never "inside".
+vec4 atU(vec2 p){ vec2 uv = cuv(p); return inside(uv) ? texture(tU, vec3(uv, uLU)) : vec4(1., 0., 0., 0.); }
+
+// --- Colours derived from the base colour (never stored) ---------------------------------------------------
+vec3 lineCol(vec3 C){ vec3 dark = C * vec3(.69, .69, .74); vec3 light = mix(C, vec3(1.), .55);
+  return mix(dark, light, smoothstep(.2, .07, luma(C))); }               // a very dark dragon keeps a readable line
+vec3 shadeCol(vec3 C, float k){ vec3 d = C * (1. - .27 * k); return mix(d, d * vec3(.84, .9, 1.1), .7); } // cooler
+vec3 lightCol(vec3 C, float k){ return mix(C, vec3(1., .985, .95), .45 * k); }                            // warmer
+vec3 glowCol(vec3 C){ vec3 c = mix(C, vec3(1.), .25); return c / max(.35, max(c.r, max(c.g, c.b))) * .95; }
+
+// pm / cover: the opaque flattening (premultiplied by coverage); tau: the opacity of the material on top (fill, eye,
+// line); epm / ea: light behind the drawing (halo, line glow, eye glow), premultiplied.
+struct G { vec3 pm; float cover; float tau; vec3 epm; float ea; };
+
+// One source's half of the dragon: fill, eye, line at full opacity (one flattened drawing), its share of the halo.
+G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, bool front){
+  G g; g.pm = vec3(0.); g.tau = 1.; g.epm = vec3(0.); g.ea = 0.;
+  vec4 t = at(t0, layer, p);
+  vec4 u = atU(p);
+  g.cover = t.a;
+  float sd = u.r * 128. - 32.; // signed distance to the whole dragon (prep.js sdByte)
+  float dout = max(sd, 0.), din = max(-sd, 0.);
+  bool own = (u.g > .5) == front;
+  float halo = 0.;
+  if (HALO > 0. && own && u.a < .99) {
+    float h = HALO * exp(-dout / max(2., HALORADIUS)) * (1. - u.a);
+    h *= mix(1., .35 + 1.3 * fbm(p * .018 + vec2(0., -uTime * .07)), WISPS);
+    halo = clamp(h, 0., 1.);
+  }
+  if (t.a <= 0.002 && halo <= 0.002 && LINEGLOW <= 0.) return g;
+  vec4 m = at(tm, layer, p);
+  vec3 C = uColor;
+  // Line: optional boil (on the line only, changes with the drawing), thickness variation, pencil grain, paper.
+  float L = t.r;
+  if (BOIL > 0.) { vec2 off = (vec2(vnoise(p * .045 + seed * 13.1), vnoise(p * .045 + seed * 7.7 + 3.1)) - .5) * 2.4 * BOIL;
+    L = at(t0, layer, p + off).r; }
+  if (LINEVAR > 0.) { float thr = mix(.5, .22 + .5 * vnoise(p * .018 + 5.), LINEVAR); L = mix(L, smoothstep(thr - .2, thr + .2, L), LINEVAR); }
+  if (PENCIL > 0.) { vec2 q = mat2(.8, .6, -.6, .8) * p; float pen = fbm(q * vec2(.9, .22));
+    L *= mix(1., (.5 + .65 * pen) * (.82 + .18 * step(.25, hash(floor(p * .7)))), PENCIL); }
+  float paper = .5 * fbm(vec2(p.x * .11, p.y * .028)) + .5 * fbm(vec2(p.x * .028, p.y * .11));
+  if (PAPER > 0.) L *= 1. - PAPER * .3 * smoothstep(.55, .3, paper);
+  float F = t.g, E = t.b;
+  // Fill: cel bands from the blurred silhouette seen from the light, light, grain, paper.
+  vec3 c = C;
+  float ang = radians(LIGHTANGLE); vec2 ld = vec2(cos(ang), sin(ang));
+  if (CEL1 > 0. || CEL2 > 0.) {
+    float s1 = 1. - atU(p - ld * CELOFFSET).b;
+    float b1 = smoothstep(.5 - CELSOFT, .5 + CELSOFT, s1);
+    c = mix(c, shadeCol(C, 1.), CEL1 * b1);
+    float s2 = 1. - atU(p - ld * CELOFFSET * 2.1).b;
+    c = mix(c, shadeCol(C, 1.9), CEL2 * b1 * smoothstep(.5 - CELSOFT, .5 + CELSOFT, s2));
+  }
+  if (HIGHLIGHT > 0.) { float s = 1. - atU(p + ld * CELOFFSET * .55).b;
+    c = mix(c, lightCol(C, 1.), HIGHLIGHT * smoothstep(.5 - CELSOFT, .5 + CELSOFT, s) * smoothstep(1., 3.5, din)); }
+  if (INNER > 0.) c = mix(c, mix(C, vec3(1.), .62), INNER * .85 * smoothstep(2., 28., din));
+  if (RIM > 0.) c = mix(c, mix(C, vec3(1.), .72), RIM * (1. - smoothstep(1.2, 6., din)));
+  if (GRAIN > 0.) { float g1 = fbm(p * .045), g2 = vnoise(p * .55 + 9.);
+    c *= 1. + GRAIN * (.17 * (g1 - .5) - .11 * smoothstep(.6, .92, g2)); }
+  if (POOL > 0.) c *= 1. - POOL * .24 * (1. - smoothstep(1., 7., din));
+  if (PAPER > 0.) c *= 1. - PAPER * .15 * (1. - paper) - PAPER * .04 * hash(floor(p * .5));
+  // Materials: fill opacity, opaque edges (fresnel), slow ectoplasm flow, dissipation.
+  float fa = FILLALPHA;
+  fa = mix(fa, 1., FRESNEL * (1. - smoothstep(1., 13., din)));
+  if (FLOW > 0.) fa *= mix(1., .42 + .85 * fbm(p * .012 + vec2(uTime * .03, -uTime * .11)), FLOW);
+  float diss = 1.;
+  if (DISSIPATE > 0.) diss = 1. - DISSIPATE * (1. - smoothstep(0., 12., din)) * smoothstep(.42, .78, fbm(p * .028 + vec2(uTime * .04, -uTime * .02)));
+  fa = clamp(fa * diss, 0., 1.);
+  float la = clamp(LINEALPHA * mix(1., diss, .6), 0., 1.);
+  vec3 lc = mix(lineCol(C), mix(C, vec3(1.), .6), LUMLINE);
+  vec3 eye = uEye;
+  if (EYEGLOW > 0.) eye = mix(eye, vec3(1.), .5 * EYEGLOW);
+  // Opaque flattening (coverage): fill, then eye, then line. The opacity of each material goes to tau, applied once.
+  float wl = L, we = E * (1. - L), wf = F * (1. - E) * (1. - L);
+  float S = wl + we + wf;
+  g.pm = lc * wl + eye * we + c * wf;
+  g.cover = S;
+  g.tau = S > 1e-4 ? (wl * la + we + wf * fa) / S : 1.;
+  // Light behind the drawing: line glow, eye glow, halo (outside the silhouette only).
+  float e = 0.;
+  if (LINEGLOW > 0.) e += LINEGLOW * m.a * .8;
+  if (EYEGLOW > 0. && front) { float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .785; s += at(t0, layer, p + vec2(cos(an), sin(an)) * 5.).b; }
+    e += EYEGLOW * s / 8. * .9; }
+  e = clamp(e + halo, 0., 1.);
+  g.epm = glowCol(C) * e; g.ea = e;
+  return g;
+}
+
+// Naive transparency: every layer at the opacity on its own (what stacking transparent PNGs does).
+G naive(sampler2DArray t0, float layer, vec2 p, float alpha, out float a){
+  G g; vec4 t = at(t0, layer, p); g.cover = t.a; g.tau = 1.; g.epm = vec3(0.); g.ea = 0.;
+  vec3 C = uColor;
+  float af = t.g * alpha, ae = t.b * alpha, al = t.r * alpha;
+  vec3 pm = C * af; a = af;
+  pm = uEye * ae + pm * (1. - ae); a = ae + a * (1. - ae);
+  pm = lineCol(C) * al + pm * (1. - al); a = al + a * (1. - al);
+  g.pm = pm; return g;
+}
+
+// --- Webcam frame ----------------------------------------------------------------------------------------------
+float sdRR(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+// Arc-length position (0…1, clockwise from the top-left) of the nearest point of the rounded rectangle.
+float perim(vec2 p, vec2 b, float r){
+  float sx = 2. * (b.x - r), sy = 2. * (b.y - r), q = 1.5707963 * r, T = 2. * sx + 2. * sy + 4. * q;
+  vec2 c = b - r; vec2 d = abs(p) - c; float s;
+  if (d.x > 0. && d.y > 0.) {
+    if (p.x > 0. && p.y < 0.) s = sx + (atan(p.y + c.y, p.x - c.x) + 1.5707963) * r;
+    else if (p.x > 0.) s = sx + q + sy + atan(p.y - c.y, p.x - c.x) * r;
+    else if (p.y > 0.) s = 2. * sx + 2. * q + sy + (atan(p.y - c.y, p.x + c.x) - 1.5707963) * r;
+    else s = 2. * sx + 2. * sy + 3. * q + (atan(p.y + c.y, p.x + c.x) + 3.1415927) * r;
+  } else if (d.x > d.y) s = p.x > 0. ? sx + q + (p.y + c.y) : 2. * sx + sy + 3. * q + (c.y - p.y);
+  else s = p.y < 0. ? p.x + c.x : sx + 2. * q + sy + (c.x - p.x);
+  return fract(s / T);
+}
+vec4 webcamFrame(vec2 p, float px){
+  if (uFrameMode == 0) return vec4(0.);
+  vec2 half_ = uCam.zw * .5; vec2 q = p - (uCam.xy + half_);
+  float R = F_RADIUS;
+  float d = sdRR(q, half_, R);
+  if (uFrameMode == 6) d += (fbm(p * .02 + vec2(uTime * .07, -uTime * .05)) - .5) * 4. * F_ORGANIC;
+  float ad = abs(d);
+  float core = 1. - smoothstep(F_THICKNESS * .5 - px, F_THICKNESS * .5 + px, ad);
+  float spread = max(.5, F_DIFFUSION);
+  float glow = exp(-ad / spread) * (d > 0. ? 1. : .45);
+  if (uFrameMode == 2) glow = .6 * exp(-ad / (spread * .5)) + .4 * exp(-ad / (spread * 2.5)) * (d > 0. ? 1. : .35);
+  float I = 1.;
+  float u = 0.;
+  if (uFrameMode == 3) I = 1. - F_PULSE * .55 * (.5 + .5 * cos(6.2831853 * uTime * F_SPEED / 6.));
+  if (uFrameMode == 4 || uFrameMode == 5 || uFrameMode == 6) u = perim(q, half_, R);
+  if (uFrameMode == 4) { float head = fract(uTime * F_SPEED * .07); float du = fract(u - head + .5) - .5;
+    float w = exp(-pow(du / max(.02, F_LENGTH * .5), 2.) * 2.2); I = .3 + 1.15 * w; }
+  if (uFrameMode == 5) I = .4 + .8 * (.5 + .5 * sin(6.2831853 * (u * 3. + uTime * F_SPEED * .05))) * (.55 + .45 * sin(6.2831853 * (u * 5. - uTime * F_SPEED * .035) + 1.3));
+  if (uFrameMode == 6) { I = .55 + .7 * fbm(vec2(u * 14., uTime * .15 * F_SPEED));
+    glow += .5 * F_ORGANIC * exp(-max(d, 0.) / (spread * 2.6)) * fbm(p * .025 + vec2(0., -uTime * .18)); }
+  vec3 col = F_SYNC > .5 ? glowCol(uColor) : uFrameColor;
+  vec3 hot = uFrameMode == 2 ? mix(col, vec3(1.), .75 * core) : col;
+  float a = clamp(core * .9 + glow * F_GLOW, 0., 1.) * I * F_OPACITY;
+  return vec4(hot * a, a * .85);
+}
+
+// --- Test backgrounds and the stand-in webcam -----------------------------------------------------------------
+vec3 background(vec2 p){
+  if (uBg == 1) return vec3(.925, .91, .885);
+  if (uBg == 2) { float c = mod(floor(p.x / 24.) + floor(p.y / 24.), 2.); return mix(vec3(.18), vec3(.27), c); }
+  if (uBg == 3) { // a busy, colourful "game"
+    vec3 sky = mix(vec3(.38, .62, .95), vec3(.95, .78, .55), smoothstep(100., 700., p.y));
+    float hills = 640. + 70. * sin(p.x * .006) + 35. * sin(p.x * .021 + 1.);
+    vec3 c = p.y > hills ? mix(vec3(.18, .5, .22), vec3(.1, .3, .14), smoothstep(hills, 1080., p.y)) : sky;
+    c = mix(c, vec3(.95, .35, .2), smoothstep(30., 0., length(p - vec2(1650., 220.))));
+    c *= .85 + .3 * vnoise(p * .03);
+    if (mod(floor(p.x / 90.) + floor(p.y / 140.), 7.) == 0. && p.y < hills) c = mix(c, vec3(1., .9, .3), .55);
+    return c; }
+  if (uBg == 4) { float s = step(.5, fract((p.x + p.y) / 36.)); return mix(vec3(.85, .15, .2), vec3(.1, .55, .95), s); }
+  vec2 v = (p - vec2(960., 540.)) / 1100.; return vec3(.085, .09, .11) * (1. - .35 * dot(v, v));
+}
+vec3 webcam(vec2 p){
+  vec2 q = (p - uCam.xy) / uCam.zw;
+  if (uCamKind == 1) { float s = step(.5, fract(q.x * 14.)); return mix(vec3(.92), vec3(.06), s); }
+  vec3 c = mix(vec3(.30, .33, .38), vec3(.20, .17, .16), q.y);
+  c = mix(c, vec3(.42, .37, .30), smoothstep(.35, .0, length((q - vec2(.8, .25)) * vec2(1., 1.7))) * .6);
+  float head = smoothstep(.14, .125, length((q - vec2(.5, .42)) * vec2(1.6, 1.)));
+  float body = smoothstep(.36, .34, length((q - vec2(.5, 1.05)) * vec2(1., 1.25)));
+  c = mix(c, vec3(.55, .43, .37), head); c = mix(c, vec3(.16, .2, .3), body);
+  return c * (.94 + .1 * vnoise(p * .2));
+}
+
+void main(){
+  vec2 l = (gl_FragCoord.xy - uPanel.xy) / uPanel.zw; l.y = 1. - l.y;
+  vec2 p = uView.xy + l * uView.zw;
+  float px = uView.z / uPanel.z;
+  float alpha = OPACITY;
+  if (uMode == 0) { o = vec4(background(p), 1.); return; }
+  if (uMode == 2) { vec2 q = p - uCam.xy; float m = step(0., q.x) * step(0., q.y) * step(q.x, uCam.z) * step(q.y, uCam.w);
+    if (m < .5) discard; o = vec4(webcam(p), 1.); return; }
+  if (uAE == 1) { vec4 c = uMode == 1 ? at(tAB, uLAB, p) : at(tAF, uLA, p); o = vec4(c.rgb * c.a, c.a); return; }
+  if (uMode == 1) {
+    if (uNaive == 1) { float a; G b = naive(tB0, uLB, p, alpha, a); if (a <= 0.) discard; o = vec4(b.pm, a); return; }
+    G b = group(tB0, tBM, uLB, uSeedB, p, false);
+    if (b.cover <= 0. && b.ea <= 0.) discard;
+    G f = group(tF0, tFM, uLF, uSeedF, p, true);
+    float tf = alpha * f.tau, tb = alpha * b.tau;
+    // Exact single-object transparency across the two sources (prep.js backFactor).
+    float den = 1. - tf * f.cover;
+    float k = den < 1e-4 ? 0. : tb * (1. - f.cover) / den;
+    vec3 pm = b.pm * k; float a = b.cover * k;
+    float hide = 1. - f.cover; // the head and the tail hide the body's halo too
+    pm += (1. - a) * b.epm * hide; a += (1. - a) * b.ea * hide;
+    o = vec4(pm, a); return;
+  }
+  vec4 frame = webcamFrame(p, px);
+  vec3 pm; float a;
+  if (uNaive == 1) { G f = naive(tF0, uLF, p, alpha, a); pm = f.pm; }
+  else { G f = group(tF0, tFM, uLF, uSeedF, p, true);
+    float tf = alpha * f.tau;
+    pm = f.pm * tf; a = f.cover * tf;
+    pm += (1. - a) * f.epm; a += (1. - a) * f.ea; }
+  pm += (1. - a) * frame.rgb; a += (1. - a) * frame.a;
+  if (a <= 0.) discard;
+  o = vec4(pm, a);
+}`;
+
+export function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', {
+    premultipliedAlpha: true,
+    antialias: false,
+    alpha: false,
+  });
+  if (!gl) throw new Error('WebGL2 indisponible');
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+    throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+    gl.STATIC_DRAW,
+  );
+  const loc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  const u = (n) => (U[n] ??= gl.getUniformLocation(prog, n));
+  const units = ['tF0', 'tB0', 'tFM', 'tBM', 'tU', 'tAF', 'tAB'];
+  units.forEach((n, i) => gl.uniform1i(u(n), i));
+  const textures = {};
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+  /** A texture array from RGBA8 layers (all the same size). */
+  function array(name, layers, w, h) {
+    const unit = units.indexOf(name);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (textures[name]) gl.deleteTexture(textures[name]);
+    const t = gl.createTexture();
+    textures[name] = t;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    const n = Math.max(1, layers.length);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, n);
+    layers.forEach((data, i) =>
+      gl.texSubImage3D(
+        gl.TEXTURE_2D_ARRAY,
+        0,
+        0,
+        0,
+        i,
+        w,
+        h,
+        1,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        data,
+      ),
+    );
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /**
+   * Draws one panel. `rect` in canvas pixels (top-left origin); `s` the scene state: view, crop, cam, layers, colour,
+   * params, frame settings, background, modes.
+   */
+  function panel(rect, s) {
+    const H = canvas.height;
+    const y = H - rect.y - rect.h;
+    gl.viewport(rect.x, y, rect.w, rect.h);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(rect.x, y, rect.w, rect.h);
+    gl.uniform4f(u('uPanel'), rect.x, y, rect.w, rect.h);
+    gl.uniform4f(u('uView'), ...s.view);
+    gl.uniform4f(u('uCrop'), ...s.crop);
+    gl.uniform4f(u('uCam'), ...s.cam);
+    gl.uniform1i(u('uBg'), s.bg);
+    gl.uniform1i(u('uCamKind'), s.camKind);
+    gl.uniform1i(u('uNaive'), s.naive ? 1 : 0);
+    gl.uniform1i(u('uAE'), s.ae ? 1 : 0);
+    gl.uniform1f(u('uTime'), s.time);
+    gl.uniform1f(u('uSeedF'), s.seedF);
+    gl.uniform1f(u('uSeedB'), s.seedB);
+    gl.uniform1f(u('uLF'), s.layers.front);
+    gl.uniform1f(u('uLB'), s.layers.back);
+    gl.uniform1f(u('uLU'), s.layers.union);
+    gl.uniform1f(u('uLA'), s.layers.aeFront);
+    gl.uniform1f(u('uLAB'), s.layers.aeBack);
+    gl.uniform3f(u('uColor'), ...s.color);
+    gl.uniform3f(u('uEye'), ...s.eye);
+    gl.uniform1fv(
+      u('uP'),
+      P.map((k) => s.params[k] ?? 0),
+    );
+    gl.uniform1i(u('uFrameMode'), s.frame?.mode ?? 0);
+    gl.uniform3f(u('uFrameColor'), ...(s.frame?.color ?? [1, 1, 1]));
+    gl.uniform1fv(
+      u('uF'),
+      FP.map((k) => s.frame?.[k] ?? 0),
+    );
+    gl.disable(gl.BLEND);
+    gl.uniform1i(u('uMode'), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const mode of s.cam[2] > 0 && s.showCam ? [1, 2, 3] : [1, 3]) {
+      gl.uniform1i(u('uMode'), mode);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  return { gl, array, panel };
+}

@@ -15,6 +15,7 @@ import {
   EXTERNAL_ORIGINS,
   FACTORY,
   type Appearance,
+  type Link,
   type Origin,
   type Trigger,
 } from './director.js';
@@ -41,6 +42,8 @@ export interface DragonSettings {
   triggers: Trigger[];
   /** Where Studio's preview draws a stand-in webcam (canvas pixels): the real webcam's place in OBS. */
   previewCam: { x: number; y: number; w: number; h: number };
+  /** Per animation: the idle frames it may start in place of, the idle frame it hands back to (director.ts Link). */
+  links: Record<string, Link>;
 }
 
 const SEED_TRIGGERS: Trigger[] = [
@@ -76,7 +79,22 @@ const fresh = (): DragonSettings => ({
   transitionMs: 600,
   triggers: SEED_TRIGGERS.map((t) => ({ ...t })),
   previewCam: { ...PLACEHOLDER_CAM },
+  links: {},
 });
+
+/** One animation's links (null: refused). Frame numbers are the files' (_0000 = 0). */
+function cleanLink(v: unknown): Link | null {
+  const l = v as Record<string, unknown> | null;
+  if (!l || typeof l !== 'object' || !Array.isArray(l.entries)) return null;
+  const entries = [...new Set(l.entries)];
+  if (!entries.length || entries.length > 64) return null;
+  if (!entries.every((f) => int(f, 0, 9999)) || !int(l.resume, 0, 9999))
+    return null;
+  return {
+    entries: (entries as number[]).sort((a, b) => a - b),
+    resume: l.resume as number,
+  };
+}
 
 /** A rectangle inside a 4K canvas at most. */
 function cleanCam(v: unknown): DragonSettings['previewCam'] | null {
@@ -167,6 +185,11 @@ function mergeSettings(raw: unknown): DragonSettings {
   }
   if (int(r.transitionMs, 0, 5000)) s.transitionMs = r.transitionMs as number;
   s.previewCam = cleanCam(r.previewCam) ?? s.previewCam;
+  if (r.links && typeof r.links === 'object')
+    for (const [k, v] of Object.entries(r.links)) {
+      const l = cleanLink(v);
+      if (NAME.test(k) && l) s.links[k] = l;
+    }
   if (Array.isArray(r.triggers))
     s.triggers = r.triggers
       .map(cleanTrigger)
@@ -268,7 +291,11 @@ export class DragonRuntime {
       } finally {
         this.scanning--;
       }
-      this.director.reset(this.manifest, this.settings.idle);
+      this.director.reset(
+        this.manifest,
+        this.settings.idle,
+        this.settings.links,
+      );
       this.broadcast();
     });
     return this.loading;
@@ -293,11 +320,14 @@ export class DragonRuntime {
       manifest: this.manifest?.version ?? null,
       idle: this.settings.idle,
       idleEpoch: this.director.idleEpoch,
-      timeline: this.director.timeline.map(({ name, startAt, endAt }) => ({
-        name,
-        startAt,
-        endAt,
-      })),
+      timeline: this.director.timeline.map(
+        ({ name, startAt, endAt, resumeEpoch }) => ({
+          name,
+          startAt,
+          endAt,
+          resumeEpoch,
+        }),
+      ),
       appearance: this.director.appearance(this.settings.appearance),
       transitionMs: this.settings.transitionMs,
       previewCam: this.settings.previewCam,
@@ -430,6 +460,22 @@ export class DragonRuntime {
           return reply(400, { error: 'invalid_transition' });
         next.transitionMs = b.transitionMs as number;
       }
+      if ('links' in b) {
+        const all = b.links as Record<string, unknown>;
+        if (!all || typeof all !== 'object')
+          return reply(400, { error: 'invalid_links' });
+        next.links = { ...s.links };
+        for (const [k, v] of Object.entries(all)) {
+          if (!NAME.test(k)) return reply(400, { error: 'invalid_links' });
+          if (v === null) {
+            delete next.links[k];
+            continue;
+          }
+          const l = cleanLink(v);
+          if (!l) return reply(400, { error: 'invalid_links' });
+          next.links[k] = l;
+        }
+      }
       if ('previewCam' in b) {
         const cam = cleanCam(b.previewCam);
         if (!cam) return reply(400, { error: 'invalid_preview_cam' });
@@ -443,7 +489,7 @@ export class DragonRuntime {
       await this.save();
       if (rescan || next.idle !== s.idle) await this.reload();
       else {
-        this.director.reset(this.manifest, next.idle);
+        this.director.reset(this.manifest, next.idle, next.links);
         this.broadcast();
       }
       return reply(200, this.state());
@@ -470,6 +516,7 @@ export class DragonRuntime {
       return reply(200, { ...out, state: this.state() });
     }
     if (p === '/stop') {
+      if (b.what === 'finish') this.director.finishCurrent();
       if (b.what === 'animations' || b.what === 'all')
         this.director.stopAnimations();
       if (b.what === 'effects' || b.what === 'all') this.director.stopEffects();

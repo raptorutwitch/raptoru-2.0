@@ -202,6 +202,70 @@ describe('director', () => {
     d.stop();
   });
 
+  it('links: waits for the next entry frame, hands back to the idle on its resume frame, chains, finishes cleanly', () => {
+    const d = new Director(() => {});
+    // The artist's example: a 48-frame idle at 24 i/s, asked while on frame 17, may only start on frame 1.
+    d.reset(fake(48, { a: 24, b: 12, c: 12 }), 'idle', {
+      a: { entries: [1], resume: 10 },
+      b: { entries: [10, 30], resume: 0 },
+      c: { entries: [5], resume: 0 },
+    });
+    const ms = 1000 / 24;
+    const epoch = d.idleEpoch;
+    vi.setSystemTime(epoch + 17 * ms + 5);
+    const a = d.play('a') as { startAt: number };
+    expect(a.startAt).toBeCloseTo(epoch + 49 * ms, 6);
+    const ea = d.timeline[0]!;
+    expect(ea.entryFrame).toBe(1);
+    // b links on a's resume frame (10): it starts the very frame a ends. c waits for frame 5 after b hands back on 0.
+    const b = d.play('b') as { startAt: number };
+    expect(b.startAt).toBeCloseTo(ea.endAt, 6);
+    const c = d.play('c') as { startAt: number };
+    const eb = d.timeline[1]!;
+    expect(eb.resumeEpoch).toBeCloseTo(eb.endAt, 6);
+    expect(c.startAt).toBeCloseTo(eb.endAt + 5 * ms, 6);
+    // The page shows the idle's frame 10 right after a (model.frameAt with the same timeline).
+    const state = {
+      enabled: true,
+      idle: 'idle',
+      idleEpoch: epoch,
+      timeline: [
+        {
+          name: 'a',
+          startAt: ea.startAt,
+          endAt: ea.endAt,
+          resumeEpoch: ea.resumeEpoch,
+        },
+      ],
+    };
+    const man = {
+      animations: {
+        idle: { frames: 48, fps: 24, layers: {} },
+        a: { frames: 24, fps: 24, layers: {} },
+      },
+    };
+    expect(model.frameAt(state, man, ea.startAt + 1)).toEqual({
+      name: 'a',
+      i: 0,
+    });
+    expect(model.frameAt(state, man, ea.endAt + 1)).toEqual({
+      name: 'idle',
+      i: 10,
+    });
+    expect(model.frameAt(state, man, ea.endAt - 1)).toEqual({
+      name: 'a',
+      i: 23,
+    });
+    // « Finir proprement » while a plays: a ends normally and hands back on frame 10; b and c (waiting) are dropped.
+    vi.setSystemTime(ea.startAt + 10);
+    d.finishCurrent();
+    expect(d.timeline.map((e) => e.name)).toEqual(['a']);
+    vi.advanceTimersByTime(ea.endAt - Date.now() + 20);
+    expect(d.timeline).toEqual([]);
+    expect(d.idleEpoch).toBeCloseTo(ea.resumeEpoch, 6);
+    d.stop();
+  });
+
   it('triggers: cooldown, disabled, outside sources only when allowed, viewer colour', () => {
     const d = new Director(() => {});
     d.reset(fake(1, { a: 24 }), 'idle');

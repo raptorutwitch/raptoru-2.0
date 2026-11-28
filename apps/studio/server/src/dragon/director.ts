@@ -142,7 +142,21 @@ export interface Entry {
   endAt: number;
   priority: number;
   by: string;
+  /** The idle's frame 0 time once this animation ended: the idle resumes on the configured frame. */
+  resumeEpoch: number;
+  /** The idle frame this animation replaces when it starts (its entry link). */
+  entryFrame: number;
 }
+
+/**
+ * How an animation joins the idle (the artist's links, never interpolated): it may only start in place of one of the
+ * `entries` idle frames (file numbers, _0000 = 0), and the idle resumes on frame `resume` right after its last frame.
+ */
+export interface Link {
+  entries: number[];
+  resume: number;
+}
+export const DEFAULT_LINK: Link = { entries: [0], resume: 0 };
 interface Effect {
   id: number;
   patch: Partial<Appearance>;
@@ -175,14 +189,58 @@ export class Director {
   active: Effect[] = [];
   pending: Effect[] = [];
   readonly cooldowns = new Map<string, number>();
+  links: Record<string, Link> = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
 
   constructor(private readonly onChange: () => void) {}
 
-  private get idleLoopMs() {
+  /** The idle's frame count and frame length. */
+  private get idleClock() {
     const a = this.manifest?.animations[this.idle];
-    return a && a.frames > 1 ? a.durationMs : 0;
+    return { n: a?.frames ?? 1, ms: 1000 / (a?.fps ?? 24) };
+  }
+
+  link(name: string): Link {
+    const { n } = this.idleClock;
+    const l = this.links[name] ?? DEFAULT_LINK;
+    const entries = l.entries.filter((f) => f >= 0 && f < n);
+    return {
+      entries: entries.length ? entries : [0],
+      resume: l.resume >= 0 && l.resume < n ? l.resume : 0,
+    };
+  }
+
+  /**
+   * The first frame boundary at or after `t` where the idle (on frame 0 at `epoch`) shows one of `entries`: the
+   * animation waits there for its link. A still idle (one frame) links at once.
+   */
+  private nextEntry(t: number, epoch: number, entries: number[]) {
+    const { n, ms } = this.idleClock;
+    if (n <= 1) return { at: t, frame: 0 };
+    const k0 = Math.ceil((t - epoch) / ms - 1e-6);
+    for (let k = k0; k < k0 + n; k++) {
+      const f = ((k % n) + n) % n;
+      if (entries.includes(f)) return { at: epoch + k * ms, frame: f };
+    }
+    return { at: t, frame: 0 };
+  }
+
+  /** Times every waiting entry after the fixed ones: each waits for its link from the previous one's resume. */
+  private schedule(fixed: Entry[], queue: Entry[], now: number) {
+    const { ms } = this.idleClock;
+    let t = fixed.at(-1)?.endAt ?? now + LEAD_MS;
+    let epoch = fixed.at(-1)?.resumeEpoch ?? this.idleEpoch;
+    for (const e of queue) {
+      const l = this.link(e.name);
+      const at = this.nextEntry(t, epoch, l.entries);
+      e.startAt = at.at;
+      e.entryFrame = at.frame;
+      e.endAt = e.startAt + this.manifest!.animations[e.name]!.durationMs;
+      e.resumeEpoch = e.endAt - l.resume * ms;
+      epoch = e.resumeEpoch;
+      t = e.endAt;
+    }
   }
 
   /** Plays an animation once, after what plays and what waits with the same or a higher priority. */
@@ -206,33 +264,33 @@ export class Director {
       endAt: 0,
       priority,
       by,
+      resumeEpoch: 0,
+      entryFrame: 0,
     };
     const at = queue.findIndex((e) => e.priority < priority);
     queue.splice(at < 0 ? queue.length : at, 0, entry);
-    let prev = fixed.at(-1)?.endAt ?? null;
-    for (const e of queue) {
-      const len = this.manifest!.animations[e.name]!.durationMs;
-      e.startAt = prev ?? this.alignToIdle(now + LEAD_MS);
-      e.endAt = e.startAt + len;
-      prev = e.endAt;
-    }
+    this.schedule(fixed, queue, now);
     this.timeline = [...fixed, ...queue];
     this.changed();
     return { startAt: entry.startAt };
   }
 
-  /** With an animated idle, an animation starts when the loop is back on its frame 0 (the pose it starts from). */
-  private alignToIdle(t: number) {
-    const loop = this.idleLoopMs;
-    if (!loop) return t;
-    return this.idleEpoch + Math.ceil((t - this.idleEpoch) / loop) * loop;
-  }
-
-  /** Manual stop: back to the idle now, the queue emptied. */
+  /** Hard stop (« Couper »): back to the idle's frame 0 now, the queue emptied. */
   stopAnimations() {
     if (!this.timeline.length) return;
     this.timeline = [];
     this.idleEpoch = Date.now();
+    this.changed();
+  }
+
+  /**
+   * Clean stop (« Finir proprement »): what already plays (or is about to) ends normally and hands back to the idle
+   * on its resume frame; the waiting ones are dropped.
+   */
+  finishCurrent() {
+    const keep = this.timeline.filter((e) => e.startAt <= Date.now() + LEAD_MS);
+    if (keep.length === this.timeline.length) return;
+    this.timeline = keep;
     this.changed();
   }
 
@@ -324,7 +382,7 @@ export class Director {
     let moved = false;
     const done = this.timeline.filter((e) => e.endAt <= now);
     if (done.length) {
-      this.idleEpoch = done.at(-1)!.endAt;
+      this.idleEpoch = done.at(-1)!.resumeEpoch;
       this.timeline = this.timeline.filter((e) => e.endAt > now);
       moved = true;
     }
@@ -363,7 +421,8 @@ export class Director {
   }
 
   /** The manifest or the idle changed: what plays is dropped (its frames may be gone), the idle restarts. */
-  reset(manifest: Manifest | null, idle: string) {
+  reset(manifest: Manifest | null, idle: string, links?: Record<string, Link>) {
+    if (links) this.links = links;
     const same =
       this.manifest?.version === manifest?.version && this.idle === idle;
     this.manifest = manifest;

@@ -11,12 +11,13 @@ export const STAGES = {
 const mod = (a, n) => ((a % n) + n) % n;
 
 /**
- * The animation and frame at time `t`: the timeline entry playing, else the idle (its loop restarts on frame 0 when the
- * last animation ended). null: nothing to draw.
+ * The animation and frame at time `t`: the timeline entry playing, else the idle (resuming on the link frame the last
+ * animation hands back to). null: nothing to draw.
  */
 export function frameAt(state, manifest, t) {
   if (!state?.enabled || !manifest) return null;
   let epoch = state.idleEpoch;
+  let ended = -Infinity;
   for (const e of state.timeline ?? []) {
     const a = manifest.animations[e.name];
     if (a && t >= e.startAt && t < e.endAt)
@@ -24,7 +25,11 @@ export function frameAt(state, manifest, t) {
         name: e.name,
         i: Math.min(a.frames - 1, Math.floor(((t - e.startAt) * a.fps) / 1000)),
       };
-    if (e.endAt <= t) epoch = Math.max(epoch, e.endAt);
+    // After an animation the idle resumes on its link frame (resumeEpoch: the idle's frame 0 time from then on).
+    if (e.endAt <= t && e.endAt > ended) {
+      ended = e.endAt;
+      epoch = e.resumeEpoch ?? e.endAt;
+    }
   }
   const idle = manifest.animations[state.idle];
   if (!idle) return null;

@@ -1,0 +1,852 @@
+/* global window, document, fetch, performance, requestAnimationFrame, setTimeout, devicePixelRatio, addEventListener, prompt, OffscreenCanvas, createImageBitmap */
+// Dragon Visual Lab — the page (docs/DRAGON_OVERLAY.md § 7). Loads the artist's layers read-only, precomputes the
+// maps of each distinct drawing once, then draws every proposal on the same clock: same frame everywhere.
+import { createRenderer } from './gl.js';
+import { groupMaps, unionMaps } from './prep.js';
+import {
+  COST,
+  FRAME_PARAMS,
+  FRAMES,
+  PARAMS,
+  SWATCHES,
+  VARIANTS,
+} from './variants.js';
+
+const CAM = [456, 321, 1022, 575]; // the red rectangle of the After Effects reference
+const SCENE = [0, 0, 1920, 1080];
+const $ = (s) => document.querySelector(s);
+const status = (t) => ($('#status').textContent = t);
+const hexRgb = (h) =>
+  [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const esc = (t) =>
+  String(t).replace(
+    /[&<>"]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+  );
+
+const S = {
+  tab: 'variants',
+  selected: null,
+  compare: 'V00',
+  playing: true,
+  frame: 0,
+  fps: 30,
+  color: '#7dede3',
+  eye: '#f4f4f4',
+  rainbow: false,
+  bg: 0,
+  showCam: true,
+  scene: false,
+  alphaVariant: 'V00',
+  frameVariant: 'V15',
+  frameSel: 4,
+  frameColor: '#bff6ff',
+  variants: VARIANTS.map((v) => ({ ...v, params: { ...v.params } })),
+  frames: FRAMES.map((f) => ({ ...f, params: { ...f.params } })),
+  presets: [],
+};
+
+let R; // renderer
+let D; // data: crop, frames, layers
+let panels = []; // [{rect, draw(state)}] for hit testing and labels
+let t0 = performance.now();
+
+// --- Loading ------------------------------------------------------------------------------------------------------
+
+async function pool(items, n, fn) {
+  const it = items[Symbol.iterator]();
+  await Promise.all(
+    Array.from({ length: n }, async () => {
+      for (let x = it.next(); !x.done; x = it.next()) await fn(x.value);
+    }),
+  );
+}
+
+async function load() {
+  const man = await (await fetch('/api/manifest')).json();
+  const line = man.line ?? {};
+  const fill = man.fill ?? {};
+  const comp = man.comp ?? {};
+  const N = line.tete?.length ?? 0;
+  if (!N || !line.corps || !line.queue)
+    throw new Error(
+      'Séquences tete / corps / queue introuvables dans ' + man.source,
+    );
+  const ids = new Set([
+    ...Object.values(line).flat(),
+    ...Object.values(fill).flat(),
+    ...Object.values(comp).flat(),
+  ]);
+  const blobs = new Map();
+  let done = 0;
+  await pool(ids, 8, async (id) => {
+    blobs.set(id, await (await fetch(`/api/img/${id}`)).blob());
+    status(`Lecture des PNG… ${++done}/${ids.size}`);
+  });
+  // 1. The crop: union of everything visible (from a quarter-size decode), plus room for halos.
+  const small = new OffscreenCanvas(480, 270);
+  const sc = small.getContext('2d', { willReadFrequently: true });
+  let box = [1920, 1080, 0, 0];
+  done = 0;
+  for (const blob of blobs.values()) {
+    const bm = await createImageBitmap(blob, {
+      resizeWidth: 480,
+      resizeHeight: 270,
+    });
+    sc.clearRect(0, 0, 480, 270);
+    sc.drawImage(bm, 0, 0);
+    bm.close();
+    const px = sc.getImageData(0, 0, 480, 270).data;
+    for (let y = 0; y < 270; y++)
+      for (let x = 0; x < 480; x++)
+        if (px[(y * 480 + x) * 4 + 3] > 8)
+          box = [
+            Math.min(box[0], x * 4),
+            Math.min(box[1], y * 4),
+            Math.max(box[2], x * 4 + 4),
+            Math.max(box[3], y * 4 + 4),
+          ];
+    if (++done % 20 === 0) status(`Cadrage… ${done}/${blobs.size}`);
+  }
+  const M = 64;
+  const cx = Math.max(0, box[0] - M) & ~1;
+  const cy = Math.max(0, box[1] - M) & ~1;
+  const cw = (Math.min(1920, box[2] + M) - cx) & ~1;
+  const ch = (Math.min(1080, box[3] + M) - cy) & ~1;
+  // 2. Each distinct image decoded once at full resolution, cropped, reduced to what the renderer needs.
+  const cv = new OffscreenCanvas(cw, ch);
+  const cc = cv.getContext('2d', { willReadFrequently: true });
+  const read = async (id) => {
+    const bm = await createImageBitmap(blobs.get(id), cx, cy, cw, ch);
+    cc.clearRect(0, 0, cw, ch);
+    cc.drawImage(bm, 0, 0);
+    bm.close();
+    return cc.getImageData(0, 0, cw, ch).data;
+  };
+  const n = cw * ch;
+  const lineMask = new Map();
+  const fillMask = new Map();
+  const compPx = new Map();
+  done = 0;
+  const total = ids.size;
+  for (const id of new Set(Object.values(line).flat())) {
+    const px = await read(id);
+    const m = new Uint8Array(n);
+    // A line is dark: a light construction guide left in a layer is not drawn.
+    for (let i = 0; i < n; i++) {
+      const l =
+        (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) /
+        255;
+      m[i] = px[i * 4 + 3] * Math.min(1, Math.max(0, (0.8 - l) / 0.5));
+    }
+    lineMask.set(id, m);
+    status(`Préparation des calques… ${++done}/${total}`);
+  }
+  for (const id of new Set(Object.values(fill).flat())) {
+    const px = await read(id);
+    const m = new Uint8Array(n);
+    // A fill is coloured: grey or black strokes in a colour layer are not fill.
+    for (let i = 0; i < n; i++) {
+      const r = px[i * 4],
+        g = px[i * 4 + 1],
+        b = px[i * 4 + 2];
+      const mx = Math.max(r, g, b),
+        mn = Math.min(r, g, b);
+      m[i] = mx > 0 && (mx - mn) / mx > 0.15 ? px[i * 4 + 3] : 0;
+    }
+    fillMask.set(id, m);
+    status(`Préparation des calques… ${++done}/${total}`);
+  }
+  for (const id of new Set(Object.values(comp).flat())) {
+    compPx.set(id, new Uint8Array(await read(id)));
+    status(`Préparation des calques… ${++done}/${total}`);
+  }
+  blobs.clear();
+  // The white eye exists only in the After Effects render: taken from the composite showing the same head drawing
+  // (After Effects reads the PNG at 30 i/s in a 24 i/s composition: composite frame k shows source frame ⌊1.25·k⌋).
+  const headComp = comp.tete ?? [];
+  const srcOf = (k) => Math.min(N - 1, Math.floor((k * 30) / 24));
+  const eyeOf = new Map();
+  for (const lid of new Set(line.tete)) {
+    let k = headComp.findIndex((_, kk) => line.tete[srcOf(kk)] === lid);
+    if (k < 0 && headComp.length)
+      k = Math.min(
+        headComp.length - 1,
+        Math.round(line.tete.indexOf(lid) / 1.25),
+      );
+    const e = new Uint8Array(n);
+    const px = k >= 0 ? compPx.get(headComp[k]) : null;
+    if (px)
+      for (let i = 0; i < n; i++) {
+        const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+        e[i] = px[i * 4 + 3] * Math.min(1, Math.max(0, (mn - 200) / 36));
+      }
+    // One pixel wider: the line covers the edge, never a gap.
+    const d = new Uint8Array(n);
+    for (let y = 1; y < ch - 1; y++)
+      for (let x = 1; x < cw - 1; x++) {
+        let m = 0;
+        for (let j = -1; j <= 1; j++)
+          for (let i = -1; i <= 1; i++)
+            m = Math.max(m, e[(y + j) * cw + x + i]);
+        d[y * cw + x] = m;
+      }
+    eyeOf.set(lid, d);
+  }
+  // 3. Distinct drawings per source, their maps, the union maps per frame.
+  const Z = new Uint8Array(n);
+  const front = new Map(); // key → layer index
+  const back = new Map();
+  const union = new Map();
+  const F0 = [],
+    FM = [],
+    B0 = [],
+    BM = [],
+    U = [];
+  const frames = [];
+  const half = (cw >> 1) * (ch >> 1);
+  for (let j = 0; j < N; j++) {
+    const fk = [
+      line.tete[j],
+      fill.tete?.[j],
+      line.queue[j],
+      fill.queue?.[j],
+    ].join('|');
+    const bk = [line.corps[j], fill.corps?.[j]].join('|');
+    const uk = `${fk}#${bk}`;
+    const make = (L1, L2, F1, F2, E, minus) => {
+      const t = new Uint8Array(n * 4);
+      const Lf = new Float32Array(n);
+      const Sf = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const l = Math.max(L1[i], L2[i]) / 255;
+        // The head's colour layer also holds the tail's fill: the tail's own fill is taken out of it.
+        const f1 = (F1[i] / 255) * (1 - minus[i] / 255);
+        const f = Math.max(f1, F2[i] / 255);
+        const e = E[i] / 255;
+        const s = 1 - (1 - l) * (1 - f) * (1 - e);
+        t[i * 4] = l * 255;
+        t[i * 4 + 1] = f * 255;
+        t[i * 4 + 2] = e * 255;
+        t[i * 4 + 3] = s * 255;
+        Lf[i] = l;
+        Sf[i] = s;
+      }
+      return { t, Lf, Sf };
+    };
+    let fl = front.get(fk);
+    let sF;
+    if (fl === undefined) {
+      const fq = fill.queue ? fillMask.get(fill.queue[j]) : Z;
+      const g = make(
+        lineMask.get(line.tete[j]),
+        lineMask.get(line.queue[j]),
+        fill.tete ? fillMask.get(fill.tete[j]) : Z,
+        fq,
+        eyeOf.get(line.tete[j]) ?? Z,
+        fq,
+      );
+      fl = F0.length;
+      front.set(fk, fl);
+      F0.push(g.t);
+      FM.push(groupMaps(g.Lf, g.Sf, cw, ch).data);
+      sF = g.Sf;
+    }
+    let bl = back.get(bk);
+    let sB;
+    if (bl === undefined) {
+      const g = make(
+        lineMask.get(line.corps[j]),
+        Z,
+        fill.corps ? fillMask.get(fill.corps[j]) : Z,
+        Z,
+        Z,
+        Z,
+      );
+      bl = B0.length;
+      back.set(bk, bl);
+      B0.push(g.t);
+      BM.push(groupMaps(g.Lf, g.Sf, cw, ch).data);
+      sB = g.Sf;
+    }
+    let ul = union.get(uk);
+    if (ul === undefined) {
+      const toS = (t) => {
+        const s = new Float32Array(n);
+        for (let i = 0; i < n; i++) s[i] = t[i * 4 + 3] / 255;
+        return s;
+      };
+      ul = U.length;
+      union.set(uk, ul);
+      U.push(unionMaps(sF ?? toS(F0[fl]), sB ?? toS(B0[bl]), cw, ch).data);
+    }
+    frames.push({ front: fl, back: bl, union: ul });
+    status(`Cartes (ombres, distances, halo)… ${j + 1}/${N}`);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  // The After Effects composites, as rendered (reference panel, not recolourable).
+  const AF = [],
+    AB = [];
+  const aeFront = new Map(),
+    aeBack = new Map();
+  const ae = [];
+  const K = Math.min(
+    comp.tete?.length ?? 0,
+    comp.queue?.length ?? 0,
+    comp.corps?.length ?? 0,
+  );
+  for (let k = 0; k < K; k++) {
+    const fk = `${comp.tete[k]}|${comp.queue[k]}`;
+    if (!aeFront.has(fk)) {
+      const a = compPx.get(comp.tete[k]),
+        b = compPx.get(comp.queue[k]);
+      const t = new Uint8Array(n * 4);
+      for (let i = 0; i < n * 4; i += 4) {
+        const s = a[i + 3] >= b[i + 3] ? a : b;
+        t[i] = s[i];
+        t[i + 1] = s[i + 1];
+        t[i + 2] = s[i + 2];
+        t[i + 3] = s[i + 3];
+      }
+      aeFront.set(fk, AF.length);
+      AF.push(t);
+    }
+    if (!aeBack.has(comp.corps[k])) {
+      aeBack.set(comp.corps[k], AB.length);
+      AB.push(compPx.get(comp.corps[k]));
+    }
+    ae.push({ front: aeFront.get(fk), back: aeBack.get(comp.corps[k]) });
+  }
+  R.array('tF0', F0, cw, ch);
+  R.array('tB0', B0, cw, ch);
+  R.array('tFM', FM, cw >> 1, ch >> 1);
+  R.array('tBM', BM, cw >> 1, ch >> 1);
+  R.array('tU', U, cw >> 1, ch >> 1);
+  R.array('tAF', AF.length ? AF : [new Uint8Array(n * 4)], cw, ch);
+  R.array('tAB', AB.length ? AB : [new Uint8Array(n * 4)], cw, ch);
+  window.__labData = {
+    crop: [cx, cy, cw, ch],
+    F0,
+    B0,
+    frames,
+    lineMask,
+    fillMask,
+    line,
+    fill,
+  };
+  const mb =
+    ((F0.length + B0.length + AF.length + AB.length) * n * 4 +
+      (FM.length + BM.length + U.length) * half * 4) /
+    1e6;
+  return {
+    N,
+    crop: [cx, cy, cw, ch],
+    frames,
+    ae,
+    counts: {
+      front: F0.length,
+      back: B0.length,
+      union: U.length,
+      ae: AF.length + AB.length,
+    },
+    mb,
+    source: man.source,
+  };
+}
+
+// --- Drawing ------------------------------------------------------------------------------------------------------
+
+const variantById = (id) =>
+  S.variants.find((v) => v.id === id) ?? S.presets.find((p) => p.id === id);
+function currentColor(t) {
+  if (!S.rainbow) return hexRgb(S.color);
+  const [r, g, b] = hexRgb(S.color);
+  const mx = Math.max(r, g, b),
+    mn = Math.min(r, g, b);
+  const s = Math.max(0.55, mx ? (mx - mn) / mx : 0),
+    v = Math.max(0.85, mx);
+  const h = (t * 0.08) % 1;
+  const f = (n) => {
+    const k = (n + h * 6) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return [f(5), f(3), f(1)];
+}
+
+function sceneState(base, t) {
+  const fr = D.frames[S.frame];
+  const ak = D.ae.length
+    ? D.ae[Math.min(D.ae.length - 1, Math.floor((S.frame * 24) / 30))]
+    : { front: 0, back: 0 };
+  return {
+    view: S.scene ? SCENE : D.crop,
+    crop: D.crop,
+    cam: CAM,
+    showCam: S.showCam,
+    camKind: 0,
+    bg: S.bg,
+    naive: false,
+    ae: false,
+    time: t,
+    seedF: fr.front,
+    seedB: fr.back,
+    layers: {
+      front: fr.front,
+      back: fr.back,
+      union: fr.union,
+      aeFront: ak.front,
+      aeBack: ak.back,
+    },
+    color: currentColor(t),
+    eye: hexRgb(S.eye),
+    params: {},
+    frame: null,
+    ...base,
+  };
+}
+
+function layout(items, aspect, area, labelH = 38) {
+  const gap = 10;
+  let best = null;
+  for (let cols = 1; cols <= items.length; cols++) {
+    const rows = Math.ceil(items.length / cols);
+    const w = Math.min(
+      (area.w - gap * (cols + 1)) / cols,
+      ((area.h - gap * (rows + 1)) / rows - labelH) * aspect,
+    );
+    if (!best || w > best.w) best = { cols, w };
+  }
+  const w = Math.floor(best.w);
+  const h = Math.floor(w / aspect);
+  return items.map((it, i) => ({
+    ...it,
+    rect: {
+      x: gap + (i % best.cols) * (w + gap),
+      y: gap + Math.floor(i / best.cols) * (h + labelH + gap),
+      w,
+      h,
+    },
+  }));
+}
+
+function buildPanels() {
+  const box = $('#stage').getBoundingClientRect();
+  const area = { w: box.width, h: box.height };
+  const aspect = S.scene ? 16 / 9 : D.crop[2] / D.crop[3];
+  const vp = (id) => ({ params: variantById(id).params });
+  if (S.tab === 'variants' && !S.selected) {
+    const items = [
+      {
+        id: 'AE',
+        name: 'Référence After Effects',
+        idea: 'Ton rendu AE tel quel (non recolorable).',
+        base: { ae: true },
+      },
+      ...S.variants.map((v) => ({
+        id: v.id,
+        name: `${v.id} · ${v.name}`,
+        idea: v.idea,
+        base: vp(v.id),
+      })),
+      ...S.presets.map((p) => ({
+        id: p.id,
+        name: `★ ${p.name}`,
+        idea: `Preset enregistré (base ${p.base})`,
+        base: { params: p.params },
+      })),
+    ];
+    panels = layout(items, aspect, area);
+  } else if (S.tab === 'variants') {
+    const v = variantById(S.selected);
+    const cmp =
+      S.compare === 'AE'
+        ? { id: 'AE', name: 'Référence After Effects', base: { ae: true } }
+        : {
+            id: S.compare,
+            name: `${S.compare} · ${variantById(S.compare)?.name ?? ''}`,
+            base: vp(S.compare),
+          };
+    panels = layout(
+      [
+        {
+          id: v.id,
+          name: `${v.id} · ${v.name}`,
+          idea: v.idea,
+          base: { params: v.params },
+        },
+        { ...cmp, idea: 'Comparaison' },
+      ],
+      aspect,
+      area,
+    );
+  } else if (S.tab === 'alpha') {
+    const p = variantById(S.alphaVariant).params;
+    const items = [];
+    for (const naive of [true, false])
+      for (const a of [1, 0.75, 0.5, 0.25])
+        items.push({
+          id: `${naive}${a}`,
+          name: `${naive ? 'Naïve' : 'Corrigée'} · ${a * 100} %`,
+          idea: naive
+            ? 'Chaque calque transparent séparément'
+            : 'Un seul objet transparent',
+          base: { naive, camKind: 1, params: { ...p, opacity: a }, bg: 4 },
+        });
+    panels = layout(items, aspect, area);
+  } else {
+    const p = variantById(S.frameVariant).params;
+    const sel = S.selected
+      ? S.frames.filter((f) => f.mode === S.frameSel)
+      : S.frames;
+    panels = layout(
+      sel.map((f) => ({
+        id: `F${f.mode}`,
+        name: f.name,
+        idea: f.idea,
+        base: {
+          view: SCENE,
+          params: p,
+          frame: { ...f.params, mode: f.mode, color: hexRgb(S.frameColor) },
+        },
+      })),
+      16 / 9,
+      area,
+    );
+  }
+  const labels = $('#labels');
+  labels.innerHTML = panels
+    .map(
+      (p) =>
+        `<div class="lbl${p.id === S.selected ? ' on' : ''}" data-id="${esc(p.id)}" style="left:${p.rect.x}px;top:${p.rect.y + p.rect.h}px;width:${p.rect.w}px"><b>${esc(p.name)}</b><span>${esc(p.idea ?? '')}</span></div>`,
+    )
+    .join('');
+}
+
+let lastDraw = 0;
+let gpuMs = null;
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!D || now - lastDraw < 30) return;
+  lastDraw = now;
+  const t = (now - t0) / 1000;
+  if (S.playing) S.frame = Math.floor(((now - t0) / 1000) * S.fps) % D.N;
+  const dpr = R.dpr;
+  const start = performance.now();
+  R.gl.clearColor(0.05, 0.055, 0.065, 1);
+  R.gl.clear(R.gl.COLOR_BUFFER_BIT);
+  for (const p of panels) {
+    const base = p.id === 'AE' ? { ...p.base, params: { opacity: 1 } } : p.base;
+    const st = sceneState(base, t);
+    if (S.tab === 'frame' || base.view) st.view = base.view ?? st.view;
+    R.panel(
+      {
+        x: Math.round(p.rect.x * dpr),
+        y: Math.round(p.rect.y * dpr),
+        w: Math.round(p.rect.w * dpr),
+        h: Math.round(p.rect.h * dpr),
+      },
+      st,
+    );
+  }
+  const ms = performance.now() - start;
+  $('#frameno').textContent = `${S.frame + 1}/${D.N}`;
+  $('#scrub').value = S.frame;
+  $('#perf').textContent =
+    `${panels.length} rendus · CPU ${ms.toFixed(1)} ms${gpuMs ? ` · GPU ${gpuMs.toFixed(1)} ms` : ''}`;
+}
+
+// --- Controls -----------------------------------------------------------------------------------------------------
+
+function resize() {
+  const c = $('#gl');
+  const box = $('#stage').getBoundingClientRect();
+  R.dpr = Math.min(1.5, devicePixelRatio || 1);
+  c.width = Math.round(box.width * R.dpr);
+  c.height = Math.round(box.height * R.dpr);
+  c.style.width = `${box.width}px`;
+  c.style.height = `${box.height}px`;
+  if (D) buildPanels();
+}
+
+function sliders(params, meta, onChange, prefix) {
+  const fams = {};
+  for (const [k, m] of Object.entries(meta))
+    (fams[m.fam ?? ''] ??= []).push([k, m]);
+  return Object.entries(fams)
+    .map(
+      ([fam, list]) =>
+        `${fam ? `<h4>${esc(fam)}</h4>` : ''}${list
+          .map(([k, m]) => {
+            const v = params[k] ?? 0;
+            return `<label class="sl${v && m.min === 0 ? ' used' : ''}"><span>${esc(m.label)}${m.cost ? `<i title="${esc(COST[m.cost])}">${m.cost === 'pre' ? 'pré' : m.cost === 'rt' ? 'rt' : m.cost === 'heavy' ? '€€' : 'lab'}</i>` : ''}</span><input type="range" data-${prefix}="${k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${v}"><b>${Number(v).toFixed(m.step >= 1 ? 0 : 2)}${m.unit ?? ''}</b></label>`;
+          })
+          .join('')}`,
+    )
+    .join('');
+}
+
+function side() {
+  const el = $('#side');
+  if (S.tab === 'variants' && S.selected) {
+    const v = variantById(S.selected);
+    el.innerHTML = `<h3>${esc(v.id)} · ${esc(v.name)}</h3><p class="idea">${esc(v.idea)}</p>
+      <div class="row"><span>Comparer avec</span><select id="cmp">${['V00', 'AE', ...S.variants.map((x) => x.id).filter((x) => x !== 'V00')].map((id) => `<option ${id === S.compare ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
+      <div class="row"><button id="reset">Remettre les doses d’origine</button><button id="save">Enregistrer comme preset</button></div>
+      ${sliders(v.params, PARAMS, null, 'p')}
+      <p class="legend"><i>pré</i> calculé une fois par dessin · <i>rt</i> léger en temps réel · <i>€€</i> temps réel coûteux</p>`;
+  } else if (S.tab === 'frame') {
+    const f = S.frames.find((x) => x.mode === S.frameSel);
+    el.innerHTML = `<h3>Cadre webcam</h3><p class="idea">Passe derrière la tête et la queue, devant la webcam. Rectangle exact de ta référence : ${CAM.join(' · ')}.</p>
+      <div class="row"><span>Variante</span><select id="fsel">${S.frames.map((x) => `<option value="${x.mode}" ${x.mode === S.frameSel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+      <div class="row"><span>Dragon</span><select id="fvar">${S.variants.map((x) => `<option ${x.id === S.frameVariant ? 'selected' : ''}>${x.id}</option>`).join('')}</select></div>
+      <div class="row"><span>Couleur du cadre</span><input type="color" id="fcol" value="${S.frameColor}"></div>
+      <div class="row"><button id="fone">${S.selected ? 'Voir les 7 variantes' : 'Agrandir la variante'}</button></div>
+      ${sliders(f.params, FRAME_PARAMS, null, 'f')}`;
+  } else if (S.tab === 'alpha') {
+    el.innerHTML = `<h3>Transparence</h3><p class="idea">Rayures derrière et dans la webcam pour révéler les doubles opacités. Regarde le cou (tête sur corps, hors webcam), l’œil (le trait du corps passe dessous), les bords de la webcam. Fais défiler les frames : la correction tient sur toute l’animation.</p>
+      <div class="row"><span>Variante</span><select id="avar">${S.variants.map((x) => `<option ${x.id === S.alphaVariant ? 'selected' : ''}>${x.id}</option>`).join('')}</select></div>
+      <p class="idea"><b>Naïve</b> : tête, corps, queue (trait et aplat) chacun transparent : les zones superposées s’opacifient, le trait caché réapparaît.<br><b>Corrigée</b> : le dragon est composé à pleine opacité puis rendu transparent une seule fois ; la source ARRIÈRE découpe exactement ce que l’AVANT recouvre (même frame, même horloge) — la webcam réelle reste entre les deux.</p>`;
+  } else {
+    el.innerHTML = `<h3>Variantes</h3><p class="idea">Toutes jouent la même frame. Clique une variante pour l’agrandir, la doser et la comparer. Espace = lecture/pause, ← → = image par image.</p>
+      <p class="idea">${D ? `${D.counts.front} dessins avant · ${D.counts.back} arrière · ${D.N} frames · cartes ${D.mb.toFixed(0)} Mo GPU` : ''}</p>
+      <h4>Mes presets</h4>${S.presets.length ? S.presets.map((p) => `<div class="row"><span>★ ${esc(p.name)}</span><button data-del="${esc(p.name)}">Supprimer</button></div>`).join('') : '<p class="idea">Aucun.</p>'}`;
+  }
+}
+
+function refresh() {
+  document
+    .querySelectorAll('[data-tab]')
+    .forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $('#play').textContent = S.playing ? '❚❚' : '▶';
+  $('#rainbow').classList.toggle('on', S.rainbow);
+  $('#cam').classList.toggle('on', S.showCam);
+  $('#scene').classList.toggle('on', S.scene);
+  document
+    .querySelectorAll('[data-bg]')
+    .forEach((b) => b.classList.toggle('on', Number(b.dataset.bg) === S.bg));
+  document
+    .querySelectorAll('[data-fps]')
+    .forEach((b) => b.classList.toggle('on', Number(b.dataset.fps) === S.fps));
+  if (D) buildPanels();
+  side();
+}
+
+async function loadPresets() {
+  const list = await (await fetch('/api/presets')).json();
+  S.presets = list.map((p, i) => ({
+    id: `P${i}`,
+    name: p.name,
+    base: p.data?.base,
+    params: { ...p.data?.params },
+    idea: 'preset',
+  }));
+}
+
+function setFrame(f) {
+  S.playing = false;
+  S.frame = ((f % D.N) + D.N) % D.N;
+  refresh();
+}
+
+function wire() {
+  $('#swatches').innerHTML = SWATCHES.map(
+    ([n, c]) =>
+      `<button class="sw" title="${esc(n)}" data-color="${c}" style="background:${c}"></button>`,
+  ).join('');
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('button, .lbl');
+    if (!b) {
+      const r = $('#stage').getBoundingClientRect();
+      const x = e.clientX - r.left,
+        y = e.clientY - r.top;
+      const hit = panels.find(
+        (p) =>
+          x >= p.rect.x &&
+          y >= p.rect.y &&
+          x <= p.rect.x + p.rect.w &&
+          y <= p.rect.y + p.rect.h,
+      );
+      if (hit && e.target.closest('#stage')) select(hit.id);
+      return;
+    }
+    if (b.classList.contains('lbl')) return select(b.dataset.id);
+    if (b.dataset.tab) {
+      S.tab = b.dataset.tab;
+      S.selected = null;
+      return refresh();
+    }
+    if (b.dataset.color) {
+      S.color = b.dataset.color;
+      S.rainbow = false;
+      $('#pick').value = S.color;
+      return refresh();
+    }
+    if (b.dataset.bg) {
+      S.bg = Number(b.dataset.bg);
+      return refresh();
+    }
+    if (b.dataset.fps) {
+      S.fps = Number(b.dataset.fps);
+      return refresh();
+    }
+    if (b.dataset.del) {
+      await fetch('/api/presets', {
+        method: 'POST',
+        body: JSON.stringify({ name: b.dataset.del, delete: true }),
+      });
+      await loadPresets();
+      return refresh();
+    }
+    switch (b.id) {
+      case 'play':
+        S.playing = !S.playing;
+        if (S.playing) t0 = performance.now() - (S.frame / S.fps) * 1000;
+        return refresh();
+      case 'prev':
+        return setFrame(S.frame - 1);
+      case 'next':
+        return setFrame(S.frame + 1);
+      case 'rainbow':
+        S.rainbow = !S.rainbow;
+        return refresh();
+      case 'cam':
+        S.showCam = !S.showCam;
+        return refresh();
+      case 'scene':
+        S.scene = !S.scene;
+        return refresh();
+      case 'back':
+        S.selected = null;
+        return refresh();
+      case 'reset': {
+        const o = VARIANTS.find((x) => x.id === S.selected);
+        if (o) variantById(S.selected).params = { ...o.params };
+        return refresh();
+      }
+      case 'save': {
+        const v = variantById(S.selected);
+        const name = prompt('Nom du preset', `${v.name} (moi)`);
+        if (!name) return;
+        await fetch('/api/presets', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            data: {
+              base: v.id,
+              params: v.params,
+              color: S.color,
+              eye: S.eye,
+              rainbow: S.rainbow,
+            },
+          }),
+        });
+        await loadPresets();
+        status(`Preset « ${name} » enregistré.`);
+        return refresh();
+      }
+      case 'fone':
+        S.selected = S.selected ? null : 'frame';
+        return refresh();
+    }
+  });
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.id === 'pick') {
+      S.color = el.value;
+      S.rainbow = false;
+      return refresh();
+    }
+    if (el.id === 'eye') {
+      S.eye = el.value;
+      return;
+    }
+    if (el.id === 'scrub') return setFrame(Number(el.value));
+    if (el.id === 'fcol') {
+      S.frameColor = el.value;
+      return buildPanels();
+    }
+    const out = el.parentElement?.querySelector('b');
+    if (el.dataset.p) {
+      const v = variantById(S.selected);
+      v.params[el.dataset.p] = Number(el.value);
+      if (out)
+        out.textContent =
+          Number(el.value).toFixed(Number(el.step) >= 1 ? 0 : 2) +
+          (PARAMS[el.dataset.p].unit ?? '');
+      return buildPanels();
+    }
+    if (el.dataset.f) {
+      const f = S.frames.find((x) => x.mode === S.frameSel);
+      f.params[el.dataset.f] = Number(el.value);
+      if (out)
+        out.textContent =
+          Number(el.value).toFixed(Number(el.step) >= 1 ? 0 : 2) +
+          (FRAME_PARAMS[el.dataset.f].unit ?? '');
+      return buildPanels();
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.id === 'cmp') {
+      S.compare = el.value;
+      return refresh();
+    }
+    if (el.id === 'avar') {
+      S.alphaVariant = el.value;
+      return refresh();
+    }
+    if (el.id === 'fvar') {
+      S.frameVariant = el.value;
+      return refresh();
+    }
+    if (el.id === 'fsel') {
+      S.frameSel = Number(el.value);
+      return refresh();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, select')) return;
+    if (e.key === ' ') {
+      e.preventDefault();
+      $('#play').click();
+    }
+    if (e.key === 'ArrowLeft') setFrame(S.frame - 1);
+    if (e.key === 'ArrowRight') setFrame(S.frame + 1);
+    if (e.key === 'Escape') {
+      S.selected = null;
+      refresh();
+    }
+  });
+  addEventListener('resize', resize);
+}
+
+function select(id) {
+  if (S.tab === 'variants' && id !== 'AE' && variantById(id)) S.selected = id;
+  if (S.tab === 'frame') {
+    S.frameSel = Number(String(id).slice(1));
+    S.selected = 'frame';
+  }
+  refresh();
+}
+
+async function main() {
+  try {
+    R = createRenderer($('#gl'));
+    wire();
+    resize();
+    refresh();
+    await loadPresets();
+    D = await load();
+    $('#scrub').max = D.N - 1;
+    status(
+      `Prêt · ${D.N} frames · ${D.counts.front + D.counts.back} dessins distincts · ${D.counts.union} cartes d’union · ${D.counts.ae} images AE · ${D.mb.toFixed(0)} Mo GPU · source ${D.source}`,
+    );
+    refresh();
+  } catch (e) {
+    status(`Erreur : ${e.message}`);
+    throw e;
+  }
+  requestAnimationFrame(draw);
+}
+void main();
+window.__lab = S;
