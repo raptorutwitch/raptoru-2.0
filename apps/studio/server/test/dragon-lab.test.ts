@@ -99,20 +99,24 @@ describe('maps', () => {
     expect(Array.from(hf.map)).toEqual([0.75, 0.5]);
   });
 
-  it('union maps: the halo of each pixel belongs to the nearest source', () => {
-    const w = 16;
+  it('union maps: the halo goes to the nearest source, with a soft hand-over (never a line)', () => {
+    const w = 128;
     const h = 2;
     const f = new Float32Array(w * h);
     const b = new Float32Array(w * h);
     for (let y = 0; y < h; y++) {
       f[y * w] = f[y * w + 1] = 1;
-      b[y * w + 14] = b[y * w + 15] = 1;
+      b[y * w + w - 2] = b[y * w + w - 1] = 1;
     }
     const u = prep.unionMaps(f, b, w, h).data;
-    const owner = (x: number) => u[x * 4 + 1];
-    expect(owner(0)).toBe(255);
-    expect(owner(2)).toBe(255);
-    expect(owner(6)).toBe(0);
-    expect(owner(7)).toBe(0);
+    // The front's share along the half-resolution row (64 px): all near the head, none near the body, gradual between.
+    const share = Array.from({ length: 64 }, (_, x) => u[x * 4 + 1]!);
+    expect(share[0]).toBeGreaterThan(240);
+    expect(share[63]).toBeLessThan(15);
+    for (let x = 1; x < 64; x++)
+      expect(share[x]!).toBeLessThanOrEqual(share[x - 1]! + 1);
+    // No jump: the hand-over spreads over several pixels.
+    const steps = share.slice(1).map((v, x) => Math.abs(v - share[x]!));
+    expect(Math.max(...steps)).toBeLessThan(60);
   });
 });

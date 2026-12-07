@@ -62,6 +62,14 @@ export const PARAMS = {
     step: 0.01,
     cost: 'pre',
   },
+  fineGrain: {
+    label: 'Grain fin (stable)',
+    fam: 'Matière',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    cost: 'rt',
+  },
   grain: {
     label: 'Grain pigmentaire',
     fam: 'Matière',
@@ -379,6 +387,108 @@ export const VARIANTS = [
       opacity: 0.95,
     },
   ),
+  // V7 × V8 (07/12, choix d'Antoni) : le spectral de V07 (halo en volutes, œil qui luit) et la présence de V08
+  // (lumière interne, bord intérieur éclairé). Rien n'est animé dans la matière : grain, papier et trait sont fixes ;
+  // seules les volutes du halo bougent lentement. Aucun line boil.
+  ...[
+    [
+      'H1',
+      'Proche de V7',
+      'Le spectral de V7, juste un peu de lumière intérieure pour habiter le corps.',
+      {
+        halo: 0.7,
+        haloRadius: 19,
+        wisps: 0.5,
+        eyeGlow: 0.45,
+        inner: 0.25,
+        rim: 0.08,
+        fineGrain: 0.15,
+      },
+    ],
+    [
+      'H2',
+      'Proche de V8',
+      'La présence de V8 (cœur lumineux, bord éclairé), avec un halo V7 discret en volutes.',
+      {
+        inner: 0.7,
+        rim: 0.22,
+        halo: 0.4,
+        haloRadius: 15,
+        wisps: 0.3,
+        eyeGlow: 0.35,
+      },
+    ],
+    [
+      'H3',
+      'Entre-deux lumineux',
+      'Moitié-moitié : halo moyen, cœur lumineux franc, trait et aplat intacts.',
+      {
+        halo: 0.55,
+        haloRadius: 17,
+        wisps: 0.45,
+        eyeGlow: 0.45,
+        inner: 0.5,
+        rim: 0.18,
+      },
+    ],
+    [
+      'H4',
+      'Entre-deux fantôme',
+      'Aplat légèrement translucide aux centres, bords plus denses : le plus fantomatique.',
+      {
+        halo: 0.6,
+        haloRadius: 18,
+        wisps: 0.5,
+        eyeGlow: 0.5,
+        inner: 0.45,
+        rim: 0.2,
+        fillAlpha: 0.72,
+        fresnel: 0.5,
+      },
+    ],
+    [
+      'H5',
+      'Entre-deux matière',
+      'Le plus texturé : grain fin, pigment doux aux bords, trait à peine crayonné.',
+      {
+        halo: 0.5,
+        haloRadius: 16,
+        wisps: 0.4,
+        eyeGlow: 0.45,
+        inner: 0.5,
+        rim: 0.15,
+        fineGrain: 0.4,
+        grain: 0.2,
+        pool: 0.25,
+        pencil: 0.2,
+        lineVar: 0.2,
+        paper: 0.1,
+      },
+    ],
+    [
+      'H6',
+      'Ma meilleure hybride',
+      'Équilibrée : halo V7 resserré, cœur V8 modéré, un soupçon de translucidité, de grain et d’ombre.',
+      {
+        halo: 0.58,
+        haloRadius: 17,
+        wisps: 0.42,
+        eyeGlow: 0.5,
+        inner: 0.48,
+        rim: 0.2,
+        fillAlpha: 0.88,
+        fresnel: 0.3,
+        fineGrain: 0.25,
+        pool: 0.15,
+        pencil: 0.15,
+        lineVar: 0.15,
+        cel1: 0.15,
+        celSoft: 0.14,
+        celOffset: 12,
+        lightAngle: -60,
+      },
+    ],
+  ].map(([id, name, idea, p]) => ({ ...v(id, name, idea, p), family: 'V78' })),
 ];
 
 export const SWATCHES = [
@@ -457,5 +567,56 @@ export const FRAMES = [
     name: '6 · Spectral organique',
     idea: 'Bord légèrement vivant, fumée lumineuse discrète vers l’extérieur.',
     params: { ...FB, organic: 0.6, diffusion: 9, speed: 0.8 },
+  },
+];
+
+/**
+ * The « entre-deux » controls of the V7 × V8 work: each moves a few underlying doses together (the detailed sliders
+ * below them stay available). `get` reads the current position back from the doses.
+ */
+export const MACROS = [
+  {
+    key: 'halo',
+    label: 'Intensité du halo',
+    get: (p) => p.halo ?? 0,
+    set: (p, v) => Object.assign(p, { halo: v }),
+  },
+  {
+    key: 'inner',
+    label: 'Lumière interne',
+    get: (p) => p.inner ?? 0,
+    set: (p, v) => Object.assign(p, { inner: v, rim: 0.4 * v }),
+  },
+  {
+    key: 'texture',
+    label: 'Grain / texture',
+    get: (p) => Math.min(1, (p.fineGrain ?? 0) / 0.6),
+    set: (p, v) =>
+      Object.assign(p, {
+        fineGrain: 0.6 * v,
+        grain: 0.35 * v,
+        pool: 0.4 * v,
+        paper: 0.2 * v,
+      }),
+  },
+  {
+    key: 'organic',
+    label: 'Trait organique',
+    get: (p) => Math.min(1, (p.pencil ?? 0) / 0.5),
+    set: (p, v) => Object.assign(p, { pencil: 0.5 * v, lineVar: 0.5 * v }),
+  },
+  {
+    key: 'ghost',
+    label: 'Opacité fantomatique',
+    get: (p) => Math.min(1, (1 - (p.fillAlpha ?? 1)) / 0.45),
+    set: (p, v) =>
+      Object.assign(p, { fillAlpha: 1 - 0.45 * v, fresnel: 0.7 * v }),
+  },
+  {
+    key: 'shadow',
+    label: 'Intensité des ombres',
+    get: (p) => Math.min(1, (p.cel1 ?? 0) / 0.6),
+    set: (p, v) =>
+      Object.assign(p, { cel1: 0.6 * v, celSoft: p.celSoft ?? 0.14 }),
   },
 ];

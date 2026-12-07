@@ -30,6 +30,7 @@ export const P = [
   'lumLine',
   'eyeGlow',
   'opacity',
+  'fineGrain',
 ];
 export const FP = [
   'thickness',
@@ -93,10 +94,11 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   g.cover = t.a;
   float sd = u.r * 128. - 32.; // signed distance to the whole dragon (prep.js sdByte)
   float dout = max(sd, 0.), din = max(-sd, 0.);
-  bool own = (u.g > .5) == front;
+  // This source's share of the halo (front + back = 1: never doubled, and a soft hand-over, never a line).
+  float own = front ? u.g : 1. - u.g;
   float halo = 0.;
-  if (HALO > 0. && own && u.a < .99) {
-    float h = HALO * exp(-dout / max(2., HALORADIUS)) * (1. - u.a);
+  if (HALO > 0. && own > .002 && u.a < .99) {
+    float h = HALO * own * exp(-dout / max(2., HALORADIUS)) * (1. - u.a);
     h *= mix(1., .35 + 1.3 * fbm(p * .018 + vec2(0., -uTime * .07)), WISPS);
     halo = clamp(h, 0., 1.);
   }
@@ -129,6 +131,8 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   if (RIM > 0.) c = mix(c, mix(C, vec3(1.), .72), RIM * (1. - smoothstep(1.2, 6., din)));
   if (GRAIN > 0.) { float g1 = fbm(p * .045), g2 = vnoise(p * .55 + 9.);
     c *= 1. + GRAIN * (.17 * (g1 - .5) - .11 * smoothstep(.6, .92, g2)); }
+  if (FINEGRAIN > 0.) { float f1 = vnoise(p * .75 + 31.) - .5, f2 = vnoise(p * .33 + 57.) - .5;
+    c *= 1. + FINEGRAIN * (.075 * f1 + .035 * f2); }
   if (POOL > 0.) c *= 1. - POOL * .24 * (1. - smoothstep(1., 7., din));
   if (PAPER > 0.) c *= 1. - PAPER * .15 * (1. - paper) - PAPER * .04 * hash(floor(p * .5));
   // Materials: fill opacity, opaque edges (fresnel), slow ectoplasm flow, dissipation.
@@ -390,5 +394,11 @@ export function createRenderer(canvas) {
     }
     gl.disable(gl.SCISSOR_TEST);
   }
-  return { gl, array, panel };
+  // WebGL drawn by the processor (WARP, SwiftShader…): the lab says so — its cost is then not the real one.
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(
+    gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+  const software = /WARP|SwiftShader|llvmpipe|Basic Render/i.test(renderer);
+  return { gl, array, panel, renderer, software };
 }

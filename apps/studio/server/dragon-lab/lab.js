@@ -7,6 +7,7 @@ import {
   COST,
   FRAME_PARAMS,
   FRAMES,
+  MACROS,
   PARAMS,
   SWATCHES,
   VARIANTS,
@@ -430,11 +431,36 @@ function layout(items, aspect, area, labelH = 38) {
 }
 
 function buildPanels() {
+  dirty = true;
   const box = $('#stage').getBoundingClientRect();
   const area = { w: box.width, h: box.height };
   const aspect = S.scene ? 16 / 9 : D.crop[2] / D.crop[3];
   const vp = (id) => ({ params: variantById(id).params });
-  if (S.tab === 'variants' && !S.selected) {
+  // V7 × V8: V07 and V08 beside their hybrids (and the presets made from them).
+  const item = (id) => {
+    const v = variantById(id);
+    const preset = S.presets.includes(v);
+    return {
+      id,
+      name: preset ? `★ ${v.name}` : `${v.id} · ${v.name}`,
+      idea: preset ? `Preset enregistré (base ${v.base})` : v.idea,
+      base: { params: v.params },
+    };
+  };
+  if (S.tab === 'v78') {
+    const fam = S.variants.filter((v) => v.family === 'V78').map((v) => v.id);
+    const ids = S.selected
+      ? [...new Set([S.selected, 'V07', 'V08'])]
+      : [
+          'V07',
+          'V08',
+          ...fam,
+          ...S.presets
+            .filter((p) => ['V07', 'V08', ...fam].includes(p.base))
+            .map((p) => p.id),
+        ];
+    panels = layout(ids.map(item), aspect, area);
+  } else if (S.tab === 'variants' && !S.selected) {
     const items = [
       {
         id: 'AE',
@@ -524,9 +550,13 @@ function buildPanels() {
 
 let lastDraw = 0;
 let gpuMs = null;
+// Paused, nothing is redrawn until something changes (frame, colour, dose, layout): no work while you look.
+let dirty = true;
 function draw(now) {
   requestAnimationFrame(draw);
   if (!D || now - lastDraw < 30) return;
+  if (!S.playing && !dirty) return;
+  dirty = false;
   lastDraw = now;
   const t = (now - t0) / 1000;
   if (S.playing) S.frame = Math.floor(((now - t0) / 1000) * S.fps) % D.N;
@@ -560,7 +590,7 @@ function draw(now) {
 function resize() {
   const c = $('#gl');
   const box = $('#stage').getBoundingClientRect();
-  R.dpr = Math.min(1.5, devicePixelRatio || 1);
+  R.dpr = Math.min(R.software ? 1 : 1.5, devicePixelRatio || 1);
   c.width = Math.round(box.width * R.dpr);
   c.height = Math.round(box.height * R.dpr);
   c.style.width = `${box.width}px`;
@@ -587,11 +617,17 @@ function sliders(params, meta, onChange, prefix) {
 
 function side() {
   const el = $('#side');
-  if (S.tab === 'variants' && S.selected) {
+  if ((S.tab === 'variants' || S.tab === 'v78') && S.selected) {
     const v = variantById(S.selected);
     el.innerHTML = `<h3>${esc(v.id)} · ${esc(v.name)}</h3><p class="idea">${esc(v.idea)}</p>
-      <div class="row"><span>Comparer avec</span><select id="cmp">${['V00', 'AE', ...S.variants.map((x) => x.id).filter((x) => x !== 'V00')].map((id) => `<option ${id === S.compare ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
+      ${S.tab === 'v78' ? '<p class="idea">À côté : V7 et V8. Échap = retour au panel.</p>' : ''}
+      <div class="row"${S.tab === 'v78' ? ' hidden' : ''}><span>Comparer avec</span><select id="cmp">${['V00', 'AE', ...S.variants.map((x) => x.id).filter((x) => x !== 'V00')].map((id) => `<option ${id === S.compare ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
       <div class="row"><button id="reset">Remettre les doses d’origine</button><button id="save">Enregistrer comme preset</button></div>
+      <h4>Entre-deux</h4>${MACROS.map((m) => {
+        const x = m.get(v.params);
+        return `<label class="sl used"><span>${esc(m.label)}</span><input type="range" data-m="${m.key}" min="0" max="1" step="0.01" value="${x}"><b>${x.toFixed(2)}</b></label>`;
+      }).join('')}
+      <p class="legend">Chaque réglage d’entre-deux bouge ensemble quelques doses détaillées ci-dessous.</p>
       ${sliders(v.params, PARAMS, null, 'p')}
       <p class="legend"><i>pré</i> calculé une fois par dessin · <i>rt</i> léger en temps réel · <i>€€</i> temps réel coûteux</p>`;
   } else if (S.tab === 'frame') {
@@ -607,7 +643,7 @@ function side() {
       <div class="row"><span>Variante</span><select id="avar">${S.variants.map((x) => `<option ${x.id === S.alphaVariant ? 'selected' : ''}>${x.id}</option>`).join('')}</select></div>
       <p class="idea"><b>Naïve</b> : tête, corps, queue (trait et aplat) chacun transparent : les zones superposées s’opacifient, le trait caché réapparaît.<br><b>Corrigée</b> : le dragon est composé à pleine opacité puis rendu transparent une seule fois ; la source ARRIÈRE découpe exactement ce que l’AVANT recouvre (même frame, même horloge) — la webcam réelle reste entre les deux.</p>`;
   } else {
-    el.innerHTML = `<h3>Variantes</h3><p class="idea">Toutes jouent la même frame. Clique une variante pour l’agrandir, la doser et la comparer. Espace = lecture/pause, ← → = image par image.</p>
+    el.innerHTML = `${S.tab === 'v78' ? '<h3>V7 × V8</h3><p class="idea">V7 et V8, puis six hybrides : H1 proche de V7, H2 proche de V8, trois entre-deux (lumineux, fantôme, matière) et H6, ma meilleure hybride. Grain, papier et trait fixes ; seules les volutes du halo bougent ; aucun line boil. Clique pour agrandir à côté de V7 et V8, doser (réglages « Entre-deux » en haut), enregistrer.</p>' : ''}<h3>Variantes</h3><p class="idea">Toutes jouent la même frame. Clique une variante pour l’agrandir, la doser et la comparer. Espace = lecture/pause, ← → = image par image.</p>
       <p class="idea">${D ? `${D.counts.front} dessins avant · ${D.counts.back} arrière · ${D.N} frames · cartes ${D.mb.toFixed(0)} Mo GPU` : ''}</p>
       <h4>Mes presets</h4>${S.presets.length ? S.presets.map((p) => `<div class="row"><span>★ ${esc(p.name)}</span><button data-del="${esc(p.name)}">Supprimer</button></div>`).join('') : '<p class="idea">Aucun.</p>'}`;
   }
@@ -766,6 +802,23 @@ function wire() {
       return buildPanels();
     }
     const out = el.parentElement?.querySelector('b');
+    if (el.dataset.m) {
+      const v = variantById(S.selected);
+      const m = MACROS.find((x) => x.key === el.dataset.m);
+      m.set(v.params, Number(el.value));
+      if (out) out.textContent = Number(el.value).toFixed(2);
+      // The detailed sliders follow in place (the one under the hand keeps its drag).
+      for (const input of document.querySelectorAll('#side [data-p]')) {
+        const k = input.dataset.p;
+        input.value = v.params[k] ?? 0;
+        const b = input.parentElement?.querySelector('b');
+        if (b)
+          b.textContent =
+            Number(input.value).toFixed(Number(input.step) >= 1 ? 0 : 2) +
+            (PARAMS[k].unit ?? '');
+      }
+      return buildPanels();
+    }
     if (el.dataset.p) {
       const v = variantById(S.selected);
       v.params[el.dataset.p] = Number(el.value);
@@ -821,7 +874,12 @@ function wire() {
 }
 
 function select(id) {
-  if (S.tab === 'variants' && id !== 'AE' && variantById(id)) S.selected = id;
+  if (
+    (S.tab === 'variants' || S.tab === 'v78') &&
+    id !== 'AE' &&
+    variantById(id)
+  )
+    S.selected = id;
   if (S.tab === 'frame') {
     S.frameSel = Number(String(id).slice(1));
     S.selected = 'frame';
@@ -841,6 +899,10 @@ async function main() {
     status(
       `Prêt · ${D.N} frames · ${D.counts.front + D.counts.back} dessins distincts · ${D.counts.union} cartes d’union · ${D.counts.ae} images AE · ${D.mb.toFixed(0)} Mo GPU · source ${D.source}`,
     );
+    if (R.software)
+      status(
+        `⚠ Ton navigateur dessine le WebGL avec le processeur (${R.renderer}), pas avec la carte graphique : le Lab est lent, charge le CPU, et son coût n’est pas celui de l’overlay. Active l’accélération graphique (Brave : Paramètres › Système › « Utiliser l’accélération graphique si disponible », puis relancer) ou ouvre le Lab dans Edge / Chrome. ${$('#status').textContent}`,
+      );
     refresh();
   } catch (e) {
     status(`Erreur : ${e.message}`);

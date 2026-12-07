@@ -138,6 +138,11 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).
 - Fonds : sombre, clair, damier, « jeu » chargé, rayures ; webcam fictive au rectangle exact ; scène entière.
+- **V7 × V8** (07/12, DA resserrée par Antoni sur V07 et V08) : V07, V08 et six hybrides — H1 proche de V7, H2 proche
+  de V8, H3 entre-deux lumineux, H4 entre-deux fantôme (le plus fantomatique), H5 entre-deux matière (le plus texturé),
+  H6 hybride équilibrée (ma proposition). Le détail montre l'hybride entre V7 et V8 ; six réglages « Entre-deux »
+  (halo, lumière interne, grain / texture, trait organique, opacité fantomatique, ombres) bougent chacun quelques doses
+  détaillées. Nouveau : « Grain fin (stable) », grain d'environ 1,3 px fixe à l'écran, distinct du grain pigmentaire.
 - **Transparence** : naïve contre corrigée à 100, 75, 50, 25 % sur rayures (§ 7.3).
 - **Cadre webcam** : 6 variantes (halo statique, néon fin, pulsation lente, flux lumineux à extrémités progressives,
   lumière locale, spectral organique) ; épaisseur, rayon, opacité, glow, diffusion, vitesse, pulsation, longueur du
@@ -150,7 +155,7 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
   n'est pas pris), œil (blanc du rendu AE du même dessin de tête, élargi d'un pixel sous le trait). 38 dessins
   distincts, 159 Mo de textures, environ 4 s.
 - Cartes **précalculées une fois par dessin** (`prep.js`, testé) : silhouette du dragon **entier** (tête, queue et
-  corps) en distance signée, silhouette floutée (aplats d'ombre et de lumière), propriétaire de chaque pixel de halo
+  corps) en distance signée, silhouette floutée (aplats d'ombre et de lumière), part de chaque pixel de halo dessinée par chaque source
   (source avant ou arrière), trait flouté (lueur du trait).
 - Rendu WebGL2 (`gl.js`), un seul contexte, chaque panneau en 4 passes comme OBS : fond, source ARRIÈRE, webcam,
   source AVANT (cadre puis dragon). Couleurs dérivées de la couleur de base à chaque image : ombre (plus froide),
@@ -159,6 +164,13 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
   entier** : le bord intérieur de la tête contre le corps n'est jamais dessiné comme un bord. Grain et papier fixes à
   l'écran (aucun scintillement) ; volutes et écoulement lents et continus ; line boil changé seulement quand le dessin
   change.
+
+- Le halo est partagé entre les deux sources par une part **progressive** (avant + arrière = 1) : au-dessus de la
+  webcam, il s'efface en fondu là où il passe de la tête au corps (avant le 07/12 : un passage net laissait une ligne
+  en escalier à droite de la mâchoire, dans toutes les variantes).
+- En pause, le Lab ne redessine plus rien tant que rien ne change. Il signale un WebGL dessiné par le processeur : le
+  07/12, Brave rendait le WebGL avec WARP (logiciel, CPU à 85 %) alors qu'Edge et Chrome utilisent la RTX 3070 :
+  ouvrir le Lab dans Edge ou Chrome, ou activer l'accélération graphique de Brave.
 
 ### 7.3 Transparence d'un seul objet (le problème des chevauchements)
 

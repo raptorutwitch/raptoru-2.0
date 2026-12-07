@@ -118,7 +118,8 @@ export const byteSd = (v) => (v * 128) / 255 - 32;
 
 /**
  * The maps of the WHOLE dragon (head + tail + body) for one frame, half resolution, RGBA8: R = signed distance to
- * the union silhouette (outside > 0, inside < 0; sdByte), G = which source owns that halo pixel (255 front, 0 back),
+ * the union silhouette (outside > 0, inside < 0; sdByte), G = how much of that halo pixel the FRONT source draws
+ * (255 all, 0 none: the back draws the rest; blurred so the hand-over never shows as a line over the webcam),
  * B = union blurred (light and shade bands), A = union coverage. Every edge effect follows this one silhouette: the
  * head's inner edge against the body is never drawn as an edge (one object).
  */
@@ -139,10 +140,16 @@ export function unionMaps(Sf, Sb, w, h) {
   const { d: dout, owner } = distance(ins, f.w, f.h, label);
   const { d: din } = distance(outs, f.w, f.h);
   const ub = blur(u, f.w, f.h, 6);
+  const share = blur(
+    Float32Array.from(owner, (x) => x),
+    f.w,
+    f.h,
+    4,
+  );
   const out = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     out[i * 4] = sdByte((dout[i] - din[i]) * 2);
-    out[i * 4 + 1] = owner[i] ? 255 : 0;
+    out[i * 4 + 1] = share[i] * 255;
     out[i * 4 + 2] = ub[i] * 255;
     out[i * 4 + 3] = u[i] * 255;
   }
