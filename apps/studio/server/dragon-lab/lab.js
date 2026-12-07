@@ -26,7 +26,7 @@ const esc = (t) =>
   );
 
 const S = {
-  tab: 'variants',
+  tab: 'sel',
   selected: null,
   compare: 'V00',
   playing: true,
@@ -447,7 +447,33 @@ function buildPanels() {
       base: { params: v.params },
     };
   };
-  if (S.tab === 'v78') {
+  // Sélection: H3 and his « Hybride (ma proposition) » preset as references, then the four resserrées.
+  const mine = S.presets.find((p) =>
+    p.name.startsWith('Hybride (ma proposition)'),
+  )?.id;
+  if (S.tab === 'sel') {
+    const refs = ['H3', mine].filter(Boolean);
+    const ids = S.selected
+      ? [...new Set([S.selected, ...refs])]
+      : [
+          ...refs,
+          ...S.variants.filter((v) => v.family === 'SEL').map((v) => v.id),
+          ...S.presets
+            .filter((p) => p.id !== mine && String(p.base).startsWith('S'))
+            .map((p) => p.id),
+        ];
+    panels = layout(
+      ids.map((id) => ({
+        ...item(id),
+        idea:
+          refs.includes(id) && id !== S.selected
+            ? `Référence · ${item(id).idea}`
+            : item(id).idea,
+      })),
+      aspect,
+      area,
+    );
+  } else if (S.tab === 'v78') {
     const fam = S.variants.filter((v) => v.family === 'V78').map((v) => v.id);
     const ids = S.selected
       ? [...new Set([S.selected, 'V07', 'V08'])]
@@ -617,11 +643,15 @@ function sliders(params, meta, onChange, prefix) {
 
 function side() {
   const el = $('#side');
-  if ((S.tab === 'variants' || S.tab === 'v78') && S.selected) {
+  if (
+    (S.tab === 'variants' || S.tab === 'v78' || S.tab === 'sel') &&
+    S.selected
+  ) {
     const v = variantById(S.selected);
     el.innerHTML = `<h3>${esc(v.id)} · ${esc(v.name)}</h3><p class="idea">${esc(v.idea)}</p>
       ${S.tab === 'v78' ? '<p class="idea">À côté : V7 et V8. Échap = retour au panel.</p>' : ''}
-      <div class="row"${S.tab === 'v78' ? ' hidden' : ''}><span>Comparer avec</span><select id="cmp">${['V00', 'AE', ...S.variants.map((x) => x.id).filter((x) => x !== 'V00')].map((id) => `<option ${id === S.compare ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
+      ${S.tab === 'sel' ? '<p class="idea">À côté : H3 et ton preset « Hybride (ma proposition) ». Échap = retour à la sélection.</p>' : ''}
+      <div class="row"${S.tab === 'v78' || S.tab === 'sel' ? ' hidden' : ''}><span>Comparer avec</span><select id="cmp">${['V00', 'AE', ...S.variants.map((x) => x.id).filter((x) => x !== 'V00')].map((id) => `<option ${id === S.compare ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
       <div class="row"><button id="reset">Remettre les doses d’origine</button><button id="save">Enregistrer comme preset</button></div>
       <h4>Entre-deux</h4>${MACROS.map((m) => {
         const x = m.get(v.params);
@@ -643,7 +673,7 @@ function side() {
       <div class="row"><span>Variante</span><select id="avar">${S.variants.map((x) => `<option ${x.id === S.alphaVariant ? 'selected' : ''}>${x.id}</option>`).join('')}</select></div>
       <p class="idea"><b>Naïve</b> : tête, corps, queue (trait et aplat) chacun transparent : les zones superposées s’opacifient, le trait caché réapparaît.<br><b>Corrigée</b> : le dragon est composé à pleine opacité puis rendu transparent une seule fois ; la source ARRIÈRE découpe exactement ce que l’AVANT recouvre (même frame, même horloge) — la webcam réelle reste entre les deux.</p>`;
   } else {
-    el.innerHTML = `${S.tab === 'v78' ? '<h3>V7 × V8</h3><p class="idea">V7 et V8, puis six hybrides : H1 proche de V7, H2 proche de V8, trois entre-deux (lumineux, fantôme, matière) et H6, ma meilleure hybride. Grain, papier et trait fixes ; seules les volutes du halo bougent ; aucun line boil. Clique pour agrandir à côté de V7 et V8, doser (réglages « Entre-deux » en haut), enregistrer.</p>' : ''}<h3>Variantes</h3><p class="idea">Toutes jouent la même frame. Clique une variante pour l’agrandir, la doser et la comparer. Espace = lecture/pause, ← → = image par image.</p>
+    el.innerHTML = `${S.tab === 'sel' ? '<h3>Sélection</h3><p class="idea">Tes deux références (H3 et ton preset « Hybride (ma proposition) »), puis quatre versions : <b>S1</b> H3 nettoyé, <b>S2</b> H3 + texture intérieure, <b>S3</b> ton hybride + texture fantôme, <b>S4</b> l’équilibrée que je recommande. Toutes : trait blanc lumineux, halo fixe (plus de volutes), halo allégé sur la webcam, rien qui scintille. Clique pour agrandir à côté des deux références.</p>' : ''}${S.tab === 'v78' ? '<h3>V7 × V8</h3><p class="idea">V7 et V8, puis six hybrides : H1 proche de V7, H2 proche de V8, trois entre-deux (lumineux, fantôme, matière) et H6, ma meilleure hybride. Grain, papier et trait fixes ; seules les volutes du halo bougent ; aucun line boil. Clique pour agrandir à côté de V7 et V8, doser (réglages « Entre-deux » en haut), enregistrer.</p>' : ''}<h3>Variantes</h3><p class="idea">Toutes jouent la même frame. Clique une variante pour l’agrandir, la doser et la comparer. Espace = lecture/pause, ← → = image par image.</p>
       <p class="idea">${D ? `${D.counts.front} dessins avant · ${D.counts.back} arrière · ${D.N} frames · cartes ${D.mb.toFixed(0)} Mo GPU` : ''}</p>
       <h4>Mes presets</h4>${S.presets.length ? S.presets.map((p) => `<div class="row"><span>★ ${esc(p.name)}</span><button data-del="${esc(p.name)}">Supprimer</button></div>`).join('') : '<p class="idea">Aucun.</p>'}`;
   }
@@ -875,7 +905,7 @@ function wire() {
 
 function select(id) {
   if (
-    (S.tab === 'variants' || S.tab === 'v78') &&
+    (S.tab === 'variants' || S.tab === 'v78' || S.tab === 'sel') &&
     id !== 'AE' &&
     variantById(id)
   )

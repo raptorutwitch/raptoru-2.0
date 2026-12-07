@@ -31,6 +31,8 @@ export const P = [
   'eyeGlow',
   'opacity',
   'fineGrain',
+  'camHalo',
+  'lineWhite',
 ];
 export const FP = [
   'thickness',
@@ -87,23 +89,34 @@ vec3 glowCol(vec3 C){ vec3 c = mix(C, vec3(1.), .25); return c / max(.35, max(c.
 struct G { vec3 pm; float cover; float tau; vec3 epm; float ea; };
 
 // One source's half of the dragon: fill, eye, line at full opacity (one flattened drawing), its share of the halo.
-G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, bool front){
+float haloOf(float d){ return HALO * exp(-d / max(2., HALORADIUS)); }
+// 1 inside the webcam rectangle (soft over 1.5 px), 0 outside.
+float inCam(vec2 p){ vec2 q = min(p - uCam.xy, uCam.xy + uCam.zw - p); return smoothstep(-.75, .75, min(q.x, q.y)); }
+// The halo each source draws (prep.js halos): over the webcam the head and tail ignore the hidden body.
+vec2 halos(vec2 p){
+  if (HALO <= 0.) return vec2(0.);
+  float cf = at(tF0, uLF, p).a, cb = at(tB0, uLB, p).a;
+  float hf = haloOf(at(tFM, uLF, p).b * 64.), hb = haloOf(at(tBM, uLB, p).b * 64.);
+  float cam = inCam(p);
+  float front = hf * (1. - cf) * (cam + (1. - cam) * (1. - cb));
+  float back = max(0., max(hf, hb) * (1. - cf) * (1. - cb) - front) / max(1e-4, 1. - front);
+  float k = mix(1., CAMHALO, cam) * mix(1., .35 + 1.3 * fbm(p * .018 + vec2(0., -uTime * .07)), WISPS);
+  return clamp(vec2(front, back) * k, 0., 1.);
+}
+
+G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, bool front, float halo){
   G g; g.pm = vec3(0.); g.tau = 1.; g.epm = vec3(0.); g.ea = 0.;
   vec4 t = at(t0, layer, p);
   vec4 u = atU(p);
   g.cover = t.a;
   float sd = u.r * 128. - 32.; // signed distance to the whole dragon (prep.js sdByte)
   float dout = max(sd, 0.), din = max(-sd, 0.);
-  // This source's share of the halo (front + back = 1: never doubled, and a soft hand-over, never a line).
-  float own = front ? u.g : 1. - u.g;
-  float halo = 0.;
-  if (HALO > 0. && own > .002 && u.a < .99) {
-    float h = HALO * own * exp(-dout / max(2., HALORADIUS)) * (1. - u.a);
-    h *= mix(1., .35 + 1.3 * fbm(p * .018 + vec2(0., -uTime * .07)), WISPS);
-    halo = clamp(h, 0., 1.);
-  }
   if (t.a <= 0.002 && halo <= 0.002 && LINEGLOW <= 0.) return g;
   vec4 m = at(tm, layer, p);
+  // Over the webcam only the head and the tail are seen: their edges are their own (the body hidden behind the webcam
+  // must not move the chin's light, rim or shade each time its drawing changes).
+  float camW = front ? inCam(p) : 0.;
+  din = mix(din, m.g * 32., camW);
   vec3 C = uColor;
   // Line: optional boil (on the line only, changes with the drawing), thickness variation, pencil grain, paper.
   float L = t.r;
@@ -119,13 +132,13 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   vec3 c = C;
   float ang = radians(LIGHTANGLE); vec2 ld = vec2(cos(ang), sin(ang));
   if (CEL1 > 0. || CEL2 > 0.) {
-    float s1 = 1. - atU(p - ld * CELOFFSET).b;
+    float s1 = 1. - mix(atU(p - ld * CELOFFSET).b, at(tm, layer, p - ld * CELOFFSET).r, camW);
     float b1 = smoothstep(.5 - CELSOFT, .5 + CELSOFT, s1);
     c = mix(c, shadeCol(C, 1.), CEL1 * b1);
-    float s2 = 1. - atU(p - ld * CELOFFSET * 2.1).b;
+    float s2 = 1. - mix(atU(p - ld * CELOFFSET * 2.1).b, at(tm, layer, p - ld * CELOFFSET * 2.1).r, camW);
     c = mix(c, shadeCol(C, 1.9), CEL2 * b1 * smoothstep(.5 - CELSOFT, .5 + CELSOFT, s2));
   }
-  if (HIGHLIGHT > 0.) { float s = 1. - atU(p + ld * CELOFFSET * .55).b;
+  if (HIGHLIGHT > 0.) { float s = 1. - mix(atU(p + ld * CELOFFSET * .55).b, at(tm, layer, p + ld * CELOFFSET * .55).r, camW);
     c = mix(c, lightCol(C, 1.), HIGHLIGHT * smoothstep(.5 - CELSOFT, .5 + CELSOFT, s) * smoothstep(1., 3.5, din)); }
   if (INNER > 0.) c = mix(c, mix(C, vec3(1.), .62), INNER * .85 * smoothstep(2., 28., din));
   if (RIM > 0.) c = mix(c, mix(C, vec3(1.), .72), RIM * (1. - smoothstep(1.2, 6., din)));
@@ -144,6 +157,7 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   fa = clamp(fa * diss, 0., 1.);
   float la = clamp(LINEALPHA * mix(1., diss, .6), 0., 1.);
   vec3 lc = mix(lineCol(C), mix(C, vec3(1.), .6), LUMLINE);
+  lc = mix(lc, vec3(1.), LINEWHITE); // a white, luminous spirit line
   vec3 eye = uEye;
   if (EYEGLOW > 0.) eye = mix(eye, vec3(1.), .5 * EYEGLOW);
   // Opaque flattening (coverage): fill, then eye, then line. The opacity of each material goes to tau, applied once.
@@ -251,9 +265,10 @@ void main(){
   if (uAE == 1) { vec4 c = uMode == 1 ? at(tAB, uLAB, p) : at(tAF, uLA, p); o = vec4(c.rgb * c.a, c.a); return; }
   if (uMode == 1) {
     if (uNaive == 1) { float a; G b = naive(tB0, uLB, p, alpha, a); if (a <= 0.) discard; o = vec4(b.pm, a); return; }
-    G b = group(tB0, tBM, uLB, uSeedB, p, false);
+    vec2 hs = halos(p);
+    G b = group(tB0, tBM, uLB, uSeedB, p, false, hs.y);
     if (b.cover <= 0. && b.ea <= 0.) discard;
-    G f = group(tF0, tFM, uLF, uSeedF, p, true);
+    G f = group(tF0, tFM, uLF, uSeedF, p, true, hs.x);
     float tf = alpha * f.tau, tb = alpha * b.tau;
     // Exact single-object transparency across the two sources (prep.js backFactor).
     float den = 1. - tf * f.cover;
@@ -266,7 +281,7 @@ void main(){
   vec4 frame = webcamFrame(p, px);
   vec3 pm; float a;
   if (uNaive == 1) { G f = naive(tF0, uLF, p, alpha, a); pm = f.pm; }
-  else { G f = group(tF0, tFM, uLF, uSeedF, p, true);
+  else { G f = group(tF0, tFM, uLF, uSeedF, p, true, halos(p).x);
     float tf = alpha * f.tau;
     pm = f.pm * tf; a = f.cover * tf;
     pm += (1. - a) * f.epm; a += (1. - a) * f.ea; }

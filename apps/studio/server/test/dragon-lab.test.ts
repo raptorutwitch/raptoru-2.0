@@ -76,6 +76,28 @@ describe('single-object transparency across two sources', () => {
   });
 });
 
+describe('halo split between the two sources', () => {
+  it('over the webcam, the chin halo ignores the body hidden behind it; elsewhere one halo, never doubled', () => {
+    const r = rnd(7);
+    for (let n = 0; n < 2000; n++) {
+      const hf = r(),
+        hb = r(),
+        cf = r() * 0.3,
+        bg = r();
+      // Inside the webcam: whatever the hidden body does, the head's halo is the same.
+      const a = prep.halos({ hf, hb, cf, cb: 0, cam: 1 }).front;
+      const b = prep.halos({ hf, hb: r(), cf, cb: r(), cam: 1 }).front;
+      expect(a).toBeCloseTo(b, 12);
+      // Outside: back then front stacked = the halo of the whole dragon (max of both), outside both silhouettes.
+      const cb = r() * 0.3;
+      const { front, back } = prep.halos({ hf, hb, cf, cb, cam: 0 });
+      const stacked = front + (1 - front) * back;
+      expect(stacked).toBeCloseTo(Math.max(hf, hb) * (1 - cf) * (1 - cb), 9);
+      void bg;
+    }
+  });
+});
+
 describe('maps', () => {
   it('distance: chamfer distance to the nearest seed, with its owner', () => {
     const w = 9;

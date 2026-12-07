@@ -138,6 +138,10 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).
 - Fonds : sombre, clair, damier, « jeu » chargé, rayures ; webcam fictive au rectangle exact ; scène entière.
+- **Sélection** (07/12 soir, onglet ouvert par défaut ; DA resserrée par Antoni sur H3 et son preset « Hybride (ma
+  proposition) ») : les deux références puis **S1** H3 nettoyé, **S2** H3 + texture intérieure, **S3** hybride + texture
+  fantôme (son preset sans line boil), **S4** équilibrée (recommandée). Toutes : trait blanc lumineux (« Trait blanc
+  lumineux »), halo fixe sans volutes, allégé sur la webcam (« Halo sur la webcam »).
 - **V7 × V8** (07/12, DA resserrée par Antoni sur V07 et V08) : V07, V08 et six hybrides — H1 proche de V7, H2 proche
   de V8, H3 entre-deux lumineux, H4 entre-deux fantôme (le plus fantomatique), H5 entre-deux matière (le plus texturé),
   H6 hybride équilibrée (ma proposition). Le détail montre l'hybride entre V7 et V8 ; six réglages « Entre-deux »
@@ -165,6 +169,11 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
   l'écran (aucun scintillement) ; volutes et écoulement lents et continus ; line boil changé seulement quand le dessin
   change.
 
+- **Menton (07/12 soir)** : au-dessus de la webcam, seuls la tête et la queue sont visibles ; leur halo et leurs effets
+  de bord (lumière interne, bord éclairé, densité, ombres) suivent désormais leur propre contour. Avant, ils suivaient
+  la silhouette du dragon entier, corps caché derrière la webcam compris : à chaque dessin de ce corps invisible, la
+  lumière sous le menton s'éteignait ou revenait. Prouvé : même dessin de tête et corps caché différent donnent une zone
+  du menton identique au pixel près (Edge, carte graphique) ; formule testée (`halos`, `test/dragon-lab.test.ts`).
 - Le halo est partagé entre les deux sources par une part **progressive** (avant + arrière = 1) : au-dessus de la
   webcam, il s'efface en fondu là où il passe de la tête au corps (avant le 07/12 : un passage net laissait une ligne
   en escalier à droite de la mâchoire, dans toutes les variantes).

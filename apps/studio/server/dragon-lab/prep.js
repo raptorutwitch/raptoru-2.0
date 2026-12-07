@@ -89,23 +89,24 @@ export const cover = (l, f, e) => 1 - (1 - l) * (1 - f) * (1 - e);
 
 /**
  * The maps of one group (front or back) for one drawing, at half resolution, packed RGBA8:
- * R = silhouette blurred (r≈8 px: shading offsets), G = inside distance (px / 32), B = silhouette blurred wide
- * (r≈20 px: volume), A = line blurred (r≈4 px: line glow).
+ * R = silhouette blurred (r≈8 px: shading offsets), G = inside distance (px / 32), B = distance OUTSIDE this
+ * source's own silhouette (px / 64: its own halo), A = line blurred (r≈4 px: line glow).
  */
 export function groupMaps(L, S, w, h) {
   const s = half(S, w, h);
   const l = half(L, w, h);
   const b1 = blur(s.map, s.w, s.h, 4);
-  const b2 = blur(s.map, s.w, s.h, 10);
   const lb = blur(l.map, l.w, l.h, 2);
   const outside = new Uint8Array(s.map.length);
   for (let i = 0; i < outside.length; i++) outside[i] = s.map[i] < 0.5 ? 1 : 0;
   const din = distance(outside, s.w, s.h).d;
+  const inside = Uint8Array.from(outside, (x) => 1 - x);
+  const dout = distance(inside, s.w, s.h).d;
   const out = new Uint8Array(s.map.length * 4);
   for (let i = 0; i < s.map.length; i++) {
     out[i * 4] = b1[i] * 255;
     out[i * 4 + 1] = Math.min(255, ((din[i] * 2) / 32) * 255);
-    out[i * 4 + 2] = b2[i] * 255;
+    out[i * 4 + 2] = Math.min(255, ((dout[i] * 2) / 64) * 255);
     out[i * 4 + 3] = Math.min(1, lb[i] * 1.5) * 255;
   }
   return { data: out, w: s.w, h: s.h };
@@ -200,4 +201,18 @@ export function sources({ cf, sf, tf, cb, sb, tb }, naive = false) {
     back: { p: k * sb * cb, a: k * sb },
     front: { p: tf * sf * cf, a: tf * sf },
   };
+}
+
+/**
+ * The halo split between the two sources for one pixel (mirrored in the shader). `hf` / `hb`: the halo each source's
+ * own silhouette would give (0…1); `cf` / `cb`: their coverage; `cam`: 1 inside the webcam rectangle.
+ * Over the webcam only the head and the tail are visible: their halo ignores the body hidden behind the webcam (it
+ * used to cut the halo under the chin each time that hidden drawing changed). Elsewhere the dragon keeps ONE halo:
+ * front then back stacked give max(hf, hb) outside both silhouettes, never doubled.
+ */
+export function halos({ hf, hb, cf, cb, cam }) {
+  const front = hf * (1 - cf) * (cam + (1 - cam) * (1 - cb));
+  const union = Math.max(hf, hb) * (1 - cf) * (1 - cb);
+  const back = front >= 1 ? 0 : Math.max(0, union - front) / (1 - front);
+  return { front, back };
 }
