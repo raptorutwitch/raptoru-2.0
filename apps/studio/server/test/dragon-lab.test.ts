@@ -142,3 +142,69 @@ describe('maps', () => {
     expect(Math.max(...steps)).toBeLessThan(60);
   });
 });
+
+describe('look per animation (rotation)', () => {
+  const H3 = {
+    opacity: 1,
+    fillAlpha: 1,
+    lineAlpha: 1,
+    camHalo: 1,
+    haloRadius: 17,
+    halo: 0.55,
+    wisps: 0.45,
+    eyeGlow: 0.45,
+    inner: 0.5,
+    rim: 0.18,
+  };
+  const axes = { ghost: 0.6, line: 0.8, glow: 0.5 };
+  // The same look with the doses the evolution adds written out (absent = 0 in the shader).
+  const IDLE = { fresnel: 0, lineWhite: 0, lumLine: 0, lineGlow: 0, ...H3 };
+  it('is exactly the Idle look on the first and last frames (the raccords), whatever the ramps', () => {
+    for (const n of [2, 3, 24, 62])
+      for (const [i, o] of [
+        [0, 0],
+        [1, 1],
+        [12, 8],
+        [40, 40],
+      ])
+        for (const j of [0, n - 1]) {
+          const w = prep.lookWeight(j, n, i, o);
+          expect(w).toBe(0);
+          expect(prep.mixLook(H3, prep.spectralLook(H3, axes), w)).toEqual(
+            IDLE,
+          );
+        }
+  });
+  it('rises over the ramp, holds, falls back, and never leaves 0…1', () => {
+    const n = 62;
+    const w = Array.from({ length: n }, (_, j) =>
+      prep.lookWeight(j, n, 16, 12),
+    );
+    for (let j = 1; j <= 16; j++)
+      expect(w[j]!).toBeGreaterThanOrEqual(w[j - 1]!);
+    for (let j = 17; j <= n - 1 - 12; j++) expect(w[j]).toBe(1);
+    for (let j = n - 12; j < n; j++)
+      expect(w[j]!).toBeLessThanOrEqual(w[j - 1]!);
+    expect(Math.min(...w)).toBe(0);
+    expect(Math.max(...w)).toBe(1);
+  });
+  it('goes toward more transparency, a brighter line and more glow; zero axes change nothing', () => {
+    const s = prep.spectralLook(H3, axes);
+    expect(s.opacity).toBeLessThan(1);
+    expect(s.fillAlpha).toBeLessThan(1);
+    expect(s.lineWhite).toBeGreaterThan(0);
+    expect(s.lineGlow).toBeGreaterThan(0);
+    expect(s.halo).toBeGreaterThan(H3.halo);
+    expect(s.haloRadius).toBeGreaterThan(H3.haloRadius);
+    expect(s.wisps).toBe(H3.wisps);
+    expect(
+      prep.mixLook(
+        H3,
+        prep.spectralLook(H3, { ghost: 0, line: 0, glow: 0 }),
+        1,
+      ),
+    ).toEqual(IDLE);
+    const half = prep.mixLook(H3, s, 0.5);
+    expect(half.opacity).toBeCloseTo((1 + s.opacity) / 2, 12);
+  });
+});

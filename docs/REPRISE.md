@@ -12,10 +12,12 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > rien de Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) : specs d'export données à Antoni, 2 sources OBS, couleur et
 > effets, animations, déclencheurs préparés **non branchés**, raccords d'animation (entrée / reprise). Testé en local ;
 > **ni publié ni installé** : la release de Studio attend la demande d'Antoni. Phase en cours : **Dragon Visual Lab**
-> (§ 7 du doc ; `Worktrees\Dragon Visual Lab.cmd`) — 07/12 soir : DA resserrée sur H3 et son preset « Hybride (ma
-> proposition) », onglet « Sélection » (S1 à S4, trait blanc lumineux, halo du menton stabilisé) ; Antoni choisit et
-> enregistre un preset ; on intègre ensuite ce qu'il retient. Ouvrir le Lab dans Edge ou
-> Chrome (Brave rend le WebGL sur le CPU). Branche locale `feat/dragon-overlay` (worktree `agent`).
+> (§ 7 du doc ; `Worktrees\Dragon Visual Lab.cmd`) — **08/12 : Idle = H3 retenu par Antoni ; sa rotation autour de
+> la webcam (4 séquences avant / arrière, 62 frames) est lue par le Lab**, onglet « Rotation » : enchaînement Idle →
+> rotation → Idle sur ses raccords (entrée 0, reprise 1), évolution progressive vers un look plus spectral (§ 9).
+> Exports à corriger par Antoni (§ 1, constats du 08/12 : aplat arrière vide frame 29, traits avant dont l'aplat est
+> derrière, contours vides sur la webcam frames 16 et 40 à 51, pas de calque d'œil). Suite : porter le rendu dans les pages OBS (§ 7.5). Ouvrir le
+> Lab dans Edge ou Chrome (Brave rend le WebGL sur le CPU). Branche locale `feat/dragon-overlay` (worktree `agent`).
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
 >

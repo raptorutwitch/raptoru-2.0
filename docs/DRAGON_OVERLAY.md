@@ -1,10 +1,10 @@
 # Dragon Overlay : le dragon fantôme autour de la webcam
 
-**État au 28/11/2026 : module développé et testé en local, raccords d'animation livrés, Dragon Visual Lab (phase
-d'expérimentation artistique, § 7) prêt à ouvrir ; rien publié.** Module de Studio uniquement : ni Core, ni Twitch,
+**État au 08/12/2026 : module développé et testé en local, raccords d'animation livrés, Dragon Visual Lab (§ 7) ;
+DA retenue par Antoni : Idle en H3, rotation autour de la webcam plus spectrale (§ 9), lue par le Lab ; rien publié.** Module de Studio uniquement : ni Core, ni Twitch,
 ni extension, ni migration. Antoni fait la direction artistique et les assets ; le module les lit sans modification de
 code. Visible dans Studio après la prochaine release de Studio (sur demande d'Antoni). Aucune récompense Twitch n'est
-créée ni branchée. **La DA n'est pas choisie** : les traitements retenus par Antoni dans le Lab seront intégrés ensuite.
+créée ni branchée. Prochaine étape : porter ce rendu dans les deux pages OBS (§ 7.5).
 
 ## 1. Spécifications d'export (pour Antoni)
 
@@ -38,6 +38,42 @@ Constats sur les exports du 28/11 (lus sans rien modifier) :
 - Tête et corps bouclent sur 24 frames (deux fois par Idle), la queue sur 48.
 - Les rendus AE sont des PNG entrelacés (Adam7) : lisibles, mais le module ne les recadre pas (mémoire plus grande).
 - Rectangle de la webcam dans la référence : **x 456, y 321, 1022 × 575** (16:9).
+
+### 1.1 Animation séparée par profondeur (rotation, 08/12)
+
+Une animation où une même partie passe tantôt devant, tantôt derrière la webcam est découpée **par profondeur**, pas
+par partie : quatre séquences (même canevas 1920 × 1080, même numérotation, même nombre de frames) :
+
+| Séquence                                                                              | Source OBS                     |
+| ------------------------------------------------------------------------------------- | ------------------------------ |
+| `line-avant-<nom>_####`, `couleur-avant-<nom>_####`                                   | AVANT (au-dessus de la webcam) |
+| `line-arriere-<nom>_####`, `couleur-arriere-<nom>_####`                               | ARRIÈRE (sous la webcam)       |
+| optionnel `oeil-avant-<nom>_####`, `oeil-arriere-<nom>_####` (blanc, jamais recoloré) | celle de la tête               |
+
+Accents et majuscules acceptés (`Line-avant-Rotation`, `line-arrière-Rotation`). Règles : le trait et l'aplat d'un
+même morceau sont dans la **même profondeur** (sur la webcam, un trait devant dont l'aplat est derrière se voit comme un
+contour vide) ; la 1ʳᵉ et la dernière frame sont la pose d'une frame de l'Idle (raccords, § 8). Hors du rectangle de
+la webcam, avant ou arrière donnent le même rendu (un seul objet, § 7.3).
+
+Constats sur l'export de la rotation du 08/12 (lu sans rien modifier, dossier After Effects) :
+
+- Les 4 séquences : 62 frames `_0000` à `_0061`, sans trou, PNG 1920 × 1080 RGBA 8 bits, même canevas que l'Idle ;
+  trait noir, aplat #7EEDE3 comme l'Idle ; trait et aplat alignés frame à frame (aucun décalage) ; animée en
+  deux-images (35 dessins avant, 31 arrière). Cadence : un PNG n'en porte pas ; le Lab joue la rotation à la cadence
+  de l'Idle (30 i/s comme After Effects : 2,07 s ; 2,58 s à 24 i/s).
+- Profondeur : plongée en diagonale **devant** la webcam (frames 8 à 14), derrière (21 à 29), devant à droite et en
+  bas (30 à 37), derrière à gauche (38 à 51), retour à la pose de l'Idle (52 à 61).
+- Raccords : frames 0 et 61 identiques ; tête et queue identiques **au pixel** à l'Idle frames 0 à 2. Le corps a le
+  même contour mais un trait environ deux fois plus épais que `corps-dragon_0000` (environ 3 px de plus vers
+  l'extérieur, à gauche de la webcam) : petit saut d'épaisseur visible à l'entrée et à la sortie.
+- À corriger : `couleur-arrière-Rotation_0029` vide (le dragon n'est qu'un contour pendant une frame). Traits rangés
+  dans `line-avant` alors que leur aplat est dans `couleur-arrière` (frame 16, flamme de la queue ; frames 40 à 51,
+  tête, bas du corps et queue) : hors de la webcam aucun effet, mais **sur la webcam ce sont des contours vides** —
+  frame 16 (flamme de la queue), 40–41 (deux nageoires et le bord bas du corps), 44 à 51 (mâchoire et cou au coin haut
+  gauche), 48 à 51 (bout de la queue). Pas de calque d'œil (le Lab reprend l'œil de l'Idle sur les frames identiques
+  à sa pose : 0, 1, 61).
+- `Rotation-Line-corps` / `Rotation-couleur-corps` (00 h 00) : ancien export de l'arrière (61 et 51 frames sur 62
+  identiques) ; le Lab les ignore (à supprimer ou ranger).
 
 ## 2. Architecture
 
@@ -101,8 +137,9 @@ depuis le relais concerné (ex. l'exécuteur des points de chaîne de Studio). R
   interruption), **raccords** (l'exemple d'Antoni : frame 17 → attente de la frame 1, reprise sur 10, enchaînement,
   fin propre), effets (familles, attente, expiration), déclencheurs (cooldown, sources, couleur du viewer), API (jeton,
   en-tête, persistance après redémarrage, flux SSE initial puis changements), modèle de la page.
-- `apps/studio/server/test/dragon-lab.test.ts` (6 tests) : transparence d'un seul objet exacte (§ 7.3), défauts de la
-  version naïve, distances, flous, partage du halo.
+- `apps/studio/server/test/dragon-lab.test.ts` (10 tests) : transparence d'un seul objet exacte (§ 7.3), défauts de la
+  version naïve, distances, flous, partage du halo, look par animation (§ 9 : look de l'Idle exact sur la 1ʳᵉ et la
+  dernière frame quelles que soient les rampes, montée / palier / descente, sens de l'évolution).
 - Raccords vérifiés dans le vrai écran Studio (navigateur sans écran) : réglés depuis Réglages, « attend son raccord :
   frame 1 de l'Idle, départ dans 2,1 s », frames de la page OBS Idle 0 → animation 0 … → Idle 10, « Finir proprement ».
 - Vérifié dans Chromium sans écran (28/11) avec le premier export d'Antoni (147 PNG → 38 images distinctes) :
@@ -116,7 +153,9 @@ depuis le relais concerné (ex. l'exécuteur des points de chaîne de Studio). R
 
 ## 6. Reste à faire
 
-- Antoni ouvre le Dragon Visual Lab (§ 7) et choisit les traitements ; on les intègre ensuite au module (§ 7.5).
+- Antoni corrige l'export de la rotation (§ 1.1) et, s'il le souhaite, exporte l'œil en calque ; il règle l'évolution
+  spectrale et les raccords dans l'onglet Rotation du Lab (« Enregistrer ces réglages »).
+- Porter le rendu (Idle H3, look par animation, séquences avant / arrière) dans les pages OBS (§ 7.5).
 - Essai dans le vrai OBS par Antoni (après une release de Studio demandée par lui), puis ses vrais assets (œil en
   calque `tete-fixe`, chaque aplat seul dans son calque).
 - Brancher les points de chaîne et l'extension (sur GO d'Antoni : récompenses, règles, prix).
@@ -138,7 +177,14 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).
 - Fonds : sombre, clair, damier, « jeu » chargé, rayures ; webcam fictive au rectangle exact ; scène entière.
-- **Sélection** (07/12 soir, onglet ouvert par défaut ; DA resserrée par Antoni sur H3 et son preset « Hybride (ma
+- **Rotation** (08/12, onglet ouvert quand une animation avant / arrière est présente) : menu « Idle → rotation →
+  Idle » (enchaînement sur les raccords), « Idle » ou la rotation seule ; look de l'Idle (H3 par défaut, toute
+  variante ou preset) ; évolution spectrale (transparence, trait lumineux, glow au plus fort ; montée et descente en
+  frames ; courbe sur l'animation) ; « Comparer sans » ; raccords (entrée, reprise) ; contrôle des exports (frames
+  où un trait n'a pas d'aplat de sa profondeur, œil absent, fichiers ignorés). Tous les onglets suivent l'animation
+  choisie en haut (l'évolution s'applique pendant la rotation ; la référence After Effects n'existe que pour l'Idle).
+  Chargement environ 22 s (107 dessins, 1,2 Go de mémoire graphique) ; réglages enregistrés dans `presets.json`.
+- **Sélection** (07/12 soir ; DA resserrée par Antoni sur H3 et son preset « Hybride (ma
   proposition) ») : les deux références puis **S1** H3 nettoyé, **S2** H3 + texture intérieure, **S3** hybride + texture
   fantôme (son preset sans line boil), **S4** équilibrée (recommandée). Toutes : trait blanc lumineux (« Trait blanc
   lumineux »), halo fixe sans volutes, allégé sur la webcam (« Halo sur la webcam »).
@@ -222,3 +268,19 @@ ajouter le cadre à la source AVANT. Un traitement non retenu ne part pas en OBS
 - « Finir proprement » : l'animation en cours se termine et rend la main sur sa frame de reprise, la file est vidée.
   « Couper » : retour immédiat à la frame 0 de l'Idle (saut visible).
 - Aucune interpolation entre dessins : seuls les dessins d'Antoni sont montrés.
+
+## 9. Look par animation (08/12)
+
+- L'Idle garde son look (H3 retenu par Antoni). Pendant une animation, le dragon va progressivement vers un look plus
+  spectral et revient **exactement** au look de l'Idle sur sa 1ʳᵉ et sa dernière frame : le raccord ne saute pas.
+- Look à la frame j d'une animation de n frames = `mixLook(idle, spectralLook(idle, axes), lookWeight(j, n, montée,
+descente))` (`dragon-lab/prep.js`, testé) : `lookWeight` vaut 0 sur la 1ʳᵉ et la dernière frame, monte en courbe douce
+  sur « montée » frames, tient à 1, redescend sur « descente » frames. `spectralLook` : transparence (opacité globale
+  jusqu'à −55 %, aplats jusqu'à −35 %, bords un peu plus denses), trait lumineux (trait blanc, clair, lueur), glow
+  (halo plus fort et plus large, lueur de l'œil, lumière interne). Réglages par défaut : transparence 0,5, trait 0,8,
+  glow 0,6, montée 16, descente 12.
+- Synchronisation : le look ne dépend que de (animation, frame) ; les deux sources OBS lisent la même frame sur la même
+  frise (§ 2), elles calculent donc le même look au même instant, sans message de plus. Dans le Lab, les deux passes
+  d'un panneau utilisent les mêmes réglages.
+- Portage OBS (§ 7.5) : les réglages de l'évolution vont avec ceux de l'animation (comme ses raccords), le calcul est le
+  même code.

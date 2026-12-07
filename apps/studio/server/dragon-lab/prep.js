@@ -216,3 +216,50 @@ export function halos({ hf, hb, cf, cb, cam }) {
   const back = front >= 1 ? 0 : Math.max(0, union - front) / (1 - front);
   return { front, back };
 }
+
+// --- Look per animation (docs/DRAGON_OVERLAY.md § 9) ----------------------------------------------------------------
+// The Idle keeps its look. During an animation the dragon moves progressively toward a more spectral look and is back
+// to the Idle's look exactly on the first and last frames (the raccords). A pure function of (frame, frame count): the
+// front and back sources draw the same frame from the same clock, so they always agree.
+
+/** Doses whose absence means 1, not 0. */
+const ONE = { opacity: 1, fillAlpha: 1, lineAlpha: 1, camHalo: 1 };
+const dose = (p, k) => p[k] ?? ONE[k] ?? 0;
+
+/** 0 on the first and last frames, rising over `rampIn` frames, falling over the last `rampOut` (smoothstep). */
+export function lookWeight(j, frames, rampIn, rampOut) {
+  const last = frames - 1;
+  if (last <= 0 || j <= 0 || j >= last) return 0;
+  const x = Math.min(
+    1,
+    j / Math.max(1, rampIn),
+    (last - j) / Math.max(1, rampOut),
+  );
+  return x * x * (3 - 2 * x);
+}
+
+/** The spectral end of the evolution, from the Idle's look: more transparent (ghost), brighter line, more glow (0…1). */
+export function spectralLook(p, { ghost = 0, line = 0, glow = 0 }) {
+  const up = (k, by) => dose(p, k) + (1 - dose(p, k)) * by;
+  return {
+    ...p,
+    opacity: dose(p, 'opacity') * (1 - 0.55 * ghost),
+    fillAlpha: dose(p, 'fillAlpha') * (1 - 0.35 * ghost),
+    fresnel: up('fresnel', 0.4 * ghost),
+    lineWhite: up('lineWhite', line),
+    lumLine: up('lumLine', line),
+    lineGlow: up('lineGlow', 0.8 * line),
+    halo: up('halo', 0.6 * glow),
+    haloRadius: dose(p, 'haloRadius') + 10 * glow,
+    eyeGlow: up('eyeGlow', 0.5 * glow),
+    inner: up('inner', 0.3 * glow),
+  };
+}
+
+/** Every dose from `a` toward `b` by `w` (0…1). */
+export function mixLook(a, b, w) {
+  const out = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    out[k] = dose(a, k) + (dose(b, k) - dose(a, k)) * w;
+  return out;
+}

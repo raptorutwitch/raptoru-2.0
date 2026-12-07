@@ -43,37 +43,87 @@ async function walk(dir, depth = 0) {
   return out;
 }
 
-/** Every PNG sequence of the folder, by role: lines, colour fills, After Effects composites (the reference). */
+// Words of a depth-split sequence name that are not the animation's name (`line-arrière-Rotation` → `rotation`).
+const ROLE_WORDS = new Set([
+  'line',
+  'lines',
+  'trait',
+  'couleur',
+  'color',
+  'avant',
+  'arriere',
+  'oeil',
+  'eye',
+]);
+
+/**
+ * Every PNG sequence of the folder, by role. The Idle: lines `tete…` / `corps…` / `queue…`, fills `couleur-<part>…`,
+ * After Effects composites in sub-folders (the reference). An animation split by depth around the webcam:
+ * `line-avant-<nom>`, `couleur-avant-<nom>`, `line-arriere-<nom>`, `couleur-arriere-<nom>` (and optional
+ * `oeil-avant-<nom>` / `oeil-arriere-<nom>`). Anything else is listed as ignored (e.g. an older export).
+ */
 async function manifest() {
   files.clear();
   const seq = {};
+  const anims = {};
+  const ignored = {};
   for (const p of await walk(SRC)) {
     const rel = plain(relative(SRC, p).replaceAll('\\', '/'));
     const name = rel.split('/').pop();
     const m = /^(.*?)_(\d{1,6})\.png$/.exec(name);
     if (!m) continue;
-    const part = /tete/.test(rel)
-      ? 'tete'
-      : /queue/.test(rel)
-        ? 'queue'
-        : /corps/.test(rel)
-          ? 'corps'
-          : null;
-    if (!part) continue;
-    const role = rel.includes('/')
-      ? 'comp'
-      : name.startsWith('couleur')
+    const base = m[1];
+    let target = null;
+    if (rel.includes('/')) {
+      const part = /tete/.test(rel)
+        ? 'tete'
+        : /queue/.test(rel)
+          ? 'queue'
+          : /corps/.test(rel)
+            ? 'corps'
+            : null;
+      if (part) target = [seq, 'comp', part];
+    } else {
+      const role = /couleur/.test(base)
         ? 'fill'
-        : 'line';
+        : /oeil/.test(base)
+          ? 'eye'
+          : 'line';
+      const depth = /avant/.test(base)
+        ? 'avant'
+        : /arriere/.test(base)
+          ? 'arriere'
+          : null;
+      const part = /^(?:couleur-)?(tete|corps|queue)/.exec(base)?.[1];
+      if (depth) {
+        const anim =
+          base
+            .split(/[-_ ]+/)
+            .filter((t) => t && !ROLE_WORDS.has(t))
+            .join('-') || 'animation';
+        target = [(anims[anim] ??= {}), role, depth];
+      } else if (part && role !== 'eye') target = [seq, role, part];
+    }
+    if (!target) {
+      ignored[base] = (ignored[base] ?? 0) + 1;
+      continue;
+    }
     const data = await readFile(p);
     const id = createHash('sha1').update(data).digest('hex').slice(0, 16);
     files.set(id, p);
-    ((seq[role] ??= {})[part] ??= []).push([Number(m[2]), id]);
+    const [obj, role, part] = target;
+    ((obj[role] ??= {})[part] ??= []).push([Number(m[2]), id]);
   }
-  for (const role of Object.values(seq))
-    for (const [k, list] of Object.entries(role))
-      role[k] = list.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
-  return { source: SRC, ...seq };
+  for (const group of [seq, ...Object.values(anims)])
+    for (const role of Object.values(group))
+      for (const [k, list] of Object.entries(role))
+        role[k] = list.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+  return {
+    source: SRC,
+    ...seq,
+    anims,
+    ignored: Object.entries(ignored).map(([k, n]) => `${k} (${n})`),
+  };
 }
 
 async function presets() {
