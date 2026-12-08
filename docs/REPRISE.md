@@ -14,7 +14,9 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > sur ses vrais assets) ; rotation sur les alertes choisies, bouton de test, rotation spontanée, sans empilement.
 > Installation OBS : § 10.1. **Vu dans son vrai OBS le 08/12** : couture tête / corps → cause réelle = OBS mélange
 > les sources en lumière linéaire (la compensation d'alpha était exacte en gamma seulement) ; corrigé (un seul plan par
-> pixel à la jonction, § 10.1 bis) et **vérifié par captures dans son OBS** ; installateur local 0.1.48-dragon.3 (non
+> pixel à la jonction, § 10.1 bis) ; puis micro-saccades intermittentes → images 30 i/s calées sur les images d'OBS
+> (§ 10.1 ter) ; puis **une seule source OBS** au-dessus de la webcam (§ 10.1 quater, décision d'Antoni : fissure
+> d'une image entre les deux sources) ; **vérifiés dans son OBS** ; installateur local 0.1.48-dragon.5 (non
 > publié : release sur demande d'Antoni). Ensuite : son retour, puis personnalisation viewers (point de chaîne,
 > extension) sur GO. Le Dragon
 > Visual Lab (§ 7) reste l'outil d'exploration.

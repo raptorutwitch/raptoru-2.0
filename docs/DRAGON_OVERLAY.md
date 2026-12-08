@@ -473,6 +473,33 @@ réglages et ses assets, URL d'origine restaurées et vérifiées ; captures obs
 Navigateur : p90 1. Coût : 30 i/s par source, GPU 1,5–3 % (le cadre n'est plus calculé là où sa lueur est sous un
 demi-niveau).
 
+### 10.1 ter Micro-saccades intermittentes (corrigées le 08/12, Studio 0.1.48-dragon.4, vérifiées dans son OBS)
+
+**Cause (mesurée dans son OBS, page instrumentée)** : OBS appelle la page à 60 i/s et les images 30 i/s étaient
+découpées sur l'horloge. L'appel tombait 1 à 5 ms après la frontière d'une image et dérivait lentement (~3 ms/min) :
+quand il touchait la frontière, les images duraient 16 / 50 ms au lieu de 33 pendant plusieurs secondes, puis
+redevenaient régulières. Ni la charge, ni les textures, ni la synchronisation des deux sources (même image à ±5 ms).
+
+**Correctif** (`createPhaseLock`, `dragon-player/model.js`) : l'horloge des images est décalée pour que les frontières
+restent au milieu de deux appels d'OBS. La source avant mesure et décide (une fois par seconde) ; la source arrière
+applique le même décalage à partir de la même image (`BroadcastChannel` entre les deux sources, même origine). Sans
+source avant, la source arrière garde le comportement précédent. Rendu, couture et coût inchangés.
+
+**Vérification dans son OBS** (150 s, départ forcé sur une frontière) : appels à 7–9 ms des frontières (idéal 8,3),
+4 198 images sur 4 202 à 33 ms, aucune à 50 ms, les deux sources toujours sur la même image.
+
+### 10.1 quater Une seule source OBS (08/12, Studio 0.1.48-dragon.5, vérifiée dans son OBS)
+
+Décision d'Antoni le 08/12 après une fissure d'une image dans la nuque (les deux sources pouvaient montrer deux images
+différentes un instant) : **une seule source Navigateur, au-dessus de la webcam**. `?layer=front` dessine tout le dragon
+dans un seul canvas (passe `body` = le corps, masqué là où se trouve la webcam, puis tête, queue et cadre) : une
+horloge, une image, plus de mélange entre sources. Le masque commence 3 px à l'intérieur de la boîte de la webcam (une
+webcam réelle n'est pas posée au pixel près : sans cela un liseré sombre apparaissait entre le cadre et la webcam).
+`?layer=back` (l'ancienne source arrière) reste servie mais ne dessine plus rien : elle peut être supprimée d'OBS,
+rien à reconfigurer sinon. Moteur, précalcul, réglages et cadence (§ 10.1 ter) inchangés ; les règles « un seul plan
+par pixel » du § 10.1 bis restent en place (sans effet visible dans un seul canvas). Les passages de ce document qui
+décrivent deux sources valent pour l'historique.
+
 ### 10.2 DA finale portée (F1 + C22 à deux couleurs)
 
 Deux couleurs libres (OKLab) : dégradé intérieur très diffus le long du corps et vagues de couleur qui passent de

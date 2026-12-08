@@ -567,6 +567,39 @@ describe('page model', () => {
     expect(model.tickOf(1000 - 1)).toBe(29);
   });
 
+  it('phase lock: ticks keep two OBS frames each when the callbacks drift onto a tick edge, on both sources', () => {
+    // 60 i/s callbacks that sit on a tick edge with ±1.5 ms of jitter, drifting slowly: the worst case seen in OBS.
+    const run = (locked: boolean) => {
+      const front = model.createPhaseLock();
+      const back = model.createPhaseLock();
+      const shown: number[] = [];
+      let apart = 0;
+      let seed = 7;
+      const rnd = () =>
+        ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 3;
+      for (let k = 0; k < 60 * 120; k++) {
+        const t = 1_797_000_000_000 + k * (1000 / 60) * 1.00004;
+        const plan = locked ? front.measure(Math.round(t + rnd())) : null;
+        if (plan) back.plan(plan);
+        const a = front.tick(Math.round(t + rnd()));
+        const b = back.tick(Math.round(t + rnd()));
+        if (k > 300 && a !== b) apart++;
+        if (k > 300) shown.push(a);
+      }
+      // Ticks not shown for exactly two callbacks (a skipped tick counts too).
+      let uneven = 0;
+      for (let i = 0, j = 0; i < shown.length; i = j) {
+        while (j < shown.length && shown[j] === shown[i]) j++;
+        if (j - i !== 2 || (i > 0 && shown[i]! - shown[i - 1]! !== 1)) uneven++;
+      }
+      return { uneven, apart };
+    };
+    expect(run(false).uneven).toBeGreaterThan(200);
+    const locked = run(true);
+    expect(locked.uneven).toBeLessThanOrEqual(4);
+    expect(locked.apart).toBe(0);
+  });
+
   it('placement: dragon, frame and webcam move and scale together', () => {
     const cam = [456, 321, 1022, 575];
     expect(model.placement({ x: 456, y: 321, scale: 100 }, cam)).toEqual({
@@ -619,7 +652,12 @@ describe('page model', () => {
       intensity: 0.5,
       speed: 1,
     });
-    expect(f.passes).toEqual(['back']);
+    expect(f.passes).toEqual([]);
+    // One OBS source: the body (hidden where the webcam is) then the head, the tail and the frame, in one canvas.
+    expect(model.frameState(s, meta, t, 'front').passes).toEqual([
+      'body',
+      'front',
+    ]);
     expect(model.frameState(s, meta, t, 'preview').passes).toEqual([
       'back',
       'cam',

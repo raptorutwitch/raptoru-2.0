@@ -64,7 +64,8 @@ out vec4 o;
 ${defs}
 #define TAU 6.2831853
 #define PI 3.1415927
-uniform int uMode; // 0 back source, 1 front source (+ webcam frame), 2 the stand-in webcam (Studio's preview)
+uniform int uMode; // 0 back pass (body), 1 front pass (+ webcam frame), 2 the stand-in webcam (Studio's preview)
+uniform float uMask; // 1: the back pass is hidden where the webcam is (the one OBS source, above the webcam)
 uniform vec2 uScene; uniform vec2 uCanvas;
 uniform vec3 uXf; uniform vec4 uCam;
 uniform float uTime; uniform float uITime;
@@ -261,6 +262,12 @@ void main(){
     c = mix(c, vec3(.55, .43, .37), smoothstep(.14, .125, length((v - vec2(.5, .42)) * vec2(1.6, 1.))));
     o = vec4(c * mm, mm); return; }
   if (uMode == 0) {
+    // The webcam hides the body: nothing to draw behind it. The mask starts 3 px inside the webcam's box: a real
+    // webcam source is rarely placed to the pixel, and a dark gap between the frame and the webcam shows, a body edge
+    // over the webcam's first pixels does not.
+    vec2 mq = min(sp - uCam.xy, uCam.xy + uCam.zw - sp) - 3. * uXf.z;
+    float seen = 1. - uMask * smoothstep(-.75, .75, min(mq.x, mq.y));
+    if (seen <= 0.) discard;
     // Front's coverage and opacity at p, exactly as the front source draws them (line opaque, fill at its ghost opacity).
     vec4 tf = fB(p); float Lf = lineAt(tf.r, p), Ef = fE(p);
     float wl = Lf, we = Ef * (1. - Lf), wf = headFill(tf.g, p, sp) * (1. - Ef) * (1. - Lf), S = wl + we + wf;
@@ -281,7 +288,7 @@ void main(){
     float hide = 1. - S; // the head and the tail hide the body's halo too
     pm += (1. - a) * b.epm * hide; a += (1. - a) * b.ea * hide;
     pm += (1. - a) * frB.rgb; a += (1. - a) * frB.a;
-    o = vec4(pm, a); return; }
+    o = vec4(pm, a) * seen; return; }
   // Front: the webcam frame under the head and the tail.
   float diffuse; vec4 fr = webcamFrame(sp, px, diffuse);
   float cf = frontCover(p);
@@ -544,7 +551,10 @@ export function createRenderer(canvas) {
           ]
         : (a ?? b);
     for (const pass of s.passes) {
-      if (pass === 'back' && bbox) quad(place(bbox), 0);
+      if ((pass === 'back' || pass === 'body') && bbox) {
+        gl.uniform1f(u('uMask'), pass === 'body' ? 1 : 0);
+        quad(place(bbox), 0);
+      }
       if (pass === 'cam') quad(s.cam, 2);
       if (pass === 'front') {
         const R = DA.frameRadius;

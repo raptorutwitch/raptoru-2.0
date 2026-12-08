@@ -312,13 +312,8 @@ export function mountDragonPage(root: HTMLElement) {
       grp(
         'Sources OBS',
         'layers',
-        `<p class="d-note" data-k="obs source navigateur url">Deux sources <b>Navigateur</b>, largeur 1920, hauteur 1080, placées en 0,0 sans redimensionnement : « Dragon — arrière » <b>sous</b> ta webcam, « Dragon — avant » <b>au-dessus</b>. Laisse décochés « Arrêter la source quand elle n’est pas visible » et « Rafraîchir le navigateur quand la scène devient active ».</p>
-        ${(['back', 'front'] as const)
-          .map(
-            (l) =>
-              `<div class="drg-url" data-k="obs url ${l === 'back' ? 'arriere corps' : 'avant tete queue cadre'}"><span>${l === 'back' ? 'Arrière (corps)' : 'Avant (tête, queue, cadre)'} ${st!.sources[l] ? '<i class="d-dot live"></i>' : '<i class="d-dot off"></i>'}</span><input readonly value="${esc(st!.urls[l])}" aria-label="URL ${l}"><button type="button" class="d-btn ghost" data-copy="${l}">${ic('copy')}Copier</button></div>`,
-          )
-          .join('')}
+        `<p class="d-note" data-k="obs source navigateur url">Une seule source <b>Navigateur</b>, largeur 1920, hauteur 1080, placée en 0,0 sans redimensionnement, <b>au-dessus</b> de ta webcam. Laisse décochés « Arrêter la source quand elle n’est pas visible » et « Rafraîchir le navigateur quand la scène devient active ». L’ancienne source « Dragon — arrière » ne dessine plus rien : tu peux la supprimer.</p>
+        <div class="drg-url" data-k="obs url dragon source"><span>Dragon ${st!.sources.front ? '<i class="d-dot live"></i>' : '<i class="d-dot off"></i>'}</span><input readonly value="${esc(st!.urls.front)}" aria-label="URL front"><button type="button" class="d-btn ghost" data-copy="front">${ic('copy')}Copier</button></div>
         <p class="d-note">Ta webcam dans OBS (Transformer → Modifier la transformation) : position <b>${fr(w.x)}, ${fr(w.y)}</b>, taille de la boîte englobante <b>${fr(w.w)} × ${fr(w.h)}</b>.</p>`,
       ) +
         grp(

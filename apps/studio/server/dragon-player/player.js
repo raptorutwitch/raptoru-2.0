@@ -1,9 +1,10 @@
 /* global location, document, EventSource, fetch, requestAnimationFrame, setTimeout, URLSearchParams */
 // Dragon Overlay — the OBS browser source (docs/DRAGON_OVERLAY.md § 10), served by Studio, token in the URL hash.
-// `?layer=front`: head + tail + the webcam frame (above the webcam); `?layer=back`: body (below); `?layer=preview`:
-// both around a stand-in webcam (Studio's preview). The baked data is loaded once onto the GPU (nothing loads on
+// `?layer=front`: the ONE source, above the webcam: the whole dragon and the webcam frame, the body hidden where the
+// webcam is; `?layer=back`: the former second source, now empty (it can be removed from OBS); `?layer=preview`: the
+// same around a stand-in webcam (Studio's preview). The baked data is loaded once onto the GPU (nothing loads on
 // screen), then each 30 i/s tick of the shared clock draws one frame: both sources show the same frame at the same time.
-import { LAYERS, TICK, frameState, tickOf } from './model.js';
+import { LAYERS, TICK, createPhaseLock, frameState } from './model.js';
 import { createRenderer } from './render.js';
 
 const token = location.hash.slice(1);
@@ -16,7 +17,7 @@ const note = document.getElementById('note');
 
 let R = null;
 try {
-  R = createRenderer(canvas);
+  if (layer !== 'back') R = createRenderer(canvas); // the former second source stays an empty page
 } catch (e) {
   note.textContent = `Dragon : ${e.message}`;
 }
@@ -66,10 +67,15 @@ function onState(s) {
   if (R && key && key !== meta?.key && key !== loading) void load(key);
 }
 
+// Ticks stay in step with OBS's own frames (see createPhaseLock).
+const lock = createPhaseLock();
+
 function frame() {
   requestAnimationFrame(frame);
+  const now = Date.now();
+  lock.measure(now);
   if (!R) return;
-  const tick = tickOf(Date.now());
+  const tick = lock.tick(now);
   if (tick === last && !dirty) return;
   last = tick;
   dirty = false;

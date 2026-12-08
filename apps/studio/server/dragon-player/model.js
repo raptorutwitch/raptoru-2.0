@@ -9,6 +9,66 @@ export const tickOf = (t) => Math.floor((t * 30) / 1000);
 const mod = (a, n) => ((a % n) + n) % n;
 
 /**
+ * Keeps the 30 i/s ticks in step with the frames OBS really renders. OBS calls the page at its own rate (60 i/s), which
+ * drifts slowly against the clock: when a callback falls on a tick's edge, ticks last 16 / 50 ms instead of 33 for a
+ * while (the intermittent stutter seen in OBS on 08/12). The clock is offset so the edges stay midway between two
+ * callbacks. `plan` lets another page apply the same offset from the same tick (`{ off, from }`).
+ */
+export function createPhaseLock() {
+  let off = 0;
+  let pending = null;
+  let prev = 0;
+  let iv = 0;
+  let n = 0;
+  let sx = 0;
+  let sy = 0;
+  const tick = (now) => {
+    let t = tickOf(now + off);
+    if (pending && t >= pending.from) {
+      off = pending.off;
+      pending = null;
+      t = tickOf(now + off);
+    }
+    return t;
+  };
+  return {
+    tick,
+    plan(p) {
+      if (Number.isFinite(p?.off) && Number.isFinite(p?.from))
+        pending = p.off === off ? null : p;
+    },
+    /** One display callback at clock time `now`; about once a second, returns the plan to share. */
+    measure(now) {
+      const d = now - prev;
+      prev = now;
+      if (!(d > 4 && d < 60)) return null; // the first callback, or a pause
+      iv = iv ? iv + (d - iv) * 0.05 : d;
+      const per = TICK / Math.max(1, Math.round(TICK / iv)); // callbacks per tick: 2 in OBS at 60 i/s
+      if (Math.abs(per - iv) > 1) return null; // a rate that does not divide a tick: nothing to align
+      const a = (mod(now + off, per) / per) * 2 * Math.PI;
+      sx += Math.cos(a);
+      sy += Math.sin(a);
+      if (++n < 60) return null;
+      // Mean position of the callbacks between two edges (circular: it has no jump at an edge), from the middle.
+      const e =
+        (mod(Math.atan2(sy, sx), 2 * Math.PI) / (2 * Math.PI) - 0.5) * per;
+      n = sx = sy = 0;
+      let to = pending ? pending.off : off;
+      if (!pending && Math.abs(e) > 2) to = off - e;
+      // The offset stays within one tick: at most one tick repeated or skipped, on both sources at the same tick.
+      if (to >= TICK / 2) to -= TICK;
+      else if (to < -TICK / 2) to += TICK;
+      const p = {
+        off: to,
+        from: pending ? pending.from : tickOf(now + off) + 6,
+      };
+      if (to !== off) pending = p;
+      return p;
+    },
+  };
+}
+
+/**
  * The animation and frame at time `t`: the timeline entry playing, else the idle (resuming on the link frame the last
  * animation hands back to). `anims`: name → { frames, fps }. null: nothing to draw.
  */
@@ -80,10 +140,18 @@ export function oklab([r, g, b]) {
   ];
 }
 
-/** What each source loads and draws. The front never needs the body's full-resolution layers. */
+/**
+ * What each page loads and draws. ONE OBS source since 08/12 (`front`, above the webcam): the whole dragon in one
+ * canvas, one clock, one frame; `body` is the back pass hidden where the webcam is (the webcam covered it when the body
+ * was a second source under it). Two sources could show two different frames for an instant: a crack at the neck.
+ * `back` is the former second source: it draws nothing.
+ */
 export const LAYERS = {
-  front: { arrays: ['fb', 'fm', 'bm', 'ey', 'un'], passes: ['front'] },
-  back: { arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'], passes: ['back'] },
+  front: {
+    arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'],
+    passes: ['body', 'front'],
+  },
+  back: { arrays: [], passes: [] },
   preview: {
     arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'],
     passes: ['back', 'cam', 'front'],
