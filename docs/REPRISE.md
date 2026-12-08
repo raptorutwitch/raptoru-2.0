@@ -12,10 +12,11 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10 : DA finale à deux couleurs et cadre webcam (néon fin +
 > dégradé tournant) portés dans les deux sources OBS (WebGL, précalcul une fois par export, 30 i/s, 2–6 % GPU mesurés
 > sur ses vrais assets) ; rotation sur les alertes choisies, bouton de test, rotation spontanée, sans empilement.
-> Installation OBS : § 10.1. **Vu dans son vrai OBS le 08/12** : couture tête / corps signalée → deux causes, filtre
-> « Correction des couleurs » sur la seule source avant (retiré par Antoni) et lueur du cadre posée sur le corps mais
-> sous la tête (corrigé, § 10.1 bis) ; installateur local 0.1.48-dragon.2 (non publié : release sur demande
-> d'Antoni). Ensuite : son retour en OBS, puis personnalisation viewers (point de chaîne, extension) sur GO. Le Dragon
+> Installation OBS : § 10.1. **Vu dans son vrai OBS le 08/12** : couture tête / corps → cause réelle = OBS mélange
+> les sources en lumière linéaire (la compensation d'alpha était exacte en gamma seulement) ; corrigé (un seul plan par
+> pixel à la jonction, § 10.1 bis) et **vérifié par captures dans son OBS** ; installateur local 0.1.48-dragon.3 (non
+> publié : release sur demande d'Antoni). Ensuite : son retour, puis personnalisation viewers (point de chaîne,
+> extension) sur GO. Le Dragon
 > Visual Lab (§ 7) reste l'outil d'exploration.
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :

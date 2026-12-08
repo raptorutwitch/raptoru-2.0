@@ -452,16 +452,26 @@ seraient plus traités pareil et la jonction apparaîtrait (cas réel du 08/12 :
 l'avant seulement → tête cyan, corps violet). Un filtre voulu se met à l'identique sur les deux sources. Même règle
 pour un groupe ou un rognage : ce qui s'applique à l'une s'applique à l'autre (un rognage haut coupe les cornes).
 
-### 10.1 bis Couture tête / corps (corrigée le 08/12, Studio 0.1.48-dragon.2)
+### 10.1 bis Couture tête / corps (corrigée le 08/12, Studio 0.1.48-dragon.3, vérifiée dans son OBS)
 
-Cause dans le moteur : la lueur diffuse du cadre (source avant) passait **sur** le corps (source arrière, dessous) mais
-**sous** la tête, d'où une marche le long de la coupure tête / corps près du cadre, nette avec un cadre intense.
-Correctif : cette lueur est sous **tout** le dragon (un seul objet) ; sous le dragon elle n'ajoute que de la lumière,
-atténuée par l'opacité du corps comme par celle de la tête ; le trait du cadre reste devant le corps (le corps passe
-derrière la webcam). Mesures (rendus à instant figé sur ses assets, cadre 5,2 / 200 %, Idle et rotation, deux
-couleurs puis deux couleurs identiques) : marche à la jonction médiane ≤ 1 niveau sur 255, p90 1–2, contre p90 jusqu'à
-14 et max 34 avant ; cadre éteint, la jonction était déjà à p90 1 (transparence d'un seul objet, anticrénelage et
-ombrage du Lab intacts). Coût inchangé (30 i/s par source, GPU 2–5 %).
+**Cause réelle (mesurée dans son OBS 33)** : OBS mélange les sources navigateur **en lumière linéaire**, alors que le
+navigateur (Lab, aperçu Studio) mélange dans l'espace gamma. La compensation d'alpha entre les deux plans (§ 7.3) est
+exacte dans l'espace gamma ; au pixel anticrénelé de la coupure, à moitié dans chaque source, le mélange linéaire
+donne un pixel ~20 % plus sombre : une fine ligne qui suit le bord de la tête (99,125,145 contre 124,158,183 autour ;
+le modèle linéaire prédit G 123, OBS mesure 125). Même mécanisme pour la lueur du cadre partagée entre les sources.
+Le filtre « Correction des couleurs » sur la seule source avant aggravait (retiré).
+
+**Correctif : un seul plan par pixel à la jonction.** Dans tout le dragon, hors webcam (là où le corps se voit), le
+remplissage de la tête est tout ou rien et le corps remplit exactement le reste : les deux côtés ont la même couleur,
+le bord net ne se voit pas ; les contours extérieurs gardent leur anticrénelage. À côté de la tête, la lueur diffuse du
+cadre est dessinée par la source arrière, sous le corps (la source avant la dessine partout ailleurs) ; le trait du
+cadre reste devant le corps. Le résultat ne dépend plus de l'espace de mélange d'OBS.
+
+**Vérification dans son vrai OBS** (ses deux sources pointées le temps de la capture sur un serveur de test avec ses
+réglages et ses assets, URL d'origine restaurées et vérifiées ; captures obs-websocket) : à la jonction, avant
+(dragon.2) médiane 23 / max 39 niveaux sur 255 ; après, médiane 1 / max 2–3 (Idle), rotation sans ligne visible.
+Navigateur : p90 1. Coût : 30 i/s par source, GPU 1,5–3 % (le cadre n'est plus calculé là où sa lueur est sous un
+demi-niveau).
 
 ### 10.2 DA finale portée (F1 + C22 à deux couleurs)
 
