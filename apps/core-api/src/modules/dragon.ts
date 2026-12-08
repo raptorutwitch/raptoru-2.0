@@ -1,0 +1,130 @@
+import { type ModuleDefinition, ModuleError } from './kit.js';
+
+// Dragon Overlay — the viewers' colours (docs/DRAGON_OVERLAY.md § 11). A viewer pays Jetons in the extension to apply a
+// whole combination of colours (dragon, line, webcam frame) to the real overlay; Raptoru Studio, on the streamer's PC,
+// takes the accepted request (claim) and applies it with a soft fade (report). ONE cooldown shared by every viewer:
+// under the module's lock, so of two simultaneous requests exactly one is accepted; a refused one is never debited
+// (the refusal is thrown inside the debit's transaction). Payment, idempotency, live rule, pause, blocks, journal and
+// the refund of a request Studio never applied come from the host.
+
+/** A request Studio has not applied after this delay fails and is refunded once (Studio closed, overlay off). */
+export const DRAGON_APPLY_MS = 120_000;
+
+const HEX = /^#[0-9a-f]{6}$/;
+const MODES = ['gradient', 'solid'];
+const COLORS = ['color1', 'color2', 'line', 'frame1', 'frame2'] as const;
+
+/** The combination as Studio applies it (null: a field is missing or invalid). The same shape as Studio's presets. */
+export function cleanDragonPalette(v: unknown): Record<string, string> | null {
+  const p = v as Record<string, unknown> | null;
+  if (!p || typeof p !== 'object') return null;
+  const out: Record<string, string> = {};
+  for (const k of COLORS) {
+    const c = typeof p[k] === 'string' ? (p[k] as string).toLowerCase() : '';
+    if (!HEX.test(c)) return null;
+    out[k] = c;
+  }
+  for (const k of ['mode', 'frameMode']) {
+    if (!MODES.includes(p[k] as string)) return null;
+    out[k] = p[k] as string;
+  }
+  return out;
+}
+
+export const dragon: ModuleDefinition = {
+  id: 'dragon',
+  label: 'Dragon',
+  description:
+    'Les viewers changent les couleurs du dragon et du cadre de la webcam depuis l’extension, avec des Jetons. Un seul changement à la fois pour toute la chaîne.',
+  category: 'interactions',
+  capabilities: [
+    'settings',
+    'viewer',
+    'wallet',
+    'live',
+    'history',
+    'moderation',
+    'supervision',
+  ],
+  expireQueuedMs: DRAGON_APPLY_MS,
+  settings: {
+    prix: {
+      label: 'Prix d’une personnalisation',
+      unit: 'Jetons',
+      default: 500,
+      min: 0,
+      max: 100_000,
+    },
+    cooldown_s: {
+      label: 'Délai entre deux personnalisations (toute la chaîne)',
+      unit: 's',
+      default: 300,
+      min: 0,
+      max: 86_400,
+    },
+  },
+  moderation: {
+    visible: true,
+    refund: 'moderator',
+    note: 'Une personnalisation payée peut être remboursée par un modérateur (le débit d’origine, une fois), avec un motif.',
+  },
+  viewer: {
+    appliquer: {
+      label: 'Appliquer au dragon',
+      price: (ctx, q, channelId) => ctx.setting(q, channelId, 'prix'),
+      async run(ctx, q, { channelId, viewer, input, now }) {
+        const palette = cleanDragonPalette(input);
+        if (!palette) throw new ModuleError(400, 'invalid_palette');
+        // The shared cooldown, decided under the lock: the second of two simultaneous requests waits here, then reads
+        // the first one's time and is refused — before any debit is kept.
+        await ctx.lock(q, channelId, 'cooldown');
+        const cooldown = (await ctx.setting(q, channelId, 'cooldown_s')) * 1000;
+        const last = await ctx.state.get<number>(q, channelId, 'last_at');
+        const wait = last === null ? 0 : last + cooldown - now.getTime();
+        if (wait > 0)
+          throw new ModuleError(409, 'global_cooldown', {
+            retry_after_ms: wait,
+          });
+        await ctx.state.set(q, channelId, 'last_at', now.getTime());
+        return {
+          status: 'queued',
+          result: { palette, by: viewer.display_name },
+        };
+      },
+    },
+  },
+  async viewerState(ctx, channelId) {
+    const cooldown =
+      (await ctx.setting(ctx.db, channelId, 'cooldown_s')) * 1000;
+    const last = await ctx.state.get<number>(ctx.db, channelId, 'last_at');
+    const now = ctx.clock.now().getTime();
+    return {
+      cooldown_s: cooldown / 1000,
+      retry_after_ms: last === null ? 0 : Math.max(0, last + cooldown - now),
+    };
+  },
+  async status(ctx, channelId) {
+    const w = await ctx.db.query<{ created_at: Date }>(
+      `select created_at from module_activity
+        where channel_id = $1 and module_id = 'dragon' and status = 'queued' order by created_at`,
+      [channelId],
+    );
+    const late = w.some(
+      (r) =>
+        ctx.clock.now().getTime() - new Date(r.created_at).getTime() > 30_000,
+    );
+    return {
+      intention: 'on',
+      observed: late ? 'waiting' : 'ready',
+      summary: w.length
+        ? `${w.length} personnalisation(s) à appliquer`
+        : 'Aucune personnalisation en attente',
+      reasons: late
+        ? [
+            'Raptoru Studio n’applique pas les personnalisations (plus de 30 s d’attente) : Studio fermé ou dragon désactivé. Elles sont remboursées après 2 minutes.',
+          ]
+        : [],
+      activity: w.length ? `${w.length} en attente` : null,
+    };
+  },
+};

@@ -1,5 +1,6 @@
 import type { ModuleDefinition } from './kit.js';
 import { coffreMystere } from './coffre-mystere.js';
+import { dragon } from './dragon.js';
 import { miniGames } from './mini-games.js';
 import { objectifSoiree } from './objectif-soiree.js';
 
@@ -10,5 +11,6 @@ import { objectifSoiree } from './objectif-soiree.js';
 export const MODULES: readonly ModuleDefinition[] = [
   objectifSoiree, // démonstration A (Lab only)
   coffreMystere, // démonstration B (Lab only)
+  dragon, // Dragon Overlay: the viewers' colours (closed until `dragon.enabled`)
   miniGames, // démonstration C: a historical module joining the host (settings + supervision)
 ];

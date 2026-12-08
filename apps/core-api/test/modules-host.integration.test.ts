@@ -128,4 +128,54 @@ describe.skipIf(!isLocal)('module host, real Postgres, two Cores', () => {
     );
     expect(refunds).toHaveLength(1);
   });
+  it('dragon: 8 viewers buy at once from two Cores → one accepted (shared cooldown), the 7 others keep their Jetons', async () => {
+    const [A, B] = [host(a), host(b)];
+    await A.ctx.settings.set(CH, 'dragon.enabled', 1, 'test');
+    const viewers = Array.from({ length: 8 }, (_, i) => ({
+      id: String(900_340 + i),
+      display_name: `Viewer ${i}`,
+    }));
+    for (const v of viewers)
+      await editWallet(
+        a,
+        clock.now(),
+        CH,
+        v.id,
+        'set',
+        { tokens: 1_000 },
+        'test',
+      );
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffeedd',
+      mode: 'gradient',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'solid',
+    };
+    const out = await Promise.allSettled(
+      viewers.map((v, i) =>
+        (i % 2 ? A : B).viewer(CH, 'dragon', 'appliquer', {
+          viewer: v,
+          idempotency_key: `dragon-race-${i}`,
+          input: palette,
+        }),
+      ),
+    );
+    expect(out.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const r of out)
+      if (r.status === 'rejected')
+        expect((r.reason as { code?: string }).code).toBe('global_cooldown');
+    const left = await a.query<{ tokens: number }>(
+      'select tokens from lab_wallets where channel_id = $1 and viewer_id = any($2)',
+      [CH, viewers.map((v) => v.id)],
+    );
+    expect(left.map((r) => Number(r.tokens)).sort()).toEqual([
+      500, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000,
+    ]);
+    expect(
+      await a.query("select 1 from module_activity where module_id = 'dragon'"),
+    ).toHaveLength(1);
+  });
 });
