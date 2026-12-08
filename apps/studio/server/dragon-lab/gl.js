@@ -2,6 +2,9 @@
 // passes per panel exactly like OBS stacks them: background, BACK source (body), the real webcam, FRONT source
 // (webcam frame, then head + tail). The shader never stores a colour: base colour, shades, light, grain, halo and the
 // eye are derived at draw time from the artist's masks (line, fill, eye) and precomputed maps — recolourable.
+// The drawing is placed (scale around an anchor, position) by one transform shared by every layer; the colour
+// treatment (chroma.js) is laid on the body by the coordinate along the dragon (tS: distance from the eye).
+import { CP } from './chroma.js';
 
 export const P = [
   'cel1',
@@ -46,6 +49,7 @@ export const FP = [
   'organic',
   'sync',
   'intensity',
+  'gap',
 ];
 
 const VS = `#version 300 es
@@ -64,8 +68,13 @@ uniform float uLCF;
 uniform float uLF; uniform float uLB; uniform float uLU; uniform float uLA; uniform float uLAB;
 uniform vec3 uColor; uniform vec3 uEye; uniform float uP[${P.length}];
 uniform int uFrameMode; uniform vec3 uFrameColor; uniform float uF[${FP.length}];
+uniform vec3 uXf; uniform vec4 uCamA; uniform int uDiag; uniform float uCamR;
+uniform sampler2DArray tS; uniform float uLS; uniform float uSL;
+uniform vec3 uPal[5]; uniform float uC[${CP.length}];
 ${P.map((n, i) => `#define ${n.toUpperCase()} uP[${i}]`).join('\n')}
 ${FP.map((n, i) => `#define F_${n.toUpperCase()} uF[${i}]`).join('\n')}
+${CP.map((n, i) => `#define CH_${n.toUpperCase()} uC[${i}]`).join('\n')}
+vec2 gSP; // the fragment in scene pixels (the webcam lives there); the dragon functions get the drawing's pixels
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
@@ -76,6 +85,8 @@ float luma(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec2 cuv(vec2 p){ return (p - uCrop.xy) / uCrop.zw; }
 bool inside(vec2 uv){ return uv.x >= 0. && uv.y >= 0. && uv.x <= 1. && uv.y <= 1.; }
 vec4 at(sampler2DArray t, float layer, vec2 p){ vec2 uv = cuv(p); return inside(uv) ? texture(t, vec3(uv, layer)) : vec4(0.); }
+// A group map outside the crop: far from the drawing (no halo there; the placement can show beyond the crop).
+vec4 atM(sampler2DArray t, float layer, vec2 p){ vec2 uv = cuv(p); return inside(uv) ? texture(t, vec3(uv, layer)) : vec4(0., 0., 1., 0.); }
 // The whole-dragon map outside the crop: far from the dragon (no halo, no shade), never "inside".
 vec4 atU(vec2 p){ vec2 uv = cuv(p); return inside(uv) ? texture(tU, vec3(uv, uLU)) : vec4(1., 0., 0., 0.); }
 
@@ -85,6 +96,65 @@ vec3 lineCol(vec3 C){ vec3 dark = C * vec3(.69, .69, .74); vec3 light = mix(C, v
 vec3 shadeCol(vec3 C, float k){ vec3 d = C * (1. - .27 * k); return mix(d, d * vec3(.84, .9, 1.1), .7); } // cooler
 vec3 lightCol(vec3 C, float k){ return mix(C, vec3(1., .985, .95), .45 * k); }                            // warmer
 vec3 glowCol(vec3 C){ vec3 c = mix(C, vec3(1.), .25); return c / max(.35, max(c.r, max(c.g, c.b))) * .95; }
+
+// --- Colour treatment (chroma.js): the palette in OKLab, laid along the body ----------------------------------
+vec3 rgbOf(vec3 L){
+  vec3 lms = mat3(1., 1., 1., .3963377774, -.1055613458, -.0894841775, .2158037573, -.0638541728, -1.2914855480) * L;
+  vec3 c = mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (lms * lms * lms);
+  return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
+vec2 rot2(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+// Along the body: 0 at the eye, 1 at the tail (geodesic distance through the drawing / the body's length).
+float sAt(vec2 p){ return at(tS, uLS, p).r / max(1., uSL); }
+float shapeK(float x){ float w = mix(.5, .03, CH_CONTRAST); return smoothstep(.5 - w, .5 + w, x); }
+vec3 palette(float x){
+  if (CH_STOPS < 1.5) return uPal[0];
+  if (CH_STOPS < 2.5) return mix(uPal[0], uPal[1], shapeK(x));
+  float m = CH_BALANCE;
+  return x < m ? mix(uPal[0], uPal[1], shapeK(x / m)) : mix(uPal[1], uPal[2], shapeK((x - m) / (1. - m)));
+}
+// The flow's place along the body: it enters before the head and leaves after the tail (then loops or comes back).
+float flowBand(float s){
+  float w = max(.02, CH_FLOWWIDTH); float t = uTime * CH_FLOWSPEED * .2;
+  float u = CH_FLOWDIR < .5 ? fract(t) : CH_FLOWDIR < 1.5 ? 1. - fract(t) : abs(fract(t * .5) * 2. - 1.);
+  return exp(-pow((s - (-2. * w + u * (1. + 4. * w))) / w, 2.));
+}
+struct Ch { vec3 C; vec3 line; vec3 fc; float band; float wave; float glow; };
+Ch chroma(vec2 p, float din){
+  Ch h; h.band = 0.; h.wave = 0.; h.glow = 1.; h.line = rgbOf(uPal[3]); h.fc = vec3(1.);
+  float s = sAt(p);
+  if (CH_DEBUG > .5) { // the coordinate itself: one hue from the eye (0) to the tail (1), a line every 10 %
+    float b = fract(s * 10.);
+    h.C = (.5 + .5 * cos(6.2831853 * (min(s, 1.) * .8 + vec3(0., .33, .67)))) * (s > 1. ? .35 : 1.)
+      * (.45 + .55 * smoothstep(0., .1, b) * smoothstep(1., .9, b));
+    return h; }
+  float x = 0.;
+  if (CH_LAYOUT > 1.5) x = s;
+  else if (CH_LAYOUT > .5) { float an = radians(CH_ANGLE); vec2 dir = vec2(cos(an), sin(an));
+    x = .5 + dot(p - uCrop.xy - uCrop.zw * .5, dir) / (abs(dir.x) * uCrop.z + abs(dir.y) * uCrop.w); }
+  if (CH_SCROLL > 0. && CH_LAYOUT > .5) { float t = uTime * CH_SCROLL * .3;
+    x -= CH_SCROLLDIR < .5 ? t : CH_SCROLLDIR < 1.5 ? -t : .6 * sin(t * 2.);
+    x = 1. - abs(fract(x * .5) * 2. - 1.); } // mirrored (c1 … c3 … c1): never a seam
+  vec3 lab = palette(clamp(x, 0., 1.));
+  float L = lab.x; vec2 ab = lab.yz;
+  if (CH_VOLUME > 0.) { float v = smoothstep(2., 26., din);
+    L += CH_VOLUME * (.08 * v - .07 * (1. - v)); ab *= 1. + CH_VOLUME * (.5 * (1. - v) - .35 * v); }
+  if (CH_ORGANIC > 0.) { float n = fbm(vec2(s * 7., din * .03) * CH_ORGSCALE + vec2(.05, -.03) * uTime * CH_ORGSPEED * 3.) - .5;
+    ab = rot2(ab, n * 2.4 * CH_ORGANIC); L += n * .1 * CH_ORGANIC; }
+  if (CH_IRID > 0.) { float rim = 1. - smoothstep(1., 18., din);
+    float ph = (din * .08 + s * 4.) * CH_IRIDSCALE + uTime * .15 * CH_IRIDSPEED;
+    float w = CH_IRID * (.3 + .7 * rim);
+    ab = rot2(ab, w * 2.6 * sin(6.2831853 * ph)) + w * rim * .09 * vec2(cos(6.2831853 * ph), sin(6.2831853 * ph));
+    L += .05 * w * rim; }
+  if (CH_RIPPLE > 0.) { h.wave = sin(6.2831853 * (s * CH_RIPPLECOUNT - uTime * CH_RIPPLESPEED * .4) + din * .04);
+    L += CH_RIPPLE * .07 * h.wave; h.glow *= 1. + CH_RIPPLE * .4 * h.wave; }
+  if (CH_PULSE > 0.) { float pu = sin(6.2831853 * uTime * CH_PULSESPEED / 4.);
+    L += CH_PULSE * .035 * pu; h.glow *= 1. + CH_PULSE * .45 * pu; }
+  h.C = rgbOf(vec3(L, ab));
+  if (CH_FLOW > 0.) { h.band = CH_FLOW * flowBand(s);
+    h.fc = CH_FLOWLIGHT > .5 ? vec3(1.) : rgbOf(uPal[4]);
+    h.C = mix(h.C, mix(h.fc, vec3(1.), .25), h.band * .8); h.glow *= 1. + h.band * 1.2; }
+  return h;
+}
 
 // pm / cover: the opaque flattening (premultiplied by coverage); tau: the opacity of the material on top (fill, eye,
 // line); epm / ea: light behind the drawing (halo, line glow, eye glow), premultiplied.
@@ -98,8 +168,8 @@ float inCam(vec2 p){ vec2 q = min(p - uCam.xy, uCam.xy + uCam.zw - p); return sm
 vec2 halos(vec2 p){
   if (HALO <= 0.) return vec2(0.);
   float cf = at(tF0, uLF, p).a, cb = at(tB0, uLB, p).a;
-  float hf = haloOf(at(tFM, uLF, p).b * 64.), hb = haloOf(at(tBM, uLB, p).b * 64.);
-  float cam = inCam(p);
+  float hf = haloOf(atM(tFM, uLF, p).b * 64.), hb = haloOf(atM(tBM, uLB, p).b * 64.);
+  float cam = inCam(gSP);
   float front = hf * (1. - cf) * (cam + (1. - cam) * (1. - cb));
   float back = max(0., max(hf, hb) * (1. - cf) * (1. - cb) - front) / max(1e-4, 1. - front);
   float k = mix(1., CAMHALO, cam) * mix(1., .35 + 1.3 * fbm(p * .018 + vec2(0., -uTime * .07)), WISPS);
@@ -117,9 +187,10 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   vec4 m = at(tm, layer, p);
   // Over the webcam only the head and the tail are seen: their edges are their own (the body hidden behind the webcam
   // must not move the chin's light, rim or shade each time its drawing changes).
-  float camW = front ? inCam(p) : 0.;
+  float camW = front ? inCam(gSP) : 0.;
   din = mix(din, m.g * 32., camW);
-  vec3 C = uColor;
+  Ch h = chroma(p, din);
+  vec3 C = h.C;
   // Line: optional boil (on the line only, changes with the drawing), thickness variation, pencil grain, paper.
   float L = t.r;
   if (BOIL > 0.) { vec2 off = (vec2(vnoise(p * .045 + seed * 13.1), vnoise(p * .045 + seed * 7.7 + 3.1)) - .5) * 2.4 * BOIL;
@@ -160,6 +231,8 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   float la = clamp(LINEALPHA * mix(1., diss, .6), 0., 1.);
   vec3 lc = mix(lineCol(C), mix(C, vec3(1.), .6), LUMLINE);
   lc = mix(lc, vec3(1.), LINEWHITE); // a white, luminous spirit line
+  lc = mix(lc, h.line, CH_LINEMIX); // the treatment's own line colour
+  lc = mix(lc, mix(h.fc, vec3(1.), .5), min(1., h.band * .7)) * (1. + CH_RIPPLE * .12 * h.wave); // the flow lights it
   vec3 eye = uEye; // the eyes' own colour (never recoloured)
   // Opaque flattening (coverage): fill, then eye, then line. The opacity of each material goes to tau, applied once.
   float wl = L, we = E * (1. - L), wf = F * (1. - E) * (1. - L);
@@ -173,7 +246,7 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   if (EYEGLOW > 0.) { // the eyes can be on either side of the webcam (their own depth)
     float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .785; s += at(t0, layer, p + vec2(cos(an), sin(an)) * 5.).b; }
     e += EYEGLOW * s / 8. * .9; }
-  e = clamp(e + halo, 0., 1.);
+  e = clamp((e + halo) * h.glow, 0., 1.);
   g.epm = glowCol(C) * e; g.ea = e;
   return g;
 }
@@ -190,6 +263,8 @@ G naive(sampler2DArray t0, float layer, vec2 p, float alpha, out float a){
 }
 
 // --- Webcam frame ----------------------------------------------------------------------------------------------
+float inRect(vec2 p, vec4 r){ vec2 q = min(p - r.xy, r.xy + r.zw - p); return step(0., min(q.x, q.y)); }
+float stroke(float d, float th, float px){ return 1. - smoothstep(th * .5 - px * .5, th * .5 + px * .5, abs(d)); }
 float sdRR(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 // Arc-length position (0…1, clockwise from the top-left) of the nearest point of the rounded rectangle.
 float perim(vec2 p, vec2 b, float r){
@@ -203,6 +278,60 @@ float perim(vec2 p, vec2 b, float r){
   } else if (d.x > d.y) s = p.x > 0. ? sx + q + (p.y + c.y) : 2. * sx + sy + 3. * q + (c.y - p.y);
   else s = p.y < 0. ? p.x + c.x : sx + 2. * q + sy + (c.x - p.x);
   return fract(s / T);
+}
+// The frames drawn in the engine (8 to 15): thin, rounded 16:9, light kept under control. q: from the webcam's
+// centre; d: signed distance to its edge (outside > 0).
+vec4 frame2(vec2 q, vec2 half_, float R, float d, float spread, float px){
+  vec3 col = F_SYNC > .5 ? glowCol(uColor) : uFrameColor;
+  float T = F_THICKNESS, G = F_GAP, ad = abs(d);
+  float outer = exp(-max(d, 0.) / spread) * step(0., d);
+  float soft = F_GLOW * exp(-ad / spread) * (d > 0. ? 1. : .4);
+  vec3 c = col; float a = 0., shade = 0.;
+  if (uFrameMode == 8) { // two thin lines
+    a = stroke(d - G * .5, T, px) + .6 * stroke(d + G * .5, T * .7, px) + F_GLOW * exp(-abs(d - G * .5) / spread) * (d > G * .5 ? .8 : .25); }
+  else if (uFrameMode == 9) { // glass: a tinted band outside the webcam, two bevels, light from the top left
+    float W = max(3., G);
+    float band = smoothstep(-px, px, d) * (1. - smoothstep(W - px, W + px, d));
+    float spec = smoothstep(.4, 1., dot(normalize(-q / half_ + 1e-4), vec2(.7071)));
+    a = band * (.08 + .12 * (.5 - .5 * q.y / half_.y)) + stroke(d - W, T * .6, px) * (.45 + .55 * spec) + stroke(d, T * .5, px) * .55 + F_GLOW * .4 * outer * (1. - band);
+    c = mix(col, vec3(1.), .45); }
+  else if (uFrameMode == 10) { // corner brackets, a hairline between them
+    float Lc = R + F_LENGTH * min(half_.x, half_.y) * 1.2;
+    float k = smoothstep(half_.x - Lc - 2., half_.x - Lc + 2., abs(q.x)) * smoothstep(half_.y - Lc - 2., half_.y - Lc + 2., abs(q.y));
+    // The glow tapers off along each bracket (a hard-edged glow reads as a dark box beside it).
+    float kg = smoothstep(half_.x - Lc * 1.3, half_.x - Lc * .2, abs(q.x)) * smoothstep(half_.y - Lc * 1.3, half_.y - Lc * .2, abs(q.y));
+    a = stroke(d, T * 1.7, px) * k + stroke(d, max(.7, T * .45), px) * .3 * (1. - k) + stroke(d + G, T * .55, px) * .5 * k + F_GLOW * outer * (.2 + .8 * kg); }
+  else if (uFrameMode == 11) { // the dragon's palette around the edge, turning very slowly
+    float u = fract(perim(q, half_, R) + uTime * F_SPEED * .02);
+    if (F_SYNC > .5) {
+      float x = u * 3.;
+      vec3 lab = CH_STOPS < 1.5 ? mix(uPal[0], uPal[0] + vec3(.12, 0., 0.), .5 + .5 * sin(6.2831853 * u))
+        : CH_STOPS < 2.5 ? mix(uPal[0], uPal[1], .5 - .5 * cos(6.2831853 * u))
+        : x < 1. ? mix(uPal[0], uPal[1], x) : x < 2. ? mix(uPal[1], uPal[2], x - 1.) : mix(uPal[2], uPal[0], x - 2.);
+      c = glowCol(rgbOf(lab)); }
+    else c = mix(col, mix(col, vec3(1.), .55), .5 + .5 * sin(6.2831853 * u));
+    a = stroke(d, T, px) * .95 + soft; }
+  else if (uFrameMode == 12) { // a glint sweeps across now and then
+    vec2 dir = normalize(vec2(1., -.55));
+    float span = abs(half_.x * dir.x) + abs(half_.y * dir.y) + 60.;
+    float cyc = fract(uTime * F_SPEED * .09);
+    float g = exp(-pow((dot(q, dir) - mix(-span, span, smoothstep(0., .45, cyc))) / (20. + 140. * F_LENGTH), 2.)) * step(cyc, .47);
+    c = mix(col, vec3(1.), .7 * g);
+    a = (stroke(d, T, px) * .95 + soft) * (.55 + 1.25 * g); }
+  else if (uFrameMode == 13) { // the line thickens and thins slowly along the edge
+    float k = .5 + .5 * sin(6.2831853 * (perim(q, half_, R) * 4. + uTime * F_SPEED * .03));
+    a = stroke(d, T * mix(1., .35 + 1.3 * k, F_ORGANIC), px) + soft * (.6 + .4 * k); }
+  else if (uFrameMode == 14) { // two lights turning in opposite directions
+    float u = perim(q, half_, R), h1 = fract(uTime * F_SPEED * .05), h2 = fract(.5 - uTime * F_SPEED * .05);
+    float L = max(.02, F_LENGTH * .5);
+    float w = max(exp(-pow((fract(u - h1 + .5) - .5) / L, 2.) * 2.2), exp(-pow((fract(u - h2 + .5) - .5) / L, 2.) * 2.2));
+    c = mix(col, vec3(1.), .5 * w);
+    a = (stroke(d, T, px) + soft) * (.28 + 1.1 * w); }
+  else { // 15: light line and a soft inner shade on the webcam's edge: readable on any game
+    a = stroke(d, T, px) * .95 + F_GLOW * .8 * outer;
+    shade = d < 0. ? exp(d / max(2., G)) * .5 : 0.; }
+  a = clamp(a, 0., 1.) * F_INTENSITY * F_OPACITY;
+  return vec4(c * a, clamp(a * .85 + shade * (1. - min(a, 1.)) * F_OPACITY, 0., 1.));
 }
 vec4 webcamFrame(vec2 p, float px){
   if (uFrameMode == 0) return vec4(0.);
@@ -221,6 +350,7 @@ vec4 webcamFrame(vec2 p, float px){
   float ad = abs(d);
   float core = 1. - smoothstep(F_THICKNESS * .5 - px, F_THICKNESS * .5 + px, ad);
   float spread = max(.5, F_DIFFUSION);
+  if (uFrameMode >= 8) return frame2(q, half_, R, d, spread, px);
   float glow = exp(-ad / spread) * (d > 0. ? 1. : .45);
   if (uFrameMode == 2) glow = .6 * exp(-ad / (spread * .5)) + .4 * exp(-ad / (spread * 2.5)) * (d > 0. ? 1. : .35);
   float I = 1.;
@@ -266,16 +396,22 @@ vec3 webcam(vec2 p){
 
 void main(){
   vec2 l = (gl_FragCoord.xy - uPanel.xy) / uPanel.zw; l.y = 1. - l.y;
-  vec2 p = uView.xy + l * uView.zw;
+  vec2 sp = uView.xy + l * uView.zw; // scene pixels
+  gSP = sp;
+  vec2 p = (sp - uXf.xy) / uXf.z; // the drawing's own pixels (one placement for every layer)
   float px = uView.z / uPanel.z;
   float alpha = OPACITY;
-  if (uMode == 0) { vec3 c = background(p);
+  if (uMode == 0) { vec3 c = background(sp);
     // Diagnosis views (a depth alone, no webcam): the webcam's rectangle as a thin grey outline.
-    if (uCamLine == 1) { vec2 q = min(p - uCam.xy, uCam.xy + uCam.zw - p);
+    if (uCamLine == 1) { vec2 q = min(sp - uCam.xy, uCam.xy + uCam.zw - sp);
       c = mix(c, vec3(.6), 1. - smoothstep(px * .6, px * 1.6, abs(min(q.x, q.y)))); }
     o = vec4(c, 1.); return; }
-  if (uMode == 2) { vec2 q = p - uCam.xy; float m = step(0., q.x) * step(0., q.y) * step(q.x, uCam.z) * step(q.y, uCam.w);
-    if (m < .5) discard; o = vec4(webcam(p), 1.); return; }
+  if (uMode == 2) { // the webcam, its corners rounded like the frame's
+    float d = sdRR(sp - uCam.xy - uCam.zw * .5, uCam.zw * .5, min(uCamR, .5 * min(uCam.z, uCam.w)));
+    float m = 1. - smoothstep(-px * .5, px * .5, d);
+    if (m <= 0.) discard;
+    if (uDiag == 1 && inRect(sp, uCamA) < .5) m *= .4; // coherence view: see what this webcam hides
+    o = vec4(webcam(sp) * m, m); return; }
   if (uAE == 1) { vec4 c = uMode == 1 ? at(tAB, uLAB, p) : at(tAF, uLA, p); o = vec4(c.rgb * c.a, c.a); return; }
   if (uMode == 1) {
     if (uNaive == 1) { float a; G b = naive(tB0, uLB, p, alpha, a); if (a <= 0.) discard; o = vec4(b.pm, a); return; }
@@ -290,9 +426,13 @@ void main(){
     vec3 pm = b.pm * k; float a = b.cover * k;
     float hide = 1. - f.cover; // the head and the tail hide the body's halo too
     pm += (1. - a) * b.epm * hide; a += (1. - a) * b.ea * hide;
-    o = vec4(pm, a); return;
+    o = vec4(pm, a);
+    if (uDiag == 1 && a > 0.) { float A = inRect(sp, uCamA), N = inCam(sp);
+      if (A > .5 && N < .5) o.rgb = mix(o.rgb, vec3(1., .15, .1) * a, .75); // drawn hidden, now seen (red)
+      else if (N > .5 && A < .5) o.rgb = mix(o.rgb, vec3(1., .6, .1) * a, .75); } // drawn seen, now hidden (orange)
+    return;
   }
-  vec4 frame = webcamFrame(p, px);
+  vec4 frame = webcamFrame(sp, px);
   vec3 pm; float a;
   if (uNaive == 1) { G f = naive(tF0, uLF, p, alpha, a); pm = f.pm; }
   else { G f = group(tF0, tFM, uLF, uSeedF, p, true, halos(p).x);
@@ -300,6 +440,10 @@ void main(){
     pm = f.pm * tf; a = f.cover * tf;
     pm += (1. - a) * f.epm; a += (1. - a) * f.ea; }
   pm += (1. - a) * frame.rgb; a += (1. - a) * frame.a;
+  if (uDiag == 1) { // the webcam the animation was drawn for, dashed
+    vec2 q = min(sp - uCamA.xy, uCamA.xy + uCamA.zw - sp);
+    float la = (1. - smoothstep(px * .6, px * 1.8, abs(min(q.x, q.y)))) * step(.5, fract((sp.x + sp.y) / 18.));
+    pm = mix(pm, vec3(1., .85, .2), la); a = max(a, la); }
   if (a <= 0.) discard;
   o = vec4(pm, a);
 }`;
@@ -338,7 +482,7 @@ export function createRenderer(canvas) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
   const u = (n) => (U[n] ??= gl.getUniformLocation(prog, n));
-  const units = ['tF0', 'tB0', 'tFM', 'tBM', 'tU', 'tAF', 'tAB', 'tCF'];
+  const units = ['tF0', 'tB0', 'tFM', 'tBM', 'tU', 'tAF', 'tAB', 'tCF', 'tS'];
   units.forEach((n, i) => gl.uniform1i(u(n), i));
   const textures = {};
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -365,6 +509,43 @@ export function createRenderer(canvas) {
         1,
         gl.RGBA,
         gl.UNSIGNED_BYTE,
+        data,
+      ),
+    );
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /** A float texture array (one channel, half floats, filtered): the coordinate along the body. */
+  function array16(name, layers, w, h) {
+    const unit = units.indexOf(name);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (textures[name]) gl.deleteTexture(textures[name]);
+    const t = gl.createTexture();
+    textures[name] = t;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    gl.texStorage3D(
+      gl.TEXTURE_2D_ARRAY,
+      1,
+      gl.R16F,
+      w,
+      h,
+      Math.max(1, layers.length),
+    );
+    layers.forEach((data, i) =>
+      gl.texSubImage3D(
+        gl.TEXTURE_2D_ARRAY,
+        0,
+        0,
+        0,
+        i,
+        w,
+        h,
+        1,
+        gl.RED,
+        gl.FLOAT,
         data,
       ),
     );
@@ -408,6 +589,14 @@ export function createRenderer(canvas) {
       u('uP'),
       P.map((k) => s.params[k] ?? 0),
     );
+    gl.uniform3f(u('uXf'), ...(s.xf ?? [0, 0, 1]));
+    gl.uniform4f(u('uCamA'), ...(s.camA ?? s.cam));
+    gl.uniform1i(u('uDiag'), s.diag ? 1 : 0);
+    gl.uniform1f(u('uCamR'), s.frame?.mode ? (s.frame.radius ?? 0) : 0);
+    gl.uniform1f(u('uLS'), s.layers.s ?? 0);
+    gl.uniform1f(u('uSL'), s.bodyLength ?? 1);
+    gl.uniform3fv(u('uPal'), s.chroma?.lab ?? new Float32Array(15));
+    gl.uniform1fv(u('uC'), s.chroma?.c ?? new Float32Array(CP.length));
     gl.uniform1i(u('uFrameMode'), s.frame?.mode ?? 0);
     gl.uniform3f(u('uFrameColor'), ...(s.frame?.color ?? [1, 1, 1]));
     gl.uniform1fv(
@@ -431,5 +620,5 @@ export function createRenderer(canvas) {
     gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
   );
   const software = /WARP|SwiftShader|llvmpipe|Basic Render/i.test(renderer);
-  return { gl, array, panel, renderer, software };
+  return { gl, array, array16, panel, renderer, software };
 }

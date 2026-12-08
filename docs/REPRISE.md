@@ -18,8 +18,10 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > mélangeait `Rotation-*-corps` au corps de l'Idle ; § 1.1). 08/12 suite : bouton « Recharger les assets » ; yeux
 > `couleur-yeux` placés à la profondeur du trait qui les entoure, couleur du PNG (§ 1.1) ; onglet **DA finale** F1–F3
 > (entre V07 et V08, depuis son preset ; F1 = rendu de la Rotation) ; cadence 12/15/24/30 mesurée (30 recommandé,
-> § 7.4 bis) ; cadre webcam préparé (Lab + réglages `webcamFrame` du module, § 7.6). Suite : choix de la DA par
-> Antoni, puis portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
+> § 7.4 bis) ; cadre webcam préparé (Lab + réglages `webcamFrame` du module, § 7.6). 08/12 soir : onglets
+> **Atelier / Couleurs / Cadre webcam** (§ 7.7 : placement et étude de cohérence → webcam liée pour OBS ; repère le
+> long du corps ; 14 traitements de couleur ; 15 cadres ; combinaisons en presets). Suite : choix artistique
+> d'Antoni, puis portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
 > Branche locale `feat/dragon-overlay` (worktree `agent`).
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :

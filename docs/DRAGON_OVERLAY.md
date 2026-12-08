@@ -318,6 +318,59 @@ tête par-dessus appliquait `(1 − S)` deux fois sur les bords (liseré à 75 %
   `halo` 0–200 %) gardés dans les réglages Studio, validés champ par champ, envoyés aux pages OBS (testé). Le dessin
   dans OBS et les contrôles de l'écran Studio arrivent avec le portage du rendu (§ 7.5).
 
+### 7.7 Atelier : placement, couleurs, cadres, combinaisons (08/12, exploration finale)
+
+Onglets **Atelier** (la combinaison en cours, réglée en direct), **Couleurs** (14 traitements + un contrôle) et
+**Cadre webcam** (15 cadres), comparés sur le vrai dragon animé, Idle, rotation ou Idle → rotation → Idle.
+
+- **Placement** : une seule transformation `scène = dessin × k + (tx, ty)` (`prep.js` `placement`) pour le trait,
+  les aplats, les yeux, les textures, les halos et le repère du corps (tout est calculé dans le dessin) : échelle,
+  position X / Y, point d'ancrage (webcam, centre du dragon, tête, coin ; changer d'ancrage ne déplace pas le
+  dragon), réinitialisation. Webcam **liée** (par défaut : même rapport que dans l'animation) ou **indépendante**
+  (position, taille, verrou 16:9), coins arrondis comme le cadre.
+- **Étude de cohérence** (`prep.js` `coherence`, bouton « Montrer les écarts ») : pour chaque frame, la couverture
+  de la source ARRIÈRE qui devient visible (cachée par la webcam d'origine, hors de la nouvelle) ou cachée (l'inverse),
+  seuil 600 px². Mesures sur l'Idle (48 frames) et la rotation (62) :
+
+  | Cas (webcam d'origine 1022 × 575 fixe)       | Révélé (frames) | Caché (frames) |
+  | -------------------------------------------- | --------------- | -------------- |
+  | Webcam liée, toute échelle / position        | 0               | 0              |
+  | Dragon × 0,8 / 0,9 / 0,95 (autour du centre) | 0               | 48 · 50–53     |
+  | Dragon × 1,05 / 1,1 / 1,2 ; webcam × 0,9     | 48 · 50         | 0              |
+  | Webcam × 1,1 (16:9)                          | 0               | 48 · 53        |
+  | Dragon décalé de + 40 px / − 40 px           | 0 / 48 · 36     | 48 · 34 / 0    |
+
+  Lecture : derrière la webcam, le dessin s'arrête (corps fermé en rond dans l'Idle, trait coupé au bord dans la
+  rotation). Dès 5 % d'écart, le bord de coupe bouge d'environ 25 px sur chaque frame. Dragon plus grand que sa
+  webcam (ou webcam plus petite) : ces fins deviennent visibles, **à éviter**. Dragon plus petit : le corps passe
+  derrière un peu plus tôt, sans dessin cassé (acceptable à l'œil, à juger avec « Montrer les écarts »).
+  **Pour OBS : webcam liée**, l'échelle du dragon suit la taille de la vraie webcam (k = largeur / 1022).
+
+- **Repère le long du corps** (`prep.js` `geodesic`) : distance géodésique depuis l'œil sur une grille au quart
+  (coût 1 dans le dessin, 1,5 dans un vide sous la webcam, 4 ailleurs : le chemin suit le dessin et saute les volutes
+  séparées), têtes cachées interpolées entre les frames voisines, valeur étendue aux pixels vides. 75 champs R16F
+  (0,7 Mo). Normalisé par la longueur visible (fenêtre ± 8 frames) ou la longueur fixe (95e centile, 1 251 px), au
+  choix (« attache au corps »). **C00** l'affiche (une teinte de la tête à la queue, un trait tous les 10 %) : il
+  reste collé au corps pendant toute la rotation, tête cachée comprise.
+- **Couleurs** (`chroma.js`, données seules ; shader `chroma`) : palette en OKLab (couleur principale, 2 et 3, trait,
+  flux ; liées à la principale par décalage de teinte ou fixes), répartition unie / en biais / le long du corps,
+  circulation tête ↔ queue, volume, trait différencié, reflets irisés, variations organiques, flux de lumière
+  (boucle, retour, aller-retour), ondulations, pulsation. **Les yeux gardent leur couleur.** Propositions C01–C14
+  (C13 = recommandation fantôme : volume doux, irisé discret, ondes légères, lumière qui passe ; C14 palette fixe
+  chaude) ; chaque réglage modifiable, « Réglages d'origine », « Utiliser dans l'Atelier ».
+- **Exposition future** (étiquette `tier` de chaque réglage) : **point de chaîne** = la couleur principale seule,
+  choisie parmi celles d'Antoni (toutes les teintes liées suivent) ; **extension** (`ext`) = roue de couleur, couleurs 2
+  et 3, répartition, intensités, vitesses, sens, effets ; **Lab** = finesse, tailles, attache. Persistance prévue :
+  `{chroma: id + couleurs + doses}` dans les réglages Studio ; rien n'est exposé ni branché.
+- **Cadres** 8–15 (moteur) en plus de 1–7 : double contour, verre translucide, coins travaillés, dégradé tournant
+  (palette du dragon ou sa couleur), reflet qui passe, épaisseur vivante, deux lumières, liseré et ombre. Tous 16:9,
+  coins arrondis, fins ; couleur propre ou celle du dragon.
+- **Combinaisons** : « Enregistrer la combinaison » garde rendu, couleur, traitement, cadre, placement et webcam
+  (`presets.json`, `kind: 'combo'`) ; les anciens presets restent chargeables.
+- **Coût mesuré** (Edge, vrai GPU) : chargement 36 s ; Atelier une vue, traitement C13 + cadre animé, 30 i/s tenus,
+  CPU 0,1 ms par image ; grille des 15 traitements 30 i/s, CPU 0,2 ms. Le traitement ajoute une lecture de texture et
+  quelques dizaines d'opérations par pixel.
+
 ### 7.5 Intégration après le choix d'Antoni
 
 Porter le shader retenu dans les pages OBS (WebGL, une passe par source), précalculer les cartes dans Studio au

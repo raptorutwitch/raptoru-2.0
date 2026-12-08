@@ -696,6 +696,7 @@ export const FRAME_PARAMS = {
   organic: { label: 'Organique', min: 0, max: 1, step: 0.01 },
   sync: { label: 'Couleur du dragon', min: 0, max: 1, step: 1 },
   intensity: { label: 'Intensité lumineuse', min: 0, max: 2, step: 0.01 },
+  gap: { label: 'Écart / largeur', min: 1, max: 30, step: 0.5, unit: 'px' },
 };
 const FB = {
   thickness: 2,
@@ -709,6 +710,7 @@ const FB = {
   organic: 0,
   sync: 1,
   intensity: 1,
+  gap: 6,
 };
 export const FRAMES = [
   { mode: 0, name: 'Aucun cadre', idea: 'Référence.', params: { ...FB } },
@@ -754,6 +756,55 @@ export const FRAMES = [
     name: '6 · Spectral organique',
     idea: 'Bord légèrement vivant, fumée lumineuse discrète vers l’extérieur.',
     params: { ...FB, organic: 0.6, diffusion: 9, speed: 0.8 },
+  },
+  // 08/12 : cadres dessinés dans le moteur — 16:9, angles légèrement arrondis, traits fins, lumière maîtrisée.
+  {
+    mode: 8,
+    name: '8 · Double contour',
+    idea: 'Deux filets fins séparés d’un écart ; le plus discret des cadres travaillés.',
+    params: { ...FB, thickness: 1.4, gap: 7, glow: 0.35, diffusion: 6 },
+  },
+  {
+    mode: 9,
+    name: '9 · Verre translucide',
+    idea: 'Bande de verre teinté autour de la webcam, deux biseaux lumineux, reflet en haut à gauche.',
+    params: { ...FB, thickness: 1.2, gap: 12, glow: 0.3, diffusion: 8 },
+  },
+  {
+    mode: 10,
+    name: '10 · Coins travaillés',
+    idea: 'Équerres lumineuses aux angles, filet très fin entre elles.',
+    params: { ...FB, thickness: 1.6, length: 0.18, gap: 5, glow: 0.5 },
+  },
+  {
+    mode: 11,
+    name: '11 · Dégradé tournant',
+    idea: 'La palette du dragon fait le tour du cadre, très lentement (sa couleur à lui sinon).',
+    params: { ...FB, thickness: 1.8, speed: 0.6, glow: 0.45 },
+  },
+  {
+    mode: 12,
+    name: '12 · Reflet qui passe',
+    idea: 'Trait fin ; un reflet le balaie en diagonale toutes les dix secondes environ.',
+    params: { ...FB, thickness: 1.5, speed: 0.8, length: 0.25 },
+  },
+  {
+    mode: 13,
+    name: '13 · Épaisseur vivante',
+    idea: 'Le trait s’épaissit et s’affine doucement le long du bord.',
+    params: { ...FB, thickness: 2.2, organic: 0.6, speed: 0.7 },
+  },
+  {
+    mode: 14,
+    name: '14 · Deux lumières',
+    idea: 'Deux lumières tournent en sens opposés et se croisent.',
+    params: { ...FB, thickness: 1.4, speed: 0.6, length: 0.18 },
+  },
+  {
+    mode: 15,
+    name: '15 · Liseré et ombre',
+    idea: 'Filet clair et ombre intérieure douce : lisible sur un jeu très chargé.',
+    params: { ...FB, thickness: 1.4, gap: 10, glow: 0.35 },
   },
 ];
 

@@ -1,8 +1,27 @@
 /* global window, document, fetch, performance, requestAnimationFrame, setTimeout, devicePixelRatio, addEventListener, prompt, OffscreenCanvas, createImageBitmap */
 // Dragon Visual Lab — the page (docs/DRAGON_OVERLAY.md § 7). Loads the artist's layers read-only, precomputes the
 // maps of each distinct drawing once, then draws every proposal on the same clock: same frame everywhere.
+import {
+  bodyLength,
+  CHROMA_PARAMS,
+  CHROMAS,
+  chromaLive,
+  packChroma,
+  rgbHex,
+  SLOTS,
+} from './chroma.js';
 import { createRenderer } from './gl.js';
-import { eyeSide, groupMaps, unionMaps } from './prep.js';
+import {
+  coherence,
+  distance,
+  eyeSide,
+  geodesic,
+  groupMaps,
+  placeRect,
+  placement,
+  unionMaps,
+  unplaceRect,
+} from './prep.js';
 import {
   COST,
   FRAME_PARAMS,
@@ -14,12 +33,31 @@ import {
 } from './variants.js';
 
 const CAM = [456, 321, 1022, 575]; // the red rectangle of the After Effects reference
-const LAB_VERSION = 4; // must match scripts/dragon-lab.mjs: a Lab window started before an update is refused
+const LAB_VERSION = 5; // must match scripts/dragon-lab.mjs: a Lab window started before an update is refused
 const SCENE = [0, 0, 1920, 1080];
 const $ = (s) => document.querySelector(s);
 const status = (t) => ($('#status').textContent = t);
 const hexRgb = (h) =>
   [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const HOME = {
+  scale: 1,
+  x: 0,
+  y: 0,
+  ax: CAM[0] + CAM[2] / 2,
+  ay: CAM[1] + CAM[3] / 2,
+};
+// Frames listed as ranges: 0–13, 29–35.
+const ranges = (js) =>
+  js
+    .reduce((r, j) => {
+      const last = r.at(-1);
+      if (last && j === last[1] + 1) last[1] = j;
+      else r.push([j, j]);
+      return r;
+    }, [])
+    .map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`))
+    .join(', ');
 const esc = (t) =>
   String(t).replace(
     /[&<>"]/g,
@@ -27,10 +65,20 @@ const esc = (t) =>
   );
 
 const S = {
-  tab: 'sel',
+  tab: 'atelier',
+  // The combination being built (Atelier): a render (look), a colour treatment, a webcam frame; the placement below.
+  combo: { look: 'F1', chroma: clone(CHROMAS[0]), frameOn: false, view: 'one' },
+  xf: { ...HOME }, // the dragon's placement: scale around an anchor of the drawing, position of that anchor
+  camLinked: true, // the webcam follows the dragon (the animation's own proportions)
+  cam: [...CAM], // the webcam when it is placed on its own (scene px)
+  cam169: true,
+  diag: false, // coherence view: what a different webcam reveals or hides
+  chromas: CHROMAS.map(clone),
+  chromaSel: null,
+  open: { pos: true, col: true, frame: false, look: false },
   clip: 'idle', // 'idle', an animation alone, or 'seq': Idle → animation → Idle on its raccords
   // Rotation preview: look of the panel (H3, the chosen DA), depth shown, raccords with the Idle.
-  rot: { look: 'F1', depth: 'both', entry: 0, resume: 1, frame: false },
+  rot: { depth: 'both', entry: 0, resume: 1 },
   selected: null,
   compare: 'V00',
   playing: true,
@@ -42,7 +90,6 @@ const S = {
   showCam: true,
   scene: false,
   alphaVariant: 'V00',
-  frameVariant: 'F1',
   frameSel: 4,
   frameColor: '#bff6ff',
   variants: VARIANTS.map((v) => ({ ...v, params: { ...v.params } })),
@@ -413,17 +460,6 @@ async function load() {
       ? 'Idle : œil lu dans son calque dédié (plus rien n’est tiré des composites After Effects).'
       : 'Idle : pas de calque d’œil dédié (couleur-yeux-idle), l’œil est tiré des composites After Effects.',
   ];
-  // Frames listed as ranges: 0–13, 29–35.
-  const ranges = (js) =>
-    js
-      .reduce((r, j) => {
-        const last = r.at(-1);
-        if (last && j === last[1] + 1) last[1] = j;
-        else r.push([j, j]);
-        return r;
-      }, [])
-      .map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`))
-      .join(', ');
 
   for (const [name, a] of Object.entries(anims)) {
     const len = (r, d) => a[r]?.[d]?.length ?? 0;
@@ -505,6 +541,148 @@ async function load() {
       );
     clips[name] = list;
   }
+  // 4. Along the body (colour treatments): per frame, the geodesic distance from the eyes through the whole dragon
+  // (front + back) on a quarter-size grid. A gap costs more than the drawing — 1.5 behind the webcam (the body hidden
+  // there), 4 elsewhere (a wisp apart) — so the path follows the drawing and jumps only where it must.
+  const Q = 4;
+  const gw = Math.ceil(cw / Q);
+  const gh = Math.ceil(ch / Q);
+  const low = (t) => {
+    const m = new Uint8Array(gw * gh);
+    for (let y = 0; y < ch; y++) {
+      const row = ((y / Q) | 0) * gw;
+      for (let x = 0; x < cw; x++) {
+        const a = t[(y * cw + x) * 4 + 3];
+        const k = row + ((x / Q) | 0);
+        if (a > m[k]) m[k] = a;
+      }
+    }
+    return m;
+  };
+  const frontLow = new Map();
+  const backLow = new Map();
+  const lowOf = (map, L0, l) => {
+    let m = map.get(l);
+    if (!m) map.set(l, (m = low(L0[l])));
+    return m;
+  };
+  const eyes = new Map();
+  /** The eyes' centre in one drawing (weighted sums), null without eyes. */
+  const eyeCentre = (L0, l, side) => {
+    const k = `${side}${l}`;
+    if (!eyes.has(k)) {
+      const t = L0[l];
+      let sx = 0,
+        sy = 0,
+        sw = 0;
+      for (let y = 0; y < ch; y += 2)
+        for (let x = 0; x < cw; x += 2) {
+          const e = t[(y * cw + x) * 4 + 2];
+          if (e > 32) {
+            sx += x * e;
+            sy += y * e;
+            sw += e;
+          }
+        }
+      eyes.set(k, sw > 2000 ? [sx, sy, sw] : null);
+    }
+    return eyes.get(k);
+  };
+  const camG = [(CAM[0] - cx) / Q, (CAM[1] - cy) / Q, CAM[2] / Q, CAM[3] / Q];
+  const SF = [];
+  const fields = new Map();
+  const WIN = 8; // frames on each side: the length mapped to 1 changes slowly when the tail hides
+  for (const [name, list] of Object.entries(clips)) {
+    const n = list.length;
+    const loop = name === 'idle';
+    const seen = list.map((r) => {
+      const sum = [0, 0, 0];
+      for (const e of [eyeCentre(F0, r.front, 'F'), eyeCentre(B0, r.back, 'B')])
+        if (e) for (let i = 0; i < 3; i++) sum[i] += e[i];
+      return sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] : null;
+    });
+    // Where the head is hidden (no eye drawn): between the neighbouring frames' eyes (around the loop for the Idle).
+    const head = seen.map((e, j) => {
+      if (e) return e;
+      let a = -1,
+        b = -1;
+      for (let k = 1; k < n && (a < 0 || b < 0); k++) {
+        const pa = loop ? (j - k + n) % n : j - k;
+        const pb = loop ? (j + k) % n : j + k;
+        if (a < 0 && pa >= 0 && seen[pa]) a = pa;
+        if (b < 0 && pb < n && seen[pb]) b = pb;
+      }
+      if (a < 0 && b < 0) return [cw / 2, ch / 2];
+      if (a < 0) return seen[b];
+      if (b < 0) return seen[a];
+      const da = loop ? (j - a + n) % n : j - a;
+      const db = loop ? (b - j + n) % n : b - j;
+      const w = da / (da + db);
+      return [0, 1].map((i) => seen[a][i] + (seen[b][i] - seen[a][i]) * w);
+    });
+    list.forEach((r, j) => {
+      const gx = Math.min(gw - 1, Math.max(0, Math.round(head[j][0] / Q)));
+      const gy = Math.min(gh - 1, Math.max(0, Math.round(head[j][1] / Q)));
+      const key = `${r.union}|${gx},${gy}`;
+      let f = fields.get(key);
+      if (!f) {
+        const fl = lowOf(frontLow, F0, r.front);
+        const bl = lowOf(backLow, B0, r.back);
+        const cost = new Float32Array(gw * gh);
+        const valid = new Uint8Array(gw * gh);
+        for (let i = 0; i < gw * gh; i++) {
+          const x = i % gw;
+          const y = (i - x) / gw;
+          if (Math.max(fl[i], bl[i]) > 64) {
+            cost[i] = 1;
+            valid[i] = 1;
+          } else
+            cost[i] =
+              x >= camG[0] &&
+              y >= camG[1] &&
+              x <= camG[0] + camG[2] &&
+              y <= camG[1] + camG[3]
+                ? 1.5
+                : 4;
+        }
+        const d = geodesic(cost, gw, gh, gy * gw + gx);
+        let dmax = 0;
+        for (let i = 0; i < d.length; i++)
+          if (valid[i] && d[i] > dmax) dmax = d[i];
+        // Outside the drawing (halo, soft edges): the value of the nearest drawn pixel.
+        SF.push(
+          distance(
+            valid,
+            gw,
+            gh,
+            Float32Array.from(d, (v) => v * Q),
+          ).owner,
+        );
+        f = { layer: SF.length - 1, len: dmax * Q };
+        fields.set(key, f);
+      }
+      r.sl = f.layer;
+      r.len = f.len;
+      r.head = [head[j][0] + cx, head[j][1] + cy];
+    });
+    list.forEach((r, j) => {
+      let m = 0;
+      for (let k = -WIN; k <= WIN; k++)
+        m = Math.max(
+          m,
+          list[loop ? (j + k + n) % n : Math.min(n - 1, Math.max(0, j + k))]
+            .len,
+        );
+      r.win = m;
+    });
+    status(`Repère le long du corps… ${name} (${fields.size} cartes)`);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const lens = Object.values(clips)
+    .flat()
+    .map((r) => r.len)
+    .sort((a, b) => a - b);
+  const Lfix = lens[Math.floor(lens.length * 0.95)] ?? 1;
   // Each depth alone (diagnosis): the other source is an empty drawing, and the union maps are those of this depth only
   // (no halo or edge of the hidden depth).
   const [EF] = drawing(front, F0, FM, 'vide', () => make(Z, Z, Z, Z, Z, Z));
@@ -556,6 +734,7 @@ async function load() {
   R.array('tAF', AF.length ? AF : [new Uint8Array(n * 4)], cw, ch);
   R.array('tAB', AB.length ? AB : [new Uint8Array(n * 4)], cw, ch);
   R.array('tCF', CF.length ? CF : [new Uint8Array(n * 4)], cw, ch);
+  R.array16('tS', SF, gw, gh);
   // Debug hook (headless checks). The pixel arrays stay on the GPU only: with an animation they weigh a few hundred Mo.
   // `frontKeys[i]` / `backKeys[i]`: which PNG (content ids) layer i of each source was built from.
   window.__labData = {
@@ -568,10 +747,13 @@ async function load() {
     frontKeys: [...front.keys()],
     backKeys: [...back.keys()],
     checks,
+    bodyFields: SF.length,
+    Lfix,
   };
   const mb =
     ((F0.length + B0.length + AF.length + AB.length) * n * 4 +
-      (FM.length + BM.length + U.length) * half * 4) /
+      (FM.length + BM.length + U.length) * half * 4 +
+      SF.length * gw * gh * 2) /
     1e6;
   return {
     N,
@@ -590,6 +772,11 @@ async function load() {
     mb,
     source: man.source,
     ids, // the PNG contents read (a reload counts the new ones)
+    // Along the body: the dragon's fixed length (px), the BACK coverage per drawing on the grid (coherence count).
+    Lfix,
+    backLow,
+    grid: { q: Q, gw, gh },
+    head: clips.idle[0].head,
     cadre: cadreOf, // the webcam frame's layer per frame of its loop (empty: no frame exported)
     // The eyes' own colour (average of their pixels, alpha-weighted); white without any eye.
     eyeColor: eyeSum[3]
@@ -602,8 +789,43 @@ async function load() {
 
 const variantById = (id) =>
   S.variants.find((v) => v.id === id) ?? S.presets.find((p) => p.id === id);
-/** The proposal the sliders change: the Rotation tab's look, else the one enlarged. */
-const editedId = () => (S.tab === 'rot' ? S.rot.look : S.selected);
+/** The proposal the sliders change: the combination's look (Atelier, Rotation), else the one enlarged. */
+const editedId = () =>
+  S.tab === 'rot' || S.tab === 'atelier' ? S.combo.look : S.selected;
+const lookName = (v) =>
+  S.presets.includes(v) ? `★ ${v.name}` : `${v.id} · ${v.name}`;
+/** The colour treatment the colour controls change: the one enlarged in « Couleurs », else the combination's. */
+const editedChroma = () =>
+  (S.tab === 'couleurs' && S.chromas.find((c) => c.id === S.chromaSel)) ||
+  S.combo.chroma;
+/** The dragon's placement and the webcam (scene px), and the webcam the animation was drawn for, placed. */
+function placed() {
+  const pl = placement(S.xf);
+  const camA = placeRect(CAM, pl);
+  return { pl, camA, cam: S.camLinked ? camA : S.cam };
+}
+const unionBox = (a, b) => {
+  const x = Math.min(a[0], b[0]);
+  const y = Math.min(a[1], b[1]);
+  return [
+    x,
+    y,
+    Math.max(a[0] + a[2], b[0] + b[2]) - x,
+    Math.max(a[1] + a[3], b[1] + b[3]) - y,
+  ];
+};
+/** A box widened to the panels' proportions (centred). */
+const fitView = ([x, y, w, h], aspect) =>
+  w / h > aspect
+    ? [x, y - (w / aspect - h) / 2, w, w / aspect]
+    : [x - (h * aspect - w) / 2, y, h * aspect, h];
+/** One clip's frame on the common clock (a panel showing the Idle beside the rotation). */
+function clipFrame(clip, t) {
+  const list = D.clips[clip] ?? D.clips.idle;
+  const n = list.length;
+  const j = S.playing ? Math.floor(t * S.fps) % n : S.frame % n;
+  return { clip, j, n, rec: list[j] };
+}
 function currentColor(t) {
   if (!S.rainbow) return hexRgb(S.color);
   const [r, g, b] = hexRgb(S.color);
@@ -645,7 +867,7 @@ function retime() {
 }
 
 function sceneState(base, t) {
-  const tf = T[S.frame];
+  const tf = base.clip ? clipFrame(base.clip, t) : T[S.frame];
   // The frame's two drawings, or one depth alone (the other source draws nothing).
   const fr =
     base.depth === 'front'
@@ -657,10 +879,20 @@ function sceneState(base, t) {
     D.ae.length && tf.clip === 'idle'
       ? D.ae[Math.min(D.ae.length - 1, Math.floor((tf.j * 24) / 30))]
       : { front: 0, back: 0 };
+  const { pl, camA, cam } = placed();
+  const tr = base.treat ?? S.combo.chroma;
+  const pk = packChroma(tr, currentColor(t));
   return {
-    view: S.scene ? SCENE : D.crop,
+    view: S.scene
+      ? SCENE
+      : fitView(unionBox(placeRect(D.crop, pl), cam), D.crop[2] / D.crop[3]),
     crop: D.crop,
-    cam: CAM,
+    cam,
+    camA,
+    xf: [pl.tx, pl.ty, pl.k],
+    diag: S.diag,
+    chroma: pk,
+    bodyLength: bodyLength(tf.rec.win, D.Lfix, tr.params.attach),
     showCam: S.showCam,
     camKind: 0,
     bg: S.bg,
@@ -679,8 +911,9 @@ function sceneState(base, t) {
       cadre: D.cadre.length
         ? D.cadre[Math.floor(Math.max(0, t) * S.fps) % D.cadre.length]
         : 0,
+      s: tf.rec.sl,
     },
-    color: currentColor(t),
+    color: pk.c1, // the frame's « couleur du dragon » (a fixed palette brings its own)
     eye: D.eyeColor,
     frame: null,
     params: {},
@@ -733,11 +966,56 @@ function buildPanels() {
   const mine = S.presets.find((p) =>
     p.name.startsWith('Hybride (ma proposition)'),
   )?.id;
-  if (S.tab === 'rot') {
-    const look = variantById(S.rot.look) ?? variantById('H3');
-    const lname = S.presets.includes(look)
-      ? `★ ${look.name}`
-      : `${look.id} · ${look.name}`;
+  const comboLook = variantById(S.combo.look) ?? variantById('F1');
+  const comboBase = {
+    params: comboLook.params,
+    frame: S.combo.frameOn ? frameState() : null,
+  };
+  if (S.tab === 'atelier') {
+    const a = animName();
+    const idea = comboLine();
+    panels = layout(
+      S.combo.view === 'duo' && a
+        ? [
+            {
+              id: 'AT-idle',
+              name: 'Idle',
+              idea,
+              base: { ...comboBase, clip: 'idle' },
+            },
+            { id: 'AT-anim', name: a, idea, base: { ...comboBase, clip: a } },
+          ]
+        : [{ id: 'AT', name: 'Ta combinaison', idea, base: comboBase }],
+      aspect,
+      area,
+    );
+  } else if (S.tab === 'couleurs') {
+    const ids = S.chromaSel
+      ? [S.chromaSel, 'ATELIER']
+      : S.chromas.map((c) => c.id);
+    panels = layout(
+      ids.map((id) => {
+        if (id === 'ATELIER')
+          return {
+            id,
+            name: `Atelier · ${S.combo.chroma.name}`,
+            idea: comboLine(),
+            base: comboBase,
+          };
+        const c = S.chromas.find((x) => x.id === id);
+        return {
+          id,
+          name: `${c.id} · ${c.name}`,
+          idea: c.idea,
+          base: { ...comboBase, treat: c },
+        };
+      }),
+      aspect,
+      area,
+    );
+  } else if (S.tab === 'rot') {
+    const look = comboLook;
+    const lname = lookName(look);
     // Diagnosis views: a depth alone is drawn without the webcam (its rectangle outlined in grey).
     const views = {
       both: [
@@ -768,7 +1046,7 @@ function buildPanels() {
           depth: d,
           ...views[d][2],
           // The webcam frame (FRONT source), on or off on its own; settings of the « Cadre webcam » tab.
-          frame: S.rot.frame && d !== 'back' ? frameState() : null,
+          frame: S.combo.frameOn && d !== 'back' ? frameState() : null,
         },
       })),
       aspect,
@@ -878,7 +1156,7 @@ function buildPanels() {
         });
     panels = layout(items, aspect, area);
   } else {
-    const p = variantById(S.frameVariant).params;
+    const p = comboLook.params;
     const sel = S.selected
       ? S.frames.filter((f) => f.mode === S.frameSel)
       : frameList();
@@ -935,7 +1213,9 @@ function draw(now) {
   if (vsync.length > 120) vsync.shift();
   lastRaf = now;
   if (!D) return;
-  if (S.playing) S.frame = Math.floor(((now - t0) / 1000) * S.fps) % T.length;
+  // The frame's timestamp can precede a clock restarted by a click in the same frame: never a negative time.
+  const t = Math.max(0, (now - t0) / 1000);
+  if (S.playing) S.frame = Math.floor(t * S.fps) % T.length;
   // A new frame is drawn at the very next screen refresh; time effects (halo wisps, rainbow) between frames at most
   // every 33 ms; nothing otherwise.
   const live =
@@ -946,7 +1226,8 @@ function draw(now) {
           p.base.frame ||
           p.base.params?.wisps > 0 ||
           p.base.params?.flow > 0 ||
-          p.base.params?.dissipate > 0,
+          p.base.params?.dissipate > 0 ||
+          chromaLive((p.base.treat ?? S.combo.chroma).params),
       ));
   const changed = S.frame !== shown;
   if (!dirty && !changed && !(live && now - lastDraw >= 33)) return;
@@ -957,7 +1238,6 @@ function draw(now) {
   shown = S.frame;
   dirty = false;
   lastDraw = now;
-  const t = (now - t0) / 1000;
   const tf = T[S.frame];
   const dpr = R.dpr;
   const start = performance.now();
@@ -1029,9 +1309,199 @@ function tuning(v) {
       <p class="legend"><i>pré</i> calculé une fois par dessin · <i>rt</i> léger en temps réel · <i>€€</i> temps réel coûteux</p>`;
 }
 
+/** Colour controls of one treatment: palette slots, then every dose by family (choices as buttons). */
+function chromaControls(tr) {
+  const pk = packChroma(tr, hexRgb(S.color));
+  const orig = CHROMAS.find((c) => c.id === tr.id);
+  const slots = SLOTS.map(([k, label], i) => {
+    const spec = tr.colors[k];
+    const kind =
+      spec == null
+        ? i
+          ? '= principale'
+          : 'en-tête'
+        : typeof spec === 'string'
+          ? 'fixe'
+          : 'liée à la principale';
+    const back =
+      orig && JSON.stringify(orig.colors[k]) !== JSON.stringify(spec)
+        ? `<button data-slotreset="${k}" title="Revenir à la couleur de la proposition">↺</button>`
+        : '';
+    return `<div class="row"><span>${esc(label)}${i ? '' : ' <i class="tier">point de chaîne</i>'}</span><span class="grp"><small>${kind}</small><input type="color" data-slot="${k}" value="${rgbHex(pk.rgb[i])}">${back}</span></div>`;
+  }).join('');
+  const fams = {};
+  for (const [k, m] of Object.entries(CHROMA_PARAMS))
+    (fams[m.fam] ??= []).push([k, m]);
+  const body = Object.entries(fams)
+    .map(
+      ([fam, list]) =>
+        `<h4>${esc(fam)}</h4>${list
+          .map(([k, m]) => {
+            const v = tr.params[k] ?? 0;
+            const tag =
+              m.tier === 'ext'
+                ? '<i title="Plus tard : réglable par les viewers dans l’extension">ext</i>'
+                : '';
+            if (m.opts)
+              return `<div class="row"><span>${esc(m.label)} ${tag}</span><span class="grp">${m.opts.map(([x, l]) => `<button data-copt="${k}:${x}"${x === v ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</span></div>`;
+            return `<label class="sl${v && m.min === 0 ? ' used' : ''}"><span>${esc(m.label)}${tag}</span><input type="range" data-c="${k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${v}"><b>${Number(v).toFixed(m.step >= 1 ? 0 : 2)}${m.unit ?? ''}</b></label>`;
+          })
+          .join('')}`,
+    )
+    .join('');
+  return `<h4>Palette</h4>${slots}<p class="legend">« Liée » : la teinte suit ta couleur principale (boutons de couleur en haut). Les yeux gardent toujours leur couleur.</p>${body}
+    <p class="legend"><i>ext</i> : réglage qu’on pourra ouvrir aux viewers dans l’extension ; le point de chaîne ne changera que la couleur principale (parmi les tiennes).</p>`;
+}
+
+/** What a webcam placed differently from the one the animation was drawn for changes, frame by frame. */
+function coherenceLines() {
+  if (!D) return [];
+  if (S.camLinked)
+    return [
+      'Webcam liée au dragon : même rapport de taille et de position que dans ton animation, les passages devant et derrière restent exactement ceux que tu as dessinés.',
+    ];
+  const { pl, cam } = placed();
+  const camD = unplaceRect(cam, pl);
+  const LIM = 600; // px² of drawing (≈ 25 × 25 px)
+  return Object.entries(D.clips).map(([name, list]) => {
+    const rev = [];
+    const hid = [];
+    list.forEach((r, j) => {
+      const c = coherence(
+        D.backLow.get(r.back),
+        D.grid.gw,
+        D.grid.gh,
+        D.grid.q,
+        D.crop,
+        CAM,
+        camD,
+      );
+      if (c.revealed > LIM) rev.push(j);
+      if (c.hidden > LIM) hid.push(j);
+    });
+    return `${name === 'idle' ? 'Idle' : `« ${name} »`} : ${rev.length ? `<b class="bad">parties que la webcam d’origine cachait, visibles ici</b> aux frames ${ranges(rev)}` : 'rien de caché ne devient visible'} ; ${hid.length ? `<b class="warn">parties visibles dans ton dessin, cachées ici</b> aux frames ${ranges(hid)}` : 'rien de visible n’est caché'}.`;
+  });
+}
+
+/** Placement of the dragon and of the webcam, with the coherence report. */
+function placementControls() {
+  const meta = {
+    scale: {
+      label: 'Échelle du dragon (1 = taille d’origine)',
+      min: 0.3,
+      max: 2,
+      step: 0.01,
+    },
+    x: {
+      label: 'Position horizontale',
+      min: -1200,
+      max: 1200,
+      step: 1,
+      unit: ' px',
+    },
+    y: {
+      label: 'Position verticale',
+      min: -700,
+      max: 700,
+      step: 1,
+      unit: ' px',
+    },
+    ax: {
+      label: 'Point d’ancrage X (dans ton dessin)',
+      min: 0,
+      max: 1920,
+      step: 1,
+      unit: ' px',
+    },
+    ay: {
+      label: 'Point d’ancrage Y (dans ton dessin)',
+      min: 0,
+      max: 1080,
+      step: 1,
+      unit: ' px',
+    },
+  };
+  const camMeta = {
+    0: { label: 'Webcam X', min: -400, max: 1920, step: 1, unit: ' px' },
+    1: { label: 'Webcam Y', min: -300, max: 1080, step: 1, unit: ' px' },
+    2: { label: 'Largeur', min: 160, max: 1920, step: 1, unit: ' px' },
+    3: { label: 'Hauteur', min: 90, max: 1080, step: 1, unit: ' px' },
+  };
+  const on = (x) => (x ? ' class="on"' : '');
+  return `${sliders(S.xf, meta, null, 'x')}
+    <div class="row"><span>Ancrage</span><span class="grp"><button data-anchor="cam">Webcam</button><button data-anchor="dragon">Dragon</button><button data-anchor="head">Tête</button><button data-anchor="origin">Coin 0, 0</button></span></div>
+    <p class="legend">L’échelle tourne autour du point d’ancrage ; changer d’ancrage ne déplace pas le dragon. Trait, aplats, yeux, textures, halos et repère du corps suivent la même transformation.</p>
+    <h4>Webcam</h4>
+    <div class="row"><button id="camlink"${on(S.camLinked)}>Liée au dragon</button><button id="camfree"${on(!S.camLinked)}>Indépendante</button>${S.camLinked ? '' : `<button id="cam169"${on(S.cam169)}>16:9</button>`}</div>
+    ${S.camLinked ? '' : sliders(Object.assign({}, S.cam), camMeta, null, 'cam')}
+    <div class="row"><button id="diag"${on(S.diag)}>Montrer les écarts</button><button id="xfreset">Réinitialiser</button></div>
+    <div id="coh">${coherenceLines()
+      .map((l) => `<p class="idea">${l}</p>`)
+      .join('')}</div>
+    ${S.diag ? '<p class="legend">Écarts : pointillé jaune = la webcam de ton animation ; rouge = caché dans ton dessin, visible ici ; orange = visible dans ton dessin, caché ici (la webcam devient transparente là où elle déborde).</p>' : ''}`;
+}
+
+function presetsBlock() {
+  const combos = S.presets.filter((p) => p.combo);
+  const looks = S.presets.filter((p) => !p.combo);
+  const row = (p, load) =>
+    `<div class="row"><span>★ ${esc(p.name)}</span><span class="grp"><button data-load="${esc(p.id)}">${load}</button><button data-del="${esc(p.name)}">Supprimer</button></span></div>`;
+  return `<div class="row"><button id="savecombo">Enregistrer la combinaison</button></div>
+    <h4>Mes combinaisons</h4>${combos.length ? combos.map((p) => row(p, 'Charger')).join('') : '<p class="idea">Aucune.</p>'}
+    <h4>Mes rendus (anciens presets)</h4>${looks.length ? looks.map((p) => row(p, 'Utiliser ce rendu')).join('') : '<p class="idea">Aucun.</p>'}`;
+}
+
+/** A collapsible section that stays open or closed across redraws. */
+const section = (key, title, html) =>
+  `<details data-open="${key}"${S.open[key] ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
+
+function atelierSide() {
+  const look = variantById(S.combo.look);
+  const f = S.frames.find((x) => x.mode === S.frameSel);
+  const on = (x, y) => (x === y ? ' class="on"' : '');
+  return `<h3>Atelier</h3>
+    <p class="idea">${esc(comboLine())}. Tout se règle ici en direct ; les onglets « Couleurs » et « Cadre webcam » comparent les propositions avec cette combinaison.</p>
+    <div class="row"><button data-atview="one"${on(S.combo.view, 'one')}>Une vue (animation choisie en haut)</button><button data-atview="duo"${on(S.combo.view, 'duo')}>Idle + rotation</button></div>
+    ${section('pos', 'Position et taille', placementControls())}
+    ${section('col', `Couleurs · ${esc(S.combo.chroma.name)}`, `<p class="idea">${esc(S.combo.chroma.idea)} Autres propositions : onglet « Couleurs ».</p>${chromaControls(S.combo.chroma)}`)}
+    ${section(
+      'frame',
+      `Cadre webcam · ${S.combo.frameOn ? esc(f?.name ?? '') : 'masqué'}`,
+      `<div class="row"><button id="rframe"${S.combo.frameOn ? ' class="on"' : ''}>${S.combo.frameOn ? 'Cadre affiché' : 'Cadre masqué'}</button><select id="fsel">${frameList()
+        .filter((x) => x.mode)
+        .map(
+          (x) =>
+            `<option value="${x.mode}" ${x.mode === S.frameSel ? 'selected' : ''}>${esc(x.name)}</option>`,
+        )
+        .join('')}</select></div>
+      <div class="row"><span>Couleur du cadre (si « couleur du dragon » à 0)</span><input type="color" id="fcol" value="${S.frameColor}"></div>
+      ${f ? sliders(f.params, FRAME_PARAMS, null, 'f') : ''}`,
+    )}
+    ${section(
+      'look',
+      `Rendu · ${look ? esc(lookName(look)) : ''}`,
+      `<div class="row"><span>Rendu</span><select id="rlook">${[...S.variants, ...S.presets].map((v) => `<option value="${esc(v.id)}" ${v.id === S.combo.look ? 'selected' : ''}>${esc(lookName(v))}</option>`).join('')}</select></div>${look ? tuning(look) : ''}`,
+    )}
+    <h4>Presets</h4>${presetsBlock()}`;
+}
+
+function couleursSide() {
+  const c = S.chromas.find((x) => x.id === S.chromaSel);
+  if (!c)
+    return `<h3>Couleurs</h3><p class="idea">${S.chromas.length - 1} traitements de couleur sur ton vrai dragon animé, avec le rendu, le cadre et la position de l’Atelier. Les teintes 2 et 3 sont liées à ta couleur principale (boutons en haut) : change-la, toutes les propositions suivent. Clique une proposition pour l’agrandir à côté de ta combinaison et la régler.</p>
+      <p class="idea">Les traitements « le long du corps » utilisent un repère calculé sur chaque frame : 0 à l’œil, 1 au bout de la queue, en suivant le dessin (même pendant la rotation). <b>C00</b> le montre (une teinte par position, une ligne tous les 10 %).</p>
+      <p class="idea">Les yeux gardent toujours leur couleur.</p>`;
+  return `<h3>${esc(c.id)} · ${esc(c.name)}</h3><p class="idea">${esc(c.idea)}</p>
+    <p class="idea">À côté : ta combinaison actuelle (Atelier). Échap = retour aux propositions.</p>
+    <div class="row"><button id="usechroma">Utiliser dans l’Atelier</button><button id="chromareset">Réglages d’origine</button></div>
+    ${chromaControls(c)}`;
+}
+
 function side() {
   const el = $('#side');
-  if (S.tab === 'rot') {
+  if (S.tab === 'atelier') el.innerHTML = atelierSide();
+  else if (S.tab === 'couleurs') el.innerHTML = couleursSide();
+  else if (S.tab === 'rot') {
     const a = D && animName();
     const N = D ? D.clips.idle.length : 1;
     const links = {
@@ -1050,17 +1520,22 @@ function side() {
       <div class="row">${a ? `<button data-clip="${esc(a)}"${on(S.clip, a)}>Rotation seule</button><button data-clip="seq"${on(S.clip, 'seq')}>Idle → Rotation → Idle</button>` : ''}<button data-clip="idle"${on(S.clip, 'idle')}>Idle seul</button></div>
       <p class="legend">Espace : lecture / pause · ← → : image par image · en haut : frame et numéro de fichier.</p>
       <h4>Cadre webcam</h4>
-      <div class="row"><button id="rframe"${S.rot.frame ? ' class="on"' : ''}>${S.rot.frame ? 'Cadre affiché' : 'Cadre masqué'}</button><span class="legend">${esc(S.frames.find((x) => x.mode === S.frameSel)?.name ?? '')} · réglages dans l’onglet « Cadre webcam »</span></div>
+      <div class="row"><button id="rframe"${S.combo.frameOn ? ' class="on"' : ''}>${S.combo.frameOn ? 'Cadre affiché' : 'Cadre masqué'}</button><span class="legend">${esc(S.frames.find((x) => x.mode === S.frameSel)?.name ?? '')} · réglages dans l’onglet « Cadre webcam »</span></div>
+      <h4>Webcam et dragon</h4>
+      <div class="row"><button id="diag"${S.diag ? ' class="on"' : ''}>Montrer les écarts</button><span class="legend">Position, taille, webcam : onglet Atelier</span></div>
+      ${coherenceLines()
+        .map((l) => `<p class="idea">${l}</p>`)
+        .join('')}
       <h4>Profondeur</h4>
       <div class="row"><button data-depth="both"${on(S.rot.depth, 'both')}>Les deux</button><button data-depth="front"${on(S.rot.depth, 'front')}>Avant seul</button><button data-depth="back"${on(S.rot.depth, 'back')}>Arrière seul</button><button data-depth="all"${on(S.rot.depth, 'all')}>Les trois</button></div>
-      <div class="row"><span>Rendu</span><select id="rlook">${[...S.variants, ...S.presets].map((v) => `<option value="${esc(v.id)}" ${v.id === S.rot.look ? 'selected' : ''}>${esc(S.presets.includes(v) ? `★ ${v.name}` : `${v.id} · ${v.name}`)}</option>`).join('')}</select></div>
+      <div class="row"><span>Rendu</span><select id="rlook">${[...S.variants, ...S.presets].map((v) => `<option value="${esc(v.id)}" ${v.id === S.combo.look ? 'selected' : ''}>${esc(lookName(v))}</option>`).join('')}</select></div>
       <p class="legend">F1 = proposition de DA finale (ton preset « Hybride + texture fantôme » affiné) ; V00 = tes calques sans traitement. Les curseurs en bas règlent ce rendu ici même, sur la rotation.</p>
       <h4>Raccords (lecture Idle → Rotation → Idle)</h4>
       ${sliders(S.rot, links, null, 'r')}
       <p class="idea">Une frame montre soit l’Idle, soit la rotation, jamais les deux : l’Idle joue jusqu’à sa frame d’entrée, la rotation la remplace de sa 1ʳᵉ à sa dernière frame, puis l’Idle reprend sur la frame de reprise. La 1ʳᵉ et la dernière frame de la rotation sont la pose de l’Idle frame 0 : entrée 0, reprise 1.</p>
       <h4>Contrôle des exports</h4>${D?.checks?.length ? D.checks.map((c) => `<p class="idea">${esc(c)}</p>`).join('') : '<p class="idea">Rien à signaler.</p>'}
       <h4>Fichiers lus</h4>${(D?.sequences ?? []).map((q) => `<p class="idea"><b>${esc(q.name)}</b> · ${q.frames} fichiers (_${String(q.first).padStart(4, '0')} → _${String(q.last).padStart(4, '0')}${q.gaps ? `, ${q.gaps} trou(s)` : ''}) · ${esc(q.use)}</p>`).join('')}
-      <h3 style="margin-top:18px">Régler « ${esc(variantById(S.rot.look)?.name ?? '')} »</h3>${variantById(S.rot.look) ? tuning(variantById(S.rot.look)) : ''}`;
+      <h3 style="margin-top:18px">Régler « ${esc(variantById(S.combo.look)?.name ?? '')} »</h3>${variantById(S.combo.look) ? tuning(variantById(S.combo.look)) : ''}`;
   } else if (['variants', 'v78', 'sel', 'fin'].includes(S.tab) && S.selected) {
     const v = variantById(S.selected);
     el.innerHTML = `<h3>${esc(S.presets.includes(v) ? `★ ${v.name}` : `${v.id} · ${v.name}`)}</h3><p class="idea">${esc(v.idea)}</p>
@@ -1080,9 +1555,9 @@ function side() {
             `<option value="${x.mode}" ${x.mode === S.frameSel ? 'selected' : ''}>${esc(x.name)}</option>`,
         )
         .join('')}</select></div>
-      <div class="row"><span>Dragon</span><select id="fvar">${S.variants.map((x) => `<option ${x.id === S.frameVariant ? 'selected' : ''}>${x.id}</option>`).join('')}</select></div>
       <div class="row"><span>Couleur du cadre</span><input type="color" id="fcol" value="${S.frameColor}"></div>
-      <div class="row"><button id="fone">${S.selected ? 'Voir les 7 variantes' : 'Agrandir la variante'}</button></div>
+      <div class="row"><button id="fone">${S.selected ? `Voir les ${frameList().length} variantes` : 'Agrandir la variante'}</button><button id="rframe"${S.combo.frameOn ? ' class="on"' : ''}>${S.combo.frameOn ? 'Affiché dans l’Atelier' : 'Masqué dans l’Atelier'}</button></div>
+      <p class="legend">La variante choisie ici est celle de l’Atelier. Le dragon : rendu, couleurs et position de l’Atelier.</p>
       ${sliders(f.params, FRAME_PARAMS, null, 'f')}`;
   } else if (S.tab === 'alpha') {
     el.innerHTML = `<h3>Transparence</h3><p class="idea">Rayures derrière et dans la webcam pour révéler les doubles opacités. Regarde le cou (tête sur corps, hors webcam), l’œil (le trait du corps passe dessous), les bords de la webcam. Fais défiler les frames : la correction tient sur toute l’animation.</p>
@@ -1123,7 +1598,15 @@ async function loadPresets() {
     base: p.data?.base,
     params: { ...p.data?.params },
     idea: 'preset',
+    combo: p.data?.kind === 'combo' ? p.data : null, // a whole combination (Atelier)
   }));
+}
+
+/** One line: what the combination is made of. */
+function comboLine() {
+  const v = variantById(S.combo.look);
+  const f = S.frames.find((x) => x.mode === S.frameSel);
+  return `${v ? lookName(v) : ''} · ${S.combo.chroma.name} · ${S.combo.frameOn && f ? f.name : 'sans cadre'} · ${Math.round(S.xf.scale * 100)} %${S.camLinked ? '' : ' · webcam indépendante'}`;
 }
 
 /** The frames offered: « Ton cadre After Effects » only once he has exported one (cadre-webcam…png). */
@@ -1182,6 +1665,69 @@ function wire() {
     if (b.dataset.tab) {
       S.tab = b.dataset.tab;
       S.selected = null;
+      S.chromaSel = null;
+      return refresh();
+    }
+    if (b.dataset.atview) {
+      S.combo.view = b.dataset.atview;
+      return refresh();
+    }
+    if (b.dataset.anchor) {
+      // A new pivot that does not move the dragon: the position compensates.
+      const { pl } = placed();
+      const [ax, ay] =
+        b.dataset.anchor === 'cam'
+          ? [HOME.ax, HOME.ay]
+          : b.dataset.anchor === 'dragon'
+            ? [D.crop[0] + D.crop[2] / 2, D.crop[1] + D.crop[3] / 2]
+            : b.dataset.anchor === 'head'
+              ? D.head
+              : [0, 0];
+      Object.assign(S.xf, {
+        ax: Math.round(ax),
+        ay: Math.round(ay),
+        x: pl.tx - Math.round(ax) * (1 - pl.k),
+        y: pl.ty - Math.round(ay) * (1 - pl.k),
+      });
+      return refresh();
+    }
+    if (b.dataset.copt) {
+      const [k, v] = b.dataset.copt.split(':');
+      editedChroma().params[k] = Number(v);
+      return refresh();
+    }
+    if (b.dataset.slotreset) {
+      const tr = editedChroma();
+      const k = b.dataset.slotreset;
+      tr.colors[k] = clone(
+        CHROMAS.find((c) => c.id === tr.id)?.colors[k] ?? null,
+      );
+      return refresh();
+    }
+    if (b.dataset.load) {
+      const pr = variantById(b.dataset.load);
+      S.combo.look = pr.id;
+      const c = pr.combo;
+      if (c) {
+        S.color = c.color ?? S.color;
+        S.rainbow = !!c.rainbow;
+        $('#pick').value = S.color;
+        if (c.chroma) S.combo.chroma = clone(c.chroma);
+        if (c.frame) {
+          S.combo.frameOn = !!c.frame.on;
+          S.frameSel = c.frame.mode ?? S.frameSel;
+          S.frameColor = c.frame.color ?? S.frameColor;
+          const f = S.frames.find((x) => x.mode === S.frameSel);
+          if (f && c.frame.params)
+            f.params = { ...f.params, ...c.frame.params };
+        }
+        if (c.xf) S.xf = { ...HOME, ...c.xf };
+        if (c.cam) {
+          S.camLinked = c.cam.linked !== false;
+          if (c.cam.rect) S.cam = [...c.cam.rect];
+        }
+      }
+      status(`« ${pr.name} » chargé.`);
       return refresh();
     }
     if (b.dataset.color) {
@@ -1264,8 +1810,75 @@ function wire() {
         return refresh();
       }
       case 'rframe':
-        S.rot.frame = !S.rot.frame;
+        S.combo.frameOn = !S.combo.frameOn;
         return refresh();
+      case 'camlink':
+        S.camLinked = true;
+        return refresh();
+      case 'camfree':
+        if (S.camLinked) S.cam = placed().cam.map(Math.round);
+        S.camLinked = false;
+        return refresh();
+      case 'cam169':
+        S.cam169 = !S.cam169;
+        if (S.cam169) S.cam[3] = Math.round((S.cam[2] * 9) / 16);
+        return refresh();
+      case 'diag':
+        S.diag = !S.diag;
+        return refresh();
+      case 'xfreset':
+        S.xf = { ...HOME };
+        S.camLinked = true;
+        S.cam = [...CAM];
+        return refresh();
+      case 'usechroma': {
+        const c = S.chromas.find((x) => x.id === S.chromaSel);
+        if (c) S.combo.chroma = clone(c);
+        status(`« ${c?.name} » utilisé dans l’Atelier.`);
+        return refresh();
+      }
+      case 'chromareset': {
+        const i = S.chromas.findIndex((x) => x.id === S.chromaSel);
+        if (i >= 0)
+          S.chromas[i] = clone(CHROMAS.find((x) => x.id === S.chromaSel));
+        return refresh();
+      }
+      case 'savecombo': {
+        const v = variantById(S.combo.look);
+        const name = prompt(
+          'Nom de la combinaison',
+          `${S.combo.chroma.name} · ${v?.name ?? ''}`,
+        );
+        if (!name) return;
+        const f = S.frames.find((x) => x.mode === S.frameSel);
+        await fetch('/api/presets', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            data: {
+              kind: 'combo',
+              base: v?.base ?? v?.id,
+              params: v?.params ?? {},
+              color: S.color,
+              rainbow: S.rainbow,
+              chroma: S.combo.chroma,
+              frame: {
+                on: S.combo.frameOn,
+                mode: S.frameSel,
+                params: f?.params,
+                color: S.frameColor,
+              },
+              xf: S.xf,
+              cam: { linked: S.camLinked, rect: S.cam },
+            },
+          }),
+        });
+        await loadPresets();
+        S.combo.look =
+          S.presets.find((p) => p.name === name)?.id ?? S.combo.look;
+        status(`Combinaison « ${name} » enregistrée.`);
+        return refresh();
+      }
       case 'fone':
         S.selected = S.selected ? null : 'frame';
         return refresh();
@@ -1279,6 +1892,46 @@ function wire() {
       return refresh();
     }
     if (el.id === 'scrub') return setFrame(Number(el.value));
+    if (el.dataset.slot) {
+      const tr = editedChroma();
+      // The main colour that follows the header stays the header's: it changes for every proposal.
+      if (el.dataset.slot === 'c1' && tr.colors.c1 == null) {
+        S.color = el.value;
+        S.rainbow = false;
+        $('#pick').value = S.color;
+      } else tr.colors[el.dataset.slot] = el.value;
+      return buildPanels();
+    }
+    if (el.dataset.x || el.dataset.cam || el.dataset.c) {
+      const v = Number(el.value);
+      const out = el.parentElement?.querySelector('b');
+      if (el.dataset.x) S.xf[el.dataset.x] = v;
+      else if (el.dataset.c) editedChroma().params[el.dataset.c] = v;
+      else {
+        const i = Number(el.dataset.cam);
+        S.cam[i] = v;
+        // 16:9 kept: the other side follows (and its slider with it).
+        if (S.cam169 && (i === 2 || i === 3)) {
+          const o = i === 2 ? 3 : 2;
+          S.cam[o] = Math.round(i === 2 ? (v * 9) / 16 : (v * 16) / 9);
+          const other = document.querySelector(`[data-cam="${o}"]`);
+          if (other) {
+            other.value = S.cam[o];
+            other.parentElement.querySelector('b').textContent =
+              `${S.cam[o]} px`;
+          }
+        }
+      }
+      if (out)
+        out.textContent =
+          Number(el.value).toFixed(Number(el.step) >= 1 ? 0 : 2) +
+          (el.dataset.c
+            ? (CHROMA_PARAMS[el.dataset.c].unit ?? '')
+            : Number(el.step) >= 1
+              ? ' px'
+              : '');
+      return buildPanels();
+    }
     if (el.id === 'fcol') {
       S.frameColor = el.value;
       return buildPanels();
@@ -1327,23 +1980,35 @@ function wire() {
       return buildPanels();
     }
   });
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      if (e.target.dataset?.open) S.open[e.target.dataset.open] = e.target.open;
+    },
+    true,
+  );
   document.addEventListener('change', (e) => {
     const el = e.target;
+    // The coherence report follows the placement once the slider is released (it reads every frame).
+    if (el.dataset.x || el.dataset.cam) {
+      const box = $('#coh');
+      if (box)
+        box.innerHTML = coherenceLines()
+          .map((l) => `<p class="idea">${l}</p>`)
+          .join('');
+      return;
+    }
     if (el.id === 'cmp') {
       S.compare = el.value;
       return refresh();
     }
     if (el.id === 'rlook') {
-      S.rot.look = el.value;
+      S.combo.look = el.value;
       return refresh();
     }
     if (el.id === 'clip') return playClip(el.value);
     if (el.id === 'avar') {
       S.alphaVariant = el.value;
-      return refresh();
-    }
-    if (el.id === 'fvar') {
-      S.frameVariant = el.value;
       return refresh();
     }
     if (el.id === 'fsel') {
@@ -1361,6 +2026,7 @@ function wire() {
     if (e.key === 'ArrowRight') setFrame(S.frame + 1);
     if (e.key === 'Escape') {
       S.selected = null;
+      S.chromaSel = null;
       refresh();
     }
   });
@@ -1368,6 +2034,8 @@ function wire() {
 }
 
 function select(id) {
+  if (S.tab === 'couleurs' && S.chromas.some((c) => c.id === id))
+    S.chromaSel = S.chromaSel === id ? null : id;
   if (
     ['variants', 'v78', 'sel', 'fin'].includes(S.tab) &&
     id !== 'AE' &&
@@ -1444,11 +2112,8 @@ async function main() {
     await loadPresets();
     D = await load();
     // With an animation, the Lab opens on it alone (no Idle on screen).
-    const a = animName();
-    if (a) {
-      S.clip = a;
-      S.tab = 'rot';
-    }
+    // The Lab opens on the Atelier, playing Idle → animation → Idle (both, on their raccords).
+    if (animName()) S.clip = 'seq';
     ready();
   } catch (e) {
     status(`Erreur : ${e.message}`);

@@ -60,7 +60,7 @@ const ROLE_WORDS = new Set([
 ]);
 
 /** Raised when the page and the server disagree (a Lab window started before an update keeps its old code). */
-const LAB_VERSION = 4;
+const LAB_VERSION = 5;
 
 /**
  * Every PNG sequence of the folder, by role. The Idle: lines `tete…` / `corps…` / `queue…`, fills `couleur-<part>…`,

@@ -219,6 +219,40 @@
         color: var(--ink2);
         font-size: 11px;
       }
+      #side details {
+        margin: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      #side summary {
+        padding: 8px 0 4px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #side small {
+        color: var(--ink2);
+        font-size: 10px;
+      }
+      #side .grp {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      #side .row button {
+        padding: 4px 8px;
+      }
+      i.tier {
+        padding: 0 5px;
+        border: 1px solid var(--acc);
+        border-radius: 4px;
+        font-style: normal;
+        font-size: 10px;
+        color: var(--acc);
+      }
+      .bad {
+        color: #ff7a6b;
+      }
+      .warn {
+        color: #ffb35c;
+      }
     </style>
   </head>
   <body>
@@ -231,13 +265,15 @@
         ⟳ Recharger les assets
       </button>
       <span class="grp"
+        ><button data-tab="atelier">Atelier</button
+        ><button data-tab="couleurs">Couleurs</button
+        ><button data-tab="frame">Cadre webcam</button
         ><button data-tab="rot">Rotation</button
         ><button data-tab="fin">DA finale</button
         ><button data-tab="sel">Sélection</button
         ><button data-tab="variants">Variantes</button
         ><button data-tab="v78">V7 × V8</button
-        ><button data-tab="alpha">Transparence</button
-        ><button data-tab="frame">Cadre webcam</button></span
+        ><button data-tab="alpha">Transparence</button></span
       >
       <span class="grp"
         ><select id="clip" aria-label="Animation jouée"></select

@@ -40,7 +40,7 @@ export function distance(seed, w, h, owner = null) {
   const INF = 1e9;
   const d = new Float32Array(w * h);
   for (let i = 0; i < d.length; i++) d[i] = seed[i] ? 0 : INF;
-  const own = owner ? Uint8Array.from(owner) : null;
+  const own = owner ? owner.slice() : null; // labels (Uint8) or values (Float32): the nearest seed's
   const relax = (i, j, c) => {
     if (d[j] + c < d[i]) {
       d[i] = d[j] + c;
@@ -279,4 +279,127 @@ export function eyeSide(eye, lineA, lineR, fillA, fillR) {
   let d = over(lineA) - over(lineR);
   if (Math.abs(d) < 255) d = over(fillA) - over(fillR);
   return d >= 0 ? 'avant' : 'arriere';
+}
+
+// --- Along the body (docs/DRAGON_OVERLAY.md § 7.7) ------------------------------------------------------------------
+
+/**
+ * Geodesic distance (grid px) from `seed` over a grid whose step cost is `cost[i]` per pixel (8 neighbours, a step
+ * costs the mean of its two pixels, × √2 diagonally). Inside the dragon the cost is 1; a gap (a wisp apart, the body
+ * hidden behind the webcam) costs more, so the path follows the drawing and jumps only where it must.
+ */
+export function geodesic(cost, w, h, seed) {
+  const n = w * h;
+  const d = new Float32Array(n).fill(Infinity);
+  let hk = new Float32Array(4096);
+  let hi = new Int32Array(4096);
+  let len = 0;
+  const push = (k, i) => {
+    if (len === hk.length) {
+      const k2 = new Float32Array(len * 2);
+      k2.set(hk);
+      hk = k2;
+      const i2 = new Int32Array(len * 2);
+      i2.set(hi);
+      hi = i2;
+    }
+    let c = len++;
+    while (c > 0) {
+      const p = (c - 1) >> 1;
+      if (hk[p] <= k) break;
+      hk[c] = hk[p];
+      hi[c] = hi[p];
+      c = p;
+    }
+    hk[c] = k;
+    hi[c] = i;
+  };
+  const pop = () => {
+    const top = hi[0];
+    const k = hk[--len];
+    const i = hi[len];
+    let c = 0;
+    for (;;) {
+      let m = 2 * c + 1;
+      if (m >= len) break;
+      if (m + 1 < len && hk[m + 1] < hk[m]) m++;
+      if (hk[m] >= k) break;
+      hk[c] = hk[m];
+      hi[c] = hi[m];
+      c = m;
+    }
+    hk[c] = k;
+    hi[c] = i;
+    return top;
+  };
+  if (seed < 0 || seed >= n) return d;
+  d[seed] = 0;
+  push(0, seed);
+  const DX = [1, -1, 0, 0, 1, 1, -1, -1];
+  const DY = [0, 0, 1, -1, 1, -1, 1, -1];
+  while (len) {
+    const k0 = hk[0];
+    const i = pop();
+    if (k0 > d[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    for (let e = 0; e < 8; e++) {
+      const nx = x + DX[e];
+      const ny = y + DY[e];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx;
+      const nd = d[i] + (cost[i] + cost[j]) * (e < 4 ? 0.5 : Math.SQRT1_2);
+      if (nd < d[j]) {
+        d[j] = nd;
+        push(nd, j);
+      }
+    }
+  }
+  return d;
+}
+
+/**
+ * The dragon's placement: scale `s` around the anchor (ax, ay) of the drawing, the anchor landing at
+ * (ax + x, ay + y) in the scene. Returns scene = drawing × k + (tx, ty).
+ */
+export function placement({ scale = 1, x = 0, y = 0, ax = 0, ay = 0 }) {
+  return { k: scale, tx: ax + x - ax * scale, ty: ay + y - ay * scale };
+}
+/** A rectangle [x, y, w, h] of the drawing placed in the scene. */
+export const placeRect = ([x, y, w, h], { k, tx, ty }) => [
+  x * k + tx,
+  y * k + ty,
+  w * k,
+  h * k,
+];
+/** A scene rectangle seen in the drawing's own pixels. */
+export const unplaceRect = ([x, y, w, h], { k, tx, ty }) => [
+  (x - tx) / k,
+  (y - ty) / k,
+  w / k,
+  h / k,
+];
+
+/**
+ * How a webcam other than the one the animation was drawn for changes one frame (drawing pixels², from the BACK
+ * source's coverage on a grid of `q` px starting at the crop origin): `revealed` = drawn behind the drawn-for webcam,
+ * now outside the webcam (parts the artist hid, maybe unfinished, become visible); `hidden` = drawn outside it, now
+ * behind the webcam (a part passing behind is cut where the drawing does not expect it).
+ */
+export function coherence(back, gw, gh, q, origin, drawnFor, cam) {
+  const inside = (r, X, Y) =>
+    X >= r[0] && Y >= r[1] && X <= r[0] + r[2] && Y <= r[1] + r[3];
+  let revealed = 0;
+  let hidden = 0;
+  for (let gy = 0; gy < gh; gy++)
+    for (let gx = 0; gx < gw; gx++) {
+      if (back[gy * gw + gx] < 128) continue;
+      const X = origin[0] + (gx + 0.5) * q;
+      const Y = origin[1] + (gy + 0.5) * q;
+      const a = inside(drawnFor, X, Y);
+      const b = inside(cam, X, Y);
+      if (a && !b) revealed++;
+      else if (b && !a) hidden++;
+    }
+  return { revealed: revealed * q * q, hidden: hidden * q * q };
 }
