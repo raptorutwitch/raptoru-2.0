@@ -145,13 +145,27 @@ float lineAt(float L, vec2 p){ // slight thickness variation and pencil grain (f
 
 struct G { vec3 pm; float cover; float tau; vec3 epm; float ea; };
 
+// Head / body joint: ONE source per pixel. OBS blends browser sources in linear light, where two half-covered pixels
+// (anti-aliasing, exact when blended in the browser) add up darker: the seam line seen in OBS on 08/12. Inside the
+// whole dragon, outside the webcam (where the body is seen), the head's fill is all or nothing and the body fills
+// exactly the rest; both are the same colour there, so the hard edge is invisible. Outer edges keep their AA.
+float joint(vec2 p, vec2 sp){ return smoothstep(2., 3.5, max(32. - U(p).r * 128., 0.)) * (1. - inCam(sp)); }
+float headFill(float g, vec2 p, vec2 sp){ return g > 0. ? mix(g, step(.5, g), joint(p, sp)) : 0.; }
+float bodyFill(float g, vec2 p, vec2 sp){
+  float h = fB(p).g;
+  return g < 1. && h > 0. ? mix(g, max(g, 1. - step(.5, h)), joint(p, sp)) : g; }
+/** Where the body is seen beside the head: there the back source draws the frame's diffused light, under the body. */
+float glowBack(vec2 p, vec2 sp){
+  return (1. - headFill(fB(p).g, p, sp)) * (1. - smoothstep(0., 3., bM(p).b * 64.)) * (1. - inCam(sp)); }
+
 /** One source's half of the dragon at full opacity (one flattened drawing) and its light around it. */
 G group(bool front, vec2 p, vec2 sp, float halo){
   G g; g.pm = vec3(0.); g.cover = 0.; g.tau = 1.; g.epm = vec3(0.); g.ea = 0.;
   vec4 t = front ? fB(p) : bB(p);
   vec4 m = front ? fM(p) : bM(p);
   float E = front ? fE(p) : bE(p);
-  if (t.r + t.g + E <= .002 && halo <= .002 && m.a <= .002) return g;
+  float fill = front ? headFill(t.g, p, sp) : bodyFill(t.g, p, sp);
+  if (t.r + fill + E <= .002 && halo <= .002 && m.a <= .002) return g;
   vec4 u = U(p);
   // Over the webcam only the head and the tail are seen: their edges are their own.
   float camW = front ? inCam(sp) : 0.;
@@ -175,7 +189,7 @@ G group(bool front, vec2 p, vec2 sp, float halo){
   float fa = mix(FILL_ALPHA, 1., DEPTH * .08);
   fa = mix(fa, 1., FRESNEL * (1. - smoothstep(1., 13., din)));
   // Opaque flattening: fill, then eye, then line; the opacity of each material goes to tau, applied once.
-  float wl = L, we = E * (1. - L), wf = t.g * (1. - E) * (1. - L);
+  float wl = L, we = E * (1. - L), wf = fill * (1. - E) * (1. - L);
   float S = wl + we + wf;
   g.pm = uLine * wl + uEye * we + c * wf;
   g.cover = S;
@@ -223,6 +237,7 @@ vec4 webcamFrame(vec2 sp, float px, out float diffuse){
   diffuse = 0.;
   if (uFrOn < .5) return vec4(0.);
   vec2 q, h; float d = frameDist(sp, q, h), ad = abs(d);
+  if (ad > 15. * FRAME_DIFFUSION + uFrT) return vec4(0.); // its light is below half a level there
   float core = 1. - smoothstep(uFrT * .5 - px * .5, uFrT * .5 + px * .5, ad);
   float sp_ = FRAME_DIFFUSION;
   float glow = .6 * exp(-ad / (sp_ * .5)) + .4 * exp(-ad / (sp_ * 2.5)) * (d > 0. ? 1. : .35);
@@ -248,10 +263,13 @@ void main(){
   if (uMode == 0) {
     // Front's coverage and opacity at p, exactly as the front source draws them (line opaque, fill at its ghost opacity).
     vec4 tf = fB(p); float Lf = lineAt(tf.r, p), Ef = fE(p);
-    float wl = Lf, we = Ef * (1. - Lf), wf = tf.g * (1. - Ef) * (1. - Lf), S = wl + we + wf;
+    float wl = Lf, we = Ef * (1. - Lf), wf = headFill(tf.g, p, sp) * (1. - Ef) * (1. - Lf), S = wl + we + wf;
     vec4 tb = bB(p); float cb = 1. - (1. - tb.r) * (1. - tb.g) * (1. - bE(p));
     G b = group(false, p, sp, halos(p, sp, S, cb).y);
-    if (b.cover <= 0. && b.ea <= 0.) discard;
+    // Beside the head, the frame's diffused light under the body (the front draws it everywhere else).
+    vec4 frB = vec4(0.);
+    if (uFrOn > .5) { float P = glowBack(p, sp); if (P > 0.) { float d; frB = webcamFrame(sp, px, d); frB *= P * d; } }
+    if (b.cover <= 0. && b.ea <= 0. && frB.a <= 0.) discard;
     float din = mix(max(32. - U(p).r * 128., 0.), fM(p).g * 32., inCam(sp));
     float fa = mix(mix(FILL_ALPHA, 1., DEPTH * .08), 1., FRESNEL * (1. - smoothstep(1., 13., din)));
     float tauF = S > 1e-4 ? (wl + we + wf * fa) / S : 1.;
@@ -262,6 +280,7 @@ void main(){
     vec3 pm = b.pm * k; float a = b.cover * k;
     float hide = 1. - S; // the head and the tail hide the body's halo too
     pm += (1. - a) * b.epm * hide; a += (1. - a) * b.ea * hide;
+    pm += (1. - a) * frB.rgb; a += (1. - a) * frB.a;
     o = vec4(pm, a); return; }
   // Front: the webcam frame under the head and the tail.
   float diffuse; vec4 fr = webcamFrame(sp, px, diffuse);
@@ -269,22 +288,14 @@ void main(){
   vec4 bm = bM(p); float cb = 1. - smoothstep(0., 3., bm.b * 64.); // the body's coverage from its own distance map
   G f = group(true, p, sp, halos(p, sp, cf, cb).x);
   float tf_ = OPACITY * f.tau;
-  // The frame's diffused light lies behind the WHOLE dragon (one object): under the head below, and beside it under the
-  // body the back source draws (outside the webcam, which hides it), dimmed by the body's opacity as under the head.
-  // Under the dragon it only adds light (it hides nothing), so both sides of the head/body joint get the same: laid
-  // over the body but under the head, it drew a seam along their joint near the frame. Its line stays in front of the
-  // body (the body passes behind the webcam).
-  if (fr.a > 0. && diffuse > 0.) {
-    float body = (1. - f.cover) * cb * (1. - inCam(sp)); // the body seen beside the head
-    float din = max(32. - U(p).r * 128., 0.);
-    float tb_ = OPACITY * mix(mix(FILL_ALPHA, 1., DEPTH * .08), 1., FRESNEL * (1. - smoothstep(1., 13., din)));
-    fr.rgb *= 1. - body * tb_ * diffuse / max(1e-4, 1. - f.cover * tf_); // with the head's own (1 - a): one object
-    fr.a *= 1. - (f.cover + body) * diffuse;
-  }
+  // The frame's diffused light lies behind the WHOLE dragon: under the head here; beside it, under the body, the back
+  // source draws it (glowBack). Laid over the body but under the head, it drew a step along their joint near the
+  // frame. Its line stays in front of the body (the body passes behind the webcam).
+  if (fr.a > 0. && diffuse > 0.) fr *= 1. - glowBack(p, sp) * diffuse;
   vec3 pm = f.pm * tf_; float a = f.cover * tf_;
   pm += (1. - a) * f.epm; a += (1. - a) * f.ea;
   pm += (1. - a) * fr.rgb; a += (1. - a) * fr.a;
-  if (a <= 0. && max(pm.r, max(pm.g, pm.b)) <= 0.) discard; // light alone (alpha 0) is drawn: it adds
+  if (a <= 0.) discard;
   o = vec4(pm, a); }`;
 
 const FORMATS = {
