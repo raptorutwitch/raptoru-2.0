@@ -602,11 +602,23 @@ describe('runtime', () => {
     await runtime!.takePurchases();
     expect(calls).toEqual([]);
     const ac = new AbortController();
-    await fetch(`${origin}/dragon/events?t=${token}&layer=front`, {
-      signal: ac.signal,
-    });
+    // The stream is read to its end: an unread response is closed by the runtime when it is collected.
+    const stream = await fetch(
+      `${origin}/dragon/events?t=${token}&layer=front`,
+      { signal: ac.signal },
+    );
+    const reader = stream.body!.getReader();
+    void (async () => {
+      try {
+        while (!(await reader.read()).done);
+      } catch {
+        /* aborted at the end of the test */
+      }
+    })();
+    // (Studio's own timer may take a request too: the test waits for the reports, whoever asked.)
     await runtime!.takePurchases();
-    expect(calls.map((c) => c[0])).toEqual([
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+    expect(calls.slice(0, 2).map((c) => c[0])).toEqual([
       '/v1/lab/modules/42/dragon/claim',
       '/v1/lab/modules/42/dragon/report',
     ]);
@@ -624,6 +636,7 @@ describe('runtime', () => {
     ).toBe(true);
     // A request Studio cannot read is reported failed: the Core refunds it.
     await runtime!.takePurchases();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(4));
     expect(calls[3]![1]).toMatchObject({ activity_id: 'a2', status: 'failed' });
     expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
     ac.abort();
