@@ -171,6 +171,35 @@ export function frameState(state, meta, t, layer) {
   const look = state.look ?? {};
   const fr = state.frame ?? {};
   const time = effectTime(t);
+  // The colours shown now: the settings', or on the way to them from the combination they replaced (state.fade).
+  const to = {
+    c1: look.color1 ?? '#7dede3',
+    c2:
+      look.mode === 'solid'
+        ? (look.color1 ?? '#7dede3')
+        : (look.color2 ?? '#db93ff'),
+    line: look.line ?? '#ffffff',
+    f1: fr.color1 ?? look.color1 ?? '#7dede3',
+    f2:
+      fr.mode === 'solid'
+        ? (fr.color1 ?? look.color1 ?? '#7dede3')
+        : (fr.color2 ?? look.color2 ?? '#db93ff'),
+  };
+  const fd = state.fade;
+  const k = fd ? Math.min(1, Math.max(0, (t - fd.at) / fd.ms)) : 1;
+  const ease = k * k * (3 - 2 * k);
+  const from =
+    fd && k < 1
+      ? {
+          c1: fd.from.color1,
+          c2: fd.from.mode === 'solid' ? fd.from.color1 : fd.from.color2,
+          line: fd.from.line,
+          f1: fd.from.frame1,
+          f2: fd.from.frameMode === 'solid' ? fd.from.frame1 : fd.from.frame2,
+        }
+      : to;
+  const mix3 = (a, b) => a.map((x, i) => x + (b[i] - x) * ease);
+  const lab = (n) => mix3(oklab(hexRgb(from[n])), oklab(hexRgb(to[n])));
   return {
     at: f,
     rec,
@@ -178,9 +207,11 @@ export function frameState(state, meta, t, layer) {
     cam: pl.cam,
     time,
     itime: time * ((look.speed ?? 100) / 100),
-    c1: oklab(hexRgb(look.color1 ?? '#7dede3')),
-    c2: oklab(hexRgb(look.color2 ?? '#db93ff')),
-    line: hexRgb(look.line ?? '#ffffff'),
+    c1: lab('c1'),
+    c2: lab('c2'),
+    f1: lab('f1'),
+    f2: lab('f2'),
+    line: mix3(hexRgb(from.line), hexRgb(to.line)),
     frame: {
       on: fr.enabled !== false,
       thickness: fr.thickness ?? 1.6,

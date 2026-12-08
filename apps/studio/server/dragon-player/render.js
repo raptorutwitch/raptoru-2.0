@@ -77,6 +77,7 @@ uniform float uFEOn; uniform vec4 uFEBox; uniform vec2 uFEAt; uniform vec2 uFEPg
 uniform float uBEOn; uniform vec4 uBEBox; uniform vec2 uBEAt; uniform vec2 uBEPg;
 uniform vec4 uCrop; uniform float uUL; uniform float uLen; uniform float uSL;
 uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uLine; uniform vec3 uEye;
+uniform vec3 uF1; uniform vec3 uF2; // the webcam frame's own two colours (OKLab)
 uniform float uFrOn; uniform float uFrT; uniform float uFrI; uniform float uFrS;
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -87,7 +88,6 @@ vec3 rgbOf(vec3 L){
   vec3 lms = mat3(1., 1., 1., .3963377774, -.1055613458, -.0894841775, .2158037573, -.0638541728, -1.2914855480) * L;
   vec3 c = mat3(4.0767416621, -1.2684380046, -.0041960863, -3.3077115913, 2.6097574011, -.7034186147, .2309699292, -.3413193965, 1.7076147010) * (lms * lms * lms);
   return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
-vec3 glowCol(vec3 C){ vec3 c = mix(C, vec3(1.), .25); return c / max(.35, max(c.r, max(c.g, c.b))) * .95; }
 
 // --- Baked data: a drawing's box in its atlas page (outside: nothing; maps outside: far from the drawing) -----------
 vec4 tex(sampler2D t, float on, vec4 box, vec2 at, vec2 pg, float s, vec2 p, vec4 none){
@@ -243,10 +243,15 @@ vec4 webcamFrame(vec2 sp, float px, out float diffuse){
   float sp_ = FRAME_DIFFUSION;
   float glow = .6 * exp(-ad / (sp_ * .5)) + .4 * exp(-ad / (sp_ * 2.5)) * (d > 0. ? 1. : .35);
   float u = fract(perim(q, h, FRAME_RADIUS) + uTime * FRAME_SPEED * uFrS * .02);
-  vec3 col = glowCol(rgbOf(mix(uC1, uC2, .5 - .5 * cos(TAU * u))));
-  vec3 hot = mix(col, vec3(1.), .45 * core); // a light core that keeps the colour readable
-  float a = clamp(core * .9 + glow * FRAME_GLOW, 0., 1.) * uFrI * .85;
-  diffuse = glow * FRAME_GLOW / max(1e-4, core * .9 + glow * FRAME_GLOW);
+  // The colour stays the colour: full brightness, its own saturation (mixed with white, the frame read as white
+  // whatever was chosen). The line only gets a touch of white, a neon's core.
+  vec3 col = clamp(rgbOf(mix(uF1, uF2, .5 - .5 * cos(TAU * u))), 0., 1.);
+  col /= max(.35, max(col.r, max(col.g, col.b)));
+  vec3 hot = mix(col, vec3(1.), .16 * core);
+  // Intensity: the line up to full, then more diffused light around it (it clipped at once before: no visible change).
+  float line = core * min(1., uFrI) * .95, light = glow * FRAME_GLOW * uFrI * 1.15;
+  float a = clamp(line + light, 0., 1.);
+  diffuse = light / max(1e-4, line + light);
   return vec4(hot * a, a * .85); }
 
 void main(){
@@ -478,6 +483,8 @@ export function createRenderer(canvas) {
     gl.uniform1f(u('uITime'), s.itime);
     gl.uniform3f(u('uC1'), ...s.c1);
     gl.uniform3f(u('uC2'), ...s.c2);
+    gl.uniform3f(u('uF1'), ...s.f1);
+    gl.uniform3f(u('uF2'), ...s.f2);
     gl.uniform3f(u('uLine'), ...s.line);
     gl.uniform3f(u('uEye'), ...meta.eyeColor);
     gl.uniform1f(u('uFrOn'), s.frame.on ? 1 : 0);

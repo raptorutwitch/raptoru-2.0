@@ -28,12 +28,29 @@ interface Look {
   color2: string;
   line: string;
   speed: number;
+  mode: 'gradient' | 'solid';
 }
 interface Frame {
   enabled: boolean;
   thickness: number;
   intensity: number;
   speed: number;
+  color1: string;
+  color2: string;
+  mode: 'gradient' | 'solid';
+}
+interface Palette {
+  color1: string;
+  color2: string;
+  line: string;
+  mode: 'gradient' | 'solid';
+  frame1: string;
+  frame2: string;
+  frameMode: 'gradient' | 'solid';
+}
+interface Preset {
+  name: string;
+  palette: Palette;
 }
 interface Place {
   x: number;
@@ -57,6 +74,7 @@ interface Settings {
   frame: Frame;
   place: Place;
   auto: Auto;
+  presets: Preset[];
 }
 interface State {
   urls: { front: string; back: string; preview: string };
@@ -136,6 +154,8 @@ const REFUS: Record<string, string> = {
   invalid_auto: 'Délais : nombres entiers, le minimum avant le maximum.',
   invalid_place: 'Placement invalide (échelle de 10 à 400 %).',
   invalid_links: 'Raccords : des numéros de frame entiers (ex. 0, 12, 24).',
+  invalid_presets:
+    'Preset refusé (nom de 1 à 40 caractères, 40 presets au plus).',
 };
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
@@ -283,14 +303,33 @@ export function mountDragonPage(root: HTMLElement) {
 
     morph(
       q('look'),
-      `<h3>Couleurs</h3>
-      ${color('look', 'color1', s.look.color1, 'Couleur 1', 'mélangée au blanc du dessin')}
-      ${color('look', 'color2', s.look.color2, 'Couleur 2', 'les vagues passent de l’une à l’autre')}
+      `<h3>Dragon ${sw(s.look.mode === 'gradient', 'data-mode="look"', 'Dégradé animé')}</h3>
+      ${color('look', 'color1', s.look.color1, s.look.mode === 'gradient' ? 'Couleur 1' : 'Couleur', 'mélangée au blanc du dessin')}
+      ${s.look.mode === 'gradient' ? color('look', 'color2', s.look.color2, 'Couleur 2', 'les vagues passent de l’une à l’autre') : ''}
       <div class="drg-line"><span>Trait et halo</span><input type="color" data-col="look.line" value="${esc(s.look.line)}" aria-label="Couleur du trait"></div>
-      ${slider(PULSE, s.look.speed)}
+      ${s.look.mode === 'gradient' ? slider(PULSE, s.look.speed) : ''}
+      <small class="d-muted">${s.look.mode === 'gradient' ? 'Dégradé animé : les deux couleurs et leurs vagues.' : 'Couleur unie.'}</small>
       <h3 class="drg-h">Cadre webcam ${sw(s.frame.enabled, 'data-frame-on', 'Cadre webcam')}</h3>
-      <div class="drg-fr${s.frame.enabled ? '' : ' is-off'}">${FRAME.map((x) => slider(x, s.frame[x[1] as keyof Frame] as number)).join('')}</div>
-      <small class="d-muted">Néon fin, dégradé tournant des deux couleurs. Désactivable sans toucher au dragon.</small>`,
+      <div class="drg-fr${s.frame.enabled ? '' : ' is-off'}">
+        <div class="drg-line"><span>Dégradé animé</span>${sw(s.frame.mode === 'gradient', 'data-mode="frame"', 'Dégradé animé du cadre')}</div>
+        <div class="drg-line"><span>${s.frame.mode === 'gradient' ? 'Couleurs du cadre' : 'Couleur du cadre'}</span><input type="color" data-col="frame.color1" value="${esc(s.frame.color1)}" aria-label="Couleur 1 du cadre">${s.frame.mode === 'gradient' ? `<input type="color" data-col="frame.color2" value="${esc(s.frame.color2)}" aria-label="Couleur 2 du cadre">` : ''}</div>
+        ${FRAME.filter((x) => s.frame.mode === 'gradient' || x[1] !== 'speed')
+          .map((x) => slider(x, s.frame[x[1] as keyof Frame] as number))
+          .join('')}
+      </div>
+      <small class="d-muted">Néon fin et diffus, ses propres couleurs. Désactivable sans toucher au dragon.</small>
+      <h3 class="drg-h">Presets</h3>
+      <div class="drg-presets">${
+        s.presets.length
+          ? s.presets
+              .map(
+                (x, i) =>
+                  `<div class="drg-preset"><button type="button" class="drg-preset-go" data-preset="${i}" title="Appliquer (fondu de 2 s)"><i style="background:linear-gradient(90deg, ${esc(x.palette.color1)}, ${esc(x.palette.mode === 'solid' ? x.palette.color1 : x.palette.color2)})"></i><i style="background:linear-gradient(90deg, ${esc(x.palette.frame1)}, ${esc(x.palette.frameMode === 'solid' ? x.palette.frame1 : x.palette.frame2)})"></i><span>${esc(x.name)}</span></button><button type="button" class="d-btn ghost" data-preset-del="${i}" aria-label="Supprimer ${esc(x.name)}">${ic('x')}</button></div>`,
+              )
+              .join('')
+          : '<small class="d-muted">Aucun preset : règle les couleurs puis enregistre-les sous un nom.</small>'
+      }</div>
+      <div class="drg-preset-new"><input type="text" data-preset-name maxlength="40" placeholder="Nom du preset" spellcheck="false"><button type="button" class="d-btn ghost" data-preset-save>Enregistrer</button></div>`,
     );
 
     morph(
@@ -381,6 +420,10 @@ export function mountDragonPage(root: HTMLElement) {
     if (el.matches('[data-enabled]')) settings({ enabled: el.checked });
     else if (el.matches('[data-frame-on]'))
       settings({ frame: { enabled: el.checked } });
+    else if (el.dataset.mode)
+      settings({
+        [el.dataset.mode]: { mode: el.checked ? 'gradient' : 'solid' },
+      });
     else if (el.matches('[data-spont]'))
       settings({ auto: { spontaneous: el.checked } });
     else if (el.dataset.family) {
@@ -453,7 +496,56 @@ export function mountDragonPage(root: HTMLElement) {
       );
     else if (b.dataset.stop)
       void run(b, () => send('/api/dragon/stop', { what: b.dataset.stop }));
-    else if (b.dataset.copy)
+    else if (b.dataset.preset) {
+      const x = st.settings.presets[Number(b.dataset.preset)];
+      if (x)
+        void run(
+          b,
+          () => send('/api/dragon/palette', { palette: x.palette }),
+          `« ${x.name} » appliqué`,
+          REFUS,
+        );
+    } else if (b.dataset.presetDel) {
+      const i = Number(b.dataset.presetDel);
+      void run(
+        b,
+        () =>
+          send('/api/dragon/settings', {
+            presets: st!.settings.presets.filter((_, j) => j !== i),
+          }),
+        'Preset supprimé',
+        REFUS,
+      );
+    } else if (b.matches('[data-preset-save]')) {
+      const input = root.querySelector<HTMLInputElement>('[data-preset-name]');
+      const name = input?.value.trim() ?? '';
+      if (!name) return toast('Donne un nom au preset.', { bad: true });
+      const { look, frame, presets } = st.settings;
+      const palette: Palette = {
+        color1: look.color1,
+        color2: look.color2,
+        line: look.line,
+        mode: look.mode,
+        frame1: frame.color1,
+        frame2: frame.color2,
+        frameMode: frame.mode,
+      };
+      // The same name again replaces that preset.
+      const rest = presets.filter(
+        (x) => x.name.toLowerCase() !== name.toLowerCase(),
+      );
+      void run(
+        b,
+        async () => {
+          await send('/api/dragon/settings', {
+            presets: [...rest, { name, palette }],
+          });
+          if (input) input.value = '';
+        },
+        'Preset enregistré',
+        REFUS,
+      );
+    } else if (b.dataset.copy)
       copy(st.urls[b.dataset.copy as 'front' | 'back'], 'URL copiée');
     else if (b.matches('[data-reload]'))
       void run(b, () => send('/api/dragon/reload', {}), 'Dossier relu');

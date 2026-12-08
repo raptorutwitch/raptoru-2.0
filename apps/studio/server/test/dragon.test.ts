@@ -440,13 +440,74 @@ describe('runtime', () => {
       color2: '#ffffff',
       line: '#ffffff',
       speed: 150,
+      mode: 'gradient',
     });
     expect(after.body.settings.frame).toEqual({
       enabled: true,
       thickness: 2.5,
       intensity: 120,
       speed: 100,
+      color1: '#7dede3',
+      color2: '#db93ff',
+      mode: 'gradient',
     });
+
+    // Presets and a whole combination applied at once: the colours change, with the fade the pages follow.
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffeedd',
+      mode: 'solid',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'gradient',
+    };
+    expect(
+      (await api('/api/dragon/settings', { presets: [{ name: '', palette }] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await api('/api/dragon/settings', {
+          presets: [{ name: 'Nuit', palette }],
+        })
+      ).body.settings.presets,
+    ).toEqual([{ name: 'Nuit', palette }]);
+    expect(
+      (
+        await api('/api/dragon/palette', {
+          palette: { ...palette, line: 'red' },
+        })
+      ).status,
+    ).toBe(400);
+    const applied = await api('/api/dragon/palette', { palette });
+    expect(applied.body.settings.look).toMatchObject({
+      color1: '#112233',
+      mode: 'solid',
+      speed: 150,
+    });
+    expect(applied.body.settings.frame).toMatchObject({
+      color1: '#00ff00',
+      color2: '#0000ff',
+      thickness: 2.5,
+    });
+    const page = runtime!.pageState();
+    expect(page.fade).toMatchObject({
+      from: { color1: '#ff0000', frame1: '#7dede3' },
+      ms: 2000,
+    });
+    // Half-way through the fade the dragon is between the two colours; a solid colour is its colour 1 twice.
+    const meta1 = {
+      clips: { idle: [{ f: 0, b: 0, u: 0 }] },
+      cam: [456, 321, 1022, 575],
+    };
+    const mid = model.frameState(page, meta1, page.fade!.at + 1000, 'front');
+    const end = model.frameState(page, meta1, page.fade!.at + 5000, 'front');
+    const lab = model.oklab(model.hexRgb('#112233'));
+    expect(end.c1[0]).toBeCloseTo(lab[0], 5);
+    expect(end.c2).toEqual(end.c1);
+    expect(mid.c1[0]).toBeGreaterThan(end.c1[0]);
+    expect(mid.line[2]).toBeCloseTo((1 + 0xdd / 255) / 2, 2);
     expect(after.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
 
     // A restarted Studio finds everything again (same URLs, same settings, the bake from its cache).
