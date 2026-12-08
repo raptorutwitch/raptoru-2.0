@@ -486,6 +486,7 @@ async function load() {
     },
     mb,
     source: man.source,
+    ids, // the PNG contents read (a reload counts the new ones)
   };
 }
 
@@ -1033,6 +1034,8 @@ function wire() {
       case 'back':
         S.selected = null;
         return refresh();
+      case 'reload':
+        return reload();
       case 'reset': {
         const o = VARIANTS.find((x) => x.id === S.selected);
         if (o) variantById(S.selected).params = { ...o.params };
@@ -1178,6 +1181,60 @@ function select(id) {
   refresh();
 }
 
+/** After a load or a reload: the clip list, the frames played, the status line. Settings and presets are untouched. */
+function ready(note = '') {
+  const a = animName();
+  $('#clip').innerHTML = [
+    ...(a
+      ? [
+          [a, `${a} seule`],
+          ['seq', `Idle → ${a} → Idle`],
+        ]
+      : []),
+    ['idle', 'Idle seul'],
+  ]
+    .map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`)
+    .join('');
+  // The clip watched stays (and its frame, clamped by retime) unless the folder no longer has it.
+  if (S.clip === 'seq' ? !a : !D.clips[S.clip]) S.clip = a ?? 'idle';
+  $('#clip').value = S.clip;
+  retime();
+  status(
+    `${note}Prêt · Idle ${D.N} frames${a ? ` · ${a} ${D.clips[a].length} frames` : ''} · ${D.counts.front + D.counts.back} dessins distincts · ${D.counts.union} cartes d’union · ${D.counts.ae} images AE · ${D.mb.toFixed(0)} Mo GPU · source ${D.source}`,
+  );
+  if (R.software)
+    status(
+      `⚠ Ton navigateur dessine le WebGL avec le processeur (${R.renderer}), pas avec la carte graphique : le Lab est lent, charge le CPU, et son coût n’est pas celui de l’overlay. Active l’accélération graphique (Brave : Paramètres › Système › « Utiliser l’accélération graphique si disponible », puis relancer) ou ouvre le Lab dans Edge / Chrome. ${$('#status').textContent}`,
+    );
+  refresh();
+}
+
+/**
+ * « Recharger les assets »: the server re-reads the folder (manifest), the page decodes the PNG again (unchanged ones
+ * come from the browser cache: they are served by content id) and replaces its layers. Settings, clip, frame and
+ * presets are kept (presets are not even read). On an error (export in progress, missing frames) the previous assets
+ * stay on screen.
+ */
+async function reload() {
+  const b = $('#reload');
+  if (b.disabled || !D) return;
+  b.disabled = true;
+  const before = D.ids;
+  try {
+    D = await load();
+    const fresh = [...D.ids].filter((id) => !before.has(id)).length;
+    ready(
+      `Assets rechargés à ${new Date().toLocaleTimeString('fr-FR')} (${fresh ? `${fresh} image${fresh > 1 ? 's' : ''} nouvelle${fresh > 1 ? 's' : ''} ou modifiée${fresh > 1 ? 's' : ''}` : 'aucune image modifiée'}) · `,
+    );
+  } catch (e) {
+    status(
+      `Rechargement impossible : ${e.message} Les assets précédents restent affichés.`,
+    );
+  } finally {
+    b.disabled = false;
+  }
+}
+
 async function main() {
   try {
     R = createRenderer($('#gl'));
@@ -1186,33 +1243,13 @@ async function main() {
     refresh();
     await loadPresets();
     D = await load();
-    const a = animName();
-    $('#clip').innerHTML = [
-      ...(a
-        ? [
-            [a, `${a} seule`],
-            ['seq', `Idle → ${a} → Idle`],
-          ]
-        : []),
-      ['idle', 'Idle seul'],
-    ]
-      .map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`)
-      .join('');
     // With an animation, the Lab opens on it alone (no Idle on screen).
+    const a = animName();
     if (a) {
       S.clip = a;
       S.tab = 'rot';
     }
-    $('#clip').value = S.clip;
-    retime();
-    status(
-      `Prêt · Idle ${D.N} frames${a ? ` · ${a} ${D.clips[a].length} frames` : ''} · ${D.counts.front + D.counts.back} dessins distincts · ${D.counts.union} cartes d’union · ${D.counts.ae} images AE · ${D.mb.toFixed(0)} Mo GPU · source ${D.source}`,
-    );
-    if (R.software)
-      status(
-        `⚠ Ton navigateur dessine le WebGL avec le processeur (${R.renderer}), pas avec la carte graphique : le Lab est lent, charge le CPU, et son coût n’est pas celui de l’overlay. Active l’accélération graphique (Brave : Paramètres › Système › « Utiliser l’accélération graphique si disponible », puis relancer) ou ouvre le Lab dans Edge / Chrome. ${$('#status').textContent}`,
-      );
-    refresh();
+    ready();
   } catch (e) {
     status(`Erreur : ${e.message}`);
     throw e;

@@ -19,7 +19,8 @@ créée ni branchée. Prochaine étape : porter ce rendu dans les deux pages OBS
 | Couleurs           | **Niveaux de gris** : blanc = 100 % de la couleur choisie, gris = plus sombre, noir = reste noir. L'alpha fait la transparence. **Pas de glow peint** (Studio le génère).                       |
 | Première, dernière | Animation ponctuelle : 1ʳᵉ et dernière frame = la pose de l'Idle, sur les 3 calques. Idle animé : boucle sans répéter la 1ʳᵉ frame. Même nombre de frames pour les 3 calques ; ≤ 6 s conseillé. |
 
-Après un export : Studio › Dragon › Réglages › « Recharger les assets ». Un calque absent d'une animation garde la
+Après un export : Studio › Dragon › Réglages › « Recharger les assets » (dans le Dragon Visual Lab : bouton
+« ⟳ Recharger les assets » de la barre du haut, § 7.1). Un calque absent d'une animation garde la
 frame 0 de l'Idle ; un calque plus court garde sa dernière image (avertissement affiché). Un PNG d'une autre taille que
 celui de l'Idle fait ignorer l'animation (avertissement).
 
@@ -184,6 +185,13 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
 - **Variantes** : 16 propositions, la **référence After Effects** (son rendu, non recolorable) et **V00 Original** (ses
   calques sans traitement), toutes sur la même frame. Clic : agrandir à côté de l'original (ou de l'AE, ou d'une
   autre), doser chaque effet au curseur, enregistrer un preset (il rejoint la grille).
+- **« ⟳ Recharger les assets »** (barre du haut, 08/12) : relit le dossier après un export, sans relancer le Lab ni
+  recharger la page. Garde les réglages (couleur, fond, onglet, animation, frame, curseurs, raccords) ; les presets ne
+  sont ni lus ni écrits. Les PNG inchangés viennent du cache du navigateur (servis par identifiant de contenu) ; la
+  barre d'état dit combien d'images sont nouvelles ou modifiées. Dossier incomplet (export en cours, frames en moins) :
+  refusé avec la raison, les assets précédents restent affichés. Même durée que l'ouverture du Lab ; mémoire libérée
+  entre deux rechargements (vérifié : 5 rechargements, tas JS ≈ 2 Mo après GC). F5 relit aussi le dossier mais perd
+  les réglages non enregistrés en preset.
 - Transport commun : lecture/pause (Espace), image par image (← →), curseur, 30 i/s (référence AE) ou 24 i/s.
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).

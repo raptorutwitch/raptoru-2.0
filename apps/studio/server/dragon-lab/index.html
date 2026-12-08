@@ -70,6 +70,10 @@
       button:hover {
         background: #232731;
       }
+      button:disabled {
+        opacity: 0.5;
+        cursor: progress;
+      }
       .sw {
         width: 20px;
         height: 20px;
@@ -220,6 +224,12 @@
   <body>
     <header>
       <h1>Dragon Visual Lab</h1>
+      <button
+        id="reload"
+        title="Relit les PNG du dossier après un export (environ 25 s). Garde tes réglages, l’animation et la frame affichées ; ne touche pas à tes presets."
+      >
+        ⟳ Recharger les assets
+      </button>
       <span class="grp"
         ><button data-tab="rot">Rotation</button
         ><button data-tab="sel">Sélection</button
