@@ -584,7 +584,13 @@ describe('runtime', () => {
       { activity_id: 'a1', result: { palette, by: 'Viewer A' } },
       { activity_id: 'a2', result: { palette: { color1: 'nope' } } },
     ];
+    const kitParts: any[] = [];
     const core = async <T>(path: string, body?: unknown) => {
+      if (path.endsWith('/viewer-state')) return { state: {} } as T;
+      if (path.endsWith('/admin/kit')) {
+        kitParts.push((body as { input: unknown }).input);
+        return {} as T;
+      }
       calls.push([path, body]);
       return (
         path.endsWith('/claim') ? { items: queue.splice(0, 1) } : {}
@@ -608,6 +614,14 @@ describe('runtime', () => {
     expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
     expect(runtime!.settings.frame).toMatchObject({ mode: 'solid' });
     expect(runtime!.lastPurchase?.by).toBe('Viewer A');
+    // The extension's preview kit went to the Core first, whole, in parts of at most 40 000 characters.
+    expect(kitParts.length).toBe(kitParts[0].total);
+    expect(kitParts.every((k) => k.data.length <= 40_000)).toBe(true);
+    expect(
+      Buffer.from(kitParts.map((k) => k.data).join(''), 'base64').equals(
+        (await runtime!.previewKit())!.data,
+      ),
+    ).toBe(true);
     // A request Studio cannot read is reported failed: the Core refunds it.
     await runtime!.takePurchases();
     expect(calls[3]![1]).toMatchObject({ activity_id: 'a2', status: 'failed' });
