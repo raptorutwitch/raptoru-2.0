@@ -447,6 +447,22 @@ descente))` (`dragon-lab/prep.js`, testé) : `lookWeight` vaut 0 sur la 1ʳᵉ e
 Les deux sources ne se règlent jamais séparément : tout placement passe par Studio (dragon, cadre et webcam bougent
 ensemble). Le cadre webcam se désactive sans toucher au dragon.
 
+**Aucun filtre OBS sur une seule des deux sources** (correction des couleurs, LUT, masque…) : la tête et le corps ne
+seraient plus traités pareil et la jonction apparaîtrait (cas réel du 08/12 : « Correction des couleurs » sur
+l'avant seulement → tête cyan, corps violet). Un filtre voulu se met à l'identique sur les deux sources. Même règle
+pour un groupe ou un rognage : ce qui s'applique à l'une s'applique à l'autre (un rognage haut coupe les cornes).
+
+### 10.1 bis Couture tête / corps (corrigée le 08/12, Studio 0.1.48-dragon.2)
+
+Cause dans le moteur : la lueur diffuse du cadre (source avant) passait **sur** le corps (source arrière, dessous) mais
+**sous** la tête, d'où une marche le long de la coupure tête / corps près du cadre, nette avec un cadre intense.
+Correctif : cette lueur est sous **tout** le dragon (un seul objet) ; sous le dragon elle n'ajoute que de la lumière,
+atténuée par l'opacité du corps comme par celle de la tête ; le trait du cadre reste devant le corps (le corps passe
+derrière la webcam). Mesures (rendus à instant figé sur ses assets, cadre 5,2 / 200 %, Idle et rotation, deux
+couleurs puis deux couleurs identiques) : marche à la jonction médiane ≤ 1 niveau sur 255, p90 1–2, contre p90 jusqu'à
+14 et max 34 avant ; cadre éteint, la jonction était déjà à p90 1 (transparence d'un seul objet, anticrénelage et
+ombrage du Lab intacts). Coût inchangé (30 i/s par source, GPU 2–5 %).
+
 ### 10.2 DA finale portée (F1 + C22 à deux couleurs)
 
 Deux couleurs libres (OKLab) : dégradé intérieur très diffus le long du corps et vagues de couleur qui passent de

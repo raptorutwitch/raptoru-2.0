@@ -218,7 +218,9 @@ float perim(vec2 p, vec2 b, float r){
 float frameDist(vec2 sp, out vec2 q, out vec2 h){
   h = uCam.zw * .5 + ceil(.3 * FRAME_RADIUS); q = sp - (uCam.xy + uCam.zw * .5);
   return sdRR(q, h, FRAME_RADIUS); }
-vec4 webcamFrame(vec2 sp, float px){
+/** The frame, premultiplied; diffuse: the share of its diffused light (the rest is its line). */
+vec4 webcamFrame(vec2 sp, float px, out float diffuse){
+  diffuse = 0.;
   if (uFrOn < .5) return vec4(0.);
   vec2 q, h; float d = frameDist(sp, q, h), ad = abs(d);
   float core = 1. - smoothstep(uFrT * .5 - px * .5, uFrT * .5 + px * .5, ad);
@@ -228,6 +230,7 @@ vec4 webcamFrame(vec2 sp, float px){
   vec3 col = glowCol(rgbOf(mix(uC1, uC2, .5 - .5 * cos(TAU * u))));
   vec3 hot = mix(col, vec3(1.), .45 * core); // a light core that keeps the colour readable
   float a = clamp(core * .9 + glow * FRAME_GLOW, 0., 1.) * uFrI * .85;
+  diffuse = glow * FRAME_GLOW / max(1e-4, core * .9 + glow * FRAME_GLOW);
   return vec4(hot * a, a * .85); }
 
 void main(){
@@ -261,15 +264,27 @@ void main(){
     pm += (1. - a) * b.epm * hide; a += (1. - a) * b.ea * hide;
     o = vec4(pm, a); return; }
   // Front: the webcam frame under the head and the tail.
-  vec4 fr = webcamFrame(sp, px);
+  float diffuse; vec4 fr = webcamFrame(sp, px, diffuse);
   float cf = frontCover(p);
   vec4 bm = bM(p); float cb = 1. - smoothstep(0., 3., bm.b * 64.); // the body's coverage from its own distance map
   G f = group(true, p, sp, halos(p, sp, cf, cb).x);
   float tf_ = OPACITY * f.tau;
+  // The frame's diffused light lies behind the WHOLE dragon (one object): under the head below, and beside it under the
+  // body the back source draws (outside the webcam, which hides it), dimmed by the body's opacity as under the head.
+  // Under the dragon it only adds light (it hides nothing), so both sides of the head/body joint get the same: laid
+  // over the body but under the head, it drew a seam along their joint near the frame. Its line stays in front of the
+  // body (the body passes behind the webcam).
+  if (fr.a > 0. && diffuse > 0.) {
+    float body = (1. - f.cover) * cb * (1. - inCam(sp)); // the body seen beside the head
+    float din = max(32. - U(p).r * 128., 0.);
+    float tb_ = OPACITY * mix(mix(FILL_ALPHA, 1., DEPTH * .08), 1., FRESNEL * (1. - smoothstep(1., 13., din)));
+    fr.rgb *= 1. - body * tb_ * diffuse / max(1e-4, 1. - f.cover * tf_); // with the head's own (1 - a): one object
+    fr.a *= 1. - (f.cover + body) * diffuse;
+  }
   vec3 pm = f.pm * tf_; float a = f.cover * tf_;
   pm += (1. - a) * f.epm; a += (1. - a) * f.ea;
   pm += (1. - a) * fr.rgb; a += (1. - a) * fr.a;
-  if (a <= 0.) discard;
+  if (a <= 0. && max(pm.r, max(pm.g, pm.b)) <= 0.) discard; // light alone (alpha 0) is drawn: it adds
   o = vec4(pm, a); }`;
 
 const FORMATS = {
