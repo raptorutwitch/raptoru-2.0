@@ -67,7 +67,12 @@ const esc = (t) =>
 const S = {
   tab: 'atelier',
   // The combination being built (Atelier): a render (look), a colour treatment, a webcam frame; the placement below.
-  combo: { look: 'F1', chroma: clone(CHROMAS[0]), frameOn: false, view: 'one' },
+  combo: {
+    look: 'F1',
+    chroma: clone(CHROMAS.find((c) => c.id === 'C22')),
+    frameOn: false,
+    view: 'one',
+  },
   xf: { ...HOME }, // the dragon's placement: scale around an anchor of the drawing, position of that anchor
   camLinked: true, // the webcam follows the dragon (the animation's own proportions)
   cam: [...CAM], // the webcam when it is placed on its own (scene px)
@@ -75,6 +80,7 @@ const S = {
   diag: false, // coherence view: what a different webcam reveals or hides
   chromas: CHROMAS.map(clone),
   chromaSel: null,
+  chromaSet: 'int', // « Couleurs » grid: the inside-the-body set (C15–C22) or the earlier one (C01–C14)
   open: { pos: true, col: true, frame: false, look: false },
   clip: 'idle', // 'idle', an animation alone, or 'seq': Idle → animation → Idle on its raccords
   // Rotation preview: look of the panel (H3, the chosen DA), depth shown, raccords with the Idle.
@@ -992,7 +998,12 @@ function buildPanels() {
   } else if (S.tab === 'couleurs') {
     const ids = S.chromaSel
       ? [S.chromaSel, 'ATELIER']
-      : S.chromas.map((c) => c.id);
+      : S.chromas
+          .filter(
+            (c) =>
+              c.id === 'C00' || (S.chromaSet === 'int') === (c.set === 'int'),
+          )
+          .map((c) => c.id);
     panels = layout(
       ids.map((id) => {
         if (id === 'ATELIER')
@@ -1463,7 +1474,7 @@ function atelierSide() {
     <p class="idea">${esc(comboLine())}. Tout se règle ici en direct ; les onglets « Couleurs » et « Cadre webcam » comparent les propositions avec cette combinaison.</p>
     <div class="row"><button data-atview="one"${on(S.combo.view, 'one')}>Une vue (animation choisie en haut)</button><button data-atview="duo"${on(S.combo.view, 'duo')}>Idle + rotation</button></div>
     ${section('pos', 'Position et taille', placementControls())}
-    ${section('col', `Couleurs · ${esc(S.combo.chroma.name)}`, `<p class="idea">${esc(S.combo.chroma.idea)} Autres propositions : onglet « Couleurs ».</p>${chromaControls(S.combo.chroma)}`)}
+    ${section('col', `Couleurs · ${esc(S.combo.chroma.name)}`, `<div class="row"><span>Traitement</span><select id="achroma">${S.chromas.map((c) => `<option value="${c.id}"${c.id === S.combo.chroma.id ? ' selected' : ''}>${esc(`${c.id} · ${c.name}`)}</option>`).join('')}</select></div><p class="idea">${esc(S.combo.chroma.idea)} Comparer toutes les propositions : onglet « Couleurs ».</p>${chromaControls(S.combo.chroma)}`)}
     ${section(
       'frame',
       `Cadre webcam · ${S.combo.frameOn ? esc(f?.name ?? '') : 'masqué'}`,
@@ -1487,8 +1498,13 @@ function atelierSide() {
 
 function couleursSide() {
   const c = S.chromas.find((x) => x.id === S.chromaSel);
+  const sets = `<div class="row"><button data-cset="int"${S.chromaSet === 'int' ? ' class="on"' : ''}>Intérieur (C15–C22)</button><button data-cset="old"${S.chromaSet === 'old' ? ' class="on"' : ''}>Précédentes (C01–C14)</button></div>`;
+  if (!c && S.chromaSet === 'int')
+    return `<h3>Couleurs · intérieur</h3>${sets}<p class="idea">Huit traitements centrés sur l’intérieur du dragon : <b>trait blanc uni</b>, halo de la couleur du trait (change la « couleur du trait », le halo suit), couleurs intérieures plus profondes sur toute la surface, <b>vagues de couleur</b> qui glissent le long du corps comme un masque animé (la texture et les ombres du dessin restent). <b>C22</b> est ma proposition.</p>
+      <p class="idea">Réglages des vagues : intensité, couleur, fréquence, largeur, douceur, vitesse, sens, contraste intérieur, nappes. Clique une proposition pour l’agrandir à côté de ta combinaison ; « Utiliser dans l’Atelier » pour la voir en Idle et en rotation (ou choisis-la directement dans l’Atelier).</p>
+      <p class="idea">Les yeux gardent toujours leur couleur.</p>`;
   if (!c)
-    return `<h3>Couleurs</h3><p class="idea">${S.chromas.length - 1} traitements de couleur sur ton vrai dragon animé, avec le rendu, le cadre et la position de l’Atelier. Les teintes 2 et 3 sont liées à ta couleur principale (boutons en haut) : change-la, toutes les propositions suivent. Clique une proposition pour l’agrandir à côté de ta combinaison et la régler.</p>
+    return `<h3>Couleurs · précédentes</h3>${sets}<p class="idea">${S.chromas.filter((x) => !x.set).length - 1} traitements de couleur sur ton vrai dragon animé, avec le rendu, le cadre et la position de l’Atelier. Les teintes 2 et 3 sont liées à ta couleur principale (boutons en haut) : change-la, toutes les propositions suivent. Clique une proposition pour l’agrandir à côté de ta combinaison et la régler.</p>
       <p class="idea">Les traitements « le long du corps » utilisent un repère calculé sur chaque frame : 0 à l’œil, 1 au bout de la queue, en suivant le dessin (même pendant la rotation). <b>C00</b> le montre (une teinte par position, une ligne tous les 10 %).</p>
       <p class="idea">Les yeux gardent toujours leur couleur.</p>`;
   return `<h3>${esc(c.id)} · ${esc(c.name)}</h3><p class="idea">${esc(c.idea)}</p>
@@ -1665,6 +1681,11 @@ function wire() {
     if (b.dataset.tab) {
       S.tab = b.dataset.tab;
       S.selected = null;
+      S.chromaSel = null;
+      return refresh();
+    }
+    if (b.dataset.cset) {
+      S.chromaSet = b.dataset.cset;
       S.chromaSel = null;
       return refresh();
     }
@@ -2006,6 +2027,11 @@ function wire() {
       S.combo.look = el.value;
       return refresh();
     }
+    if (el.id === 'achroma') {
+      // The treatment as it is in « Couleurs » (with the doses changed there).
+      S.combo.chroma = clone(S.chromas.find((c) => c.id === el.value));
+      return refresh();
+    }
     if (el.id === 'clip') return playClip(el.value);
     if (el.id === 'avar') {
       S.alphaVariant = el.value;
@@ -2123,4 +2149,9 @@ async function main() {
 }
 void main();
 window.__lab = S;
+// Headless checks: put the effects' clock at a given second (time-driven treatments captured at chosen moments).
+window.__labT0 = (sec) => {
+  t0 = performance.now() - sec * 1000;
+  dirty = true;
+};
 window.__labT = () => T; // the frames played (headless checks)

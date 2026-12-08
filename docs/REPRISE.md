@@ -20,7 +20,8 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > (entre V07 et V08, depuis son preset ; F1 = rendu de la Rotation) ; cadence 12/15/24/30 mesurée (30 recommandé,
 > § 7.4 bis) ; cadre webcam préparé (Lab + réglages `webcamFrame` du module, § 7.6). 08/12 soir : onglets
 > **Atelier / Couleurs / Cadre webcam** (§ 7.7 : placement et étude de cohérence → webcam liée pour OBS ; repère le
-> long du corps ; 14 traitements de couleur ; 15 cadres ; combinaisons en presets). Suite : choix artistique
+> long du corps ; 14 traitements de couleur ; 15 cadres ; combinaisons en presets) ; puis C15–C22 « intérieur »
+> (trait et halo unis blancs, couleurs profondes, vagues de couleur le long du corps, § 7.7 bis). Suite : choix artistique
 > d'Antoni, puis portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
 > Branche locale `feat/dragon-overlay` (worktree `agent`).
 >

@@ -341,6 +341,34 @@ describe('colour treatments (chroma.js)', () => {
     ).toBe(true);
     expect(ch.bodyLength(800, 1250, 0)).toBe(800);
     expect(ch.bodyLength(800, 1250, 1)).toBe(1250);
+    // Inside-the-body set (C15–C22): a uniform line (its halo takes the line colour in the shader), white whatever the
+    // main colour, animated waves; the earlier proposals are all still there.
+    const inner = ch.CHROMAS.filter((c: { set?: string }) => c.set === 'int');
+    expect(inner.map((c: { id: string }) => c.id)).toEqual([
+      'C15',
+      'C16',
+      'C17',
+      'C18',
+      'C19',
+      'C20',
+      'C21',
+      'C22',
+    ]);
+    for (const t of inner) {
+      expect(t.params.lineLock).toBe(1);
+      expect(t.params.wave).toBeGreaterThan(0);
+      expect(ch.chromaLive(t.params)).toBe(true);
+      const line = (m: string) =>
+        ch.packChroma(t, ch.hexRgb(m)).lab.slice(9, 12).join();
+      expect(line('#7dede3')).toBe(line('#ff4d6d'));
+      expect(ch.rgbHex(ch.packChroma(t, main).rgb[3])).toBe('#ffffff');
+    }
+    for (let i = 1; i <= 14; i++)
+      expect(
+        ch.CHROMAS.some(
+          (c: { id: string }) => c.id === `C${String(i).padStart(2, '0')}`,
+        ),
+      ).toBe(true);
     expect(ch.chromaLive(ch.CHROMAS[0].params)).toBe(false);
     expect(
       ch.chromaLive(

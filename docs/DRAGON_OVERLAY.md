@@ -371,6 +371,33 @@ Onglets **Atelier** (la combinaison en cours, réglée en direct), **Couleurs** 
   CPU 0,1 ms par image ; grille des 15 traitements 30 i/s, CPU 0,2 ms. Le traitement ajoute une lecture de texture et
   quelques dizaines d'opérations par pixel.
 
+#### 7.7 bis Intérieur du dragon (08/12 soir, après l'essai d'Antoni)
+
+Son retour : C13 trop monochrome, pâle et uniforme ; il veut un trait uni (blanc par défaut) dont le halo prend
+exactement la couleur, des couleurs intérieures plus profondes sur toute la surface, et des vagues de couleur qui
+glissent le long du corps comme un masque animé, pas un reflet posé sur un aplat.
+
+- **Trait uni** (`lineLock`) : le trait et toute la lumière autour du dessin (halo, lueur du trait, lueur de l'œil)
+  prennent la « couleur du trait » ; dégradés, vagues, flux, ondulations et pulsation ne touchent plus le contour. Les
+  yeux gardent leur couleur. Vérifié en changeant le trait en orange : le halo suit.
+- **Profondeur** (`depth`) et **saturation** (`sat`) : le cœur lumineux et le bord intérieur du rendu restent une
+  teinte plus claire de la couleur au lieu de virer au blanc (c'était la cause de la pâleur), les couleurs claires
+  descendent un peu et gagnent en chroma ; l'aplat reste translucide (+ 8 % d'opacité au plus).
+- **Vagues de couleur** (`wave…`, onglet Couleurs › Intérieur) : un masque le long du corps (repère § 7.7) qui fond une
+  couleur dans l'autre en OKLab, avant les ombres, la lumière et le grain du rendu (texture et nuances conservées).
+  Réglages : intensité, couleur (couleur du flux, couleur 2, couleurs 2 et 3 en alternance, spectre), fréquence,
+  largeur, douceur, vitesse, sens (tête → queue, queue → tête, aller-retour), contraste intérieur (crêtes claires,
+  creux sombres et saturés), nappes en profondeur (une seconde nappe plus lente au cœur du corps), front organique.
+  Les nappes et le front suivent la silhouette floutée, pas la distance au bord : sinon les traits intérieurs de la
+  tête comptent comme des bords et la couleur dessine des bandes le long de chaque trait (défaut vu et corrigé).
+- **Propositions C15–C22** (les précédentes restent, bouton « Précédentes ») : vagues larges, dégradé organique
+  continu, flux bicolore, flux spectral tricolore, nappes profondes, circulation lumineuse, marée aller-retour,
+  **C22 spectre profond** (recommandation). Toutes : trait et halo blancs, profondeur 0,75, saturation 1,25.
+  L'Atelier s'ouvre sur C22 et a un sélecteur de traitement (Idle, rotation, Idle → rotation → Idle).
+- Exposition future : intensité, couleurs, fréquence, largeur, douceur, vitesse, sens, contraste, nappes,
+  profondeur, saturation et trait uni marqués `ext` ; le front organique reste au Lab.
+- Coût mesuré (Edge, vrai GPU) : Atelier C22 30 i/s, CPU < 0,1 ms ; grille des 9 traitements 30 i/s, CPU 0,2 ms.
+
 ### 7.5 Intégration après le choix d'Antoni
 
 Porter le shader retenu dans les pages OBS (WebGL, une passe par source), précalculer les cartes dans Studio au

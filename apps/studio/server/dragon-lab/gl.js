@@ -118,8 +118,27 @@ float flowBand(float s){
   float u = CH_FLOWDIR < .5 ? fract(t) : CH_FLOWDIR < 1.5 ? 1. - fract(t) : abs(fract(t * .5) * 2. - 1.);
   return exp(-pow((s - (-2. * w + u * (1. + 4. * w))) / w, 2.));
 }
+// Colour waves inside the body (C15–C22): a mask along the body. c = the wave's cosine, its share of the period
+// (width) is above the threshold; softness widens the edge up to a plain cosine.
+float waveMask(float ph){
+  float c = .5 + .5 * cos(6.2831853 * ph);
+  float th = .5 + .5 * cos(3.1415927 * clamp(CH_WAVEWIDTH, .05, .95));
+  float sf = mix(.02, .5, CH_WAVESOFT);
+  return smoothstep(th - sf, th + sf, c);
+}
+// What a wave carries (OKLab): the flow colour, colour 2 (3 for the deep sheet), colours 2 and 3 wave after wave, or
+// the base's own hue turned a full lap every two waves (spectral).
+vec3 waveTint(float ph, vec3 base, float alt){
+  if (CH_WAVETINT < .5) return uPal[4];
+  if (CH_WAVETINT < 1.5) return alt > .5 ? uPal[2] : uPal[1];
+  if (CH_WAVETINT < 2.5) return mix(uPal[1], uPal[2], .5 + .5 * cos(3.1415927 * (ph + alt)));
+  float C = max(length(base.yz), .08) * 1.15, hh = atan(base.z, base.y) + 6.2831853 * fract(ph * .5 + alt * .25);
+  return vec3(base.x, C * cos(hh), C * sin(hh));
+}
 struct Ch { vec3 C; vec3 line; vec3 fc; float band; float wave; float glow; };
-Ch chroma(vec2 p, float din){
+// din: distance to the edge (the inner lines count as edges); bl: the blurred silhouette (1 in the thick of the body,
+// blind to the fine inner lines) — the waves' sheets and fronts use bl so they never echo the drawing's lines.
+Ch chroma(vec2 p, float din, float bl){
   Ch h; h.band = 0.; h.wave = 0.; h.glow = 1.; h.line = rgbOf(uPal[3]); h.fc = vec3(1.);
   float s = sAt(p);
   if (CH_DEBUG > .5) { // the coordinate itself: one hue from the eye (0) to the tail (1), a line every 10 %
@@ -140,6 +159,24 @@ Ch chroma(vec2 p, float din){
     L += CH_VOLUME * (.08 * v - .07 * (1. - v)); ab *= 1. + CH_VOLUME * (.5 * (1. - v) - .35 * v); }
   if (CH_ORGANIC > 0.) { float n = fbm(vec2(s * 7., din * .03) * CH_ORGSCALE + vec2(.05, -.03) * uTime * CH_ORGSPEED * 3.) - .5;
     ab = rot2(ab, n * 2.4 * CH_ORGANIC); L += n * .1 * CH_ORGANIC; }
+  if (CH_WAVE > 0.) { // colour waves sliding along the body: a moving mask that blends one colour into the other
+    float t = uTime * CH_WAVESPEED * .35;
+    float go = CH_WAVEDIR < .5 ? t : CH_WAVEDIR < 1.5 ? -t : .8 * max(1., CH_WAVECOUNT) * sin(t * 3.);
+    // The wave front bends with the body's width and drifts slowly (never a straight cut across the body).
+    float warp = CH_WAVEWARP * 1.4 * (fbm(vec2(s * 2.5, bl * 1.6) + vec2(uTime * .03, 0.)) - .5);
+    vec3 base = vec3(L, ab);
+    float ph = s * CH_WAVECOUNT - go + warp, m = waveMask(ph);
+    vec3 lab2 = mix(base, waveTint(ph, base, 0.), m * CH_WAVE);
+    if (CH_WAVELAYERS > 0.) { // a deeper sheet in the body's core: slower, wider, darker and more saturated
+      float core = smoothstep(.45, .95, bl) * CH_WAVELAYERS;
+      float ph2 = s * CH_WAVECOUNT * .65 - go * .55 + warp * 1.5 + .5, m2 = waveMask(ph2);
+      vec3 deep = vec3(base.x - .05, base.yz * 1.15);
+      lab2 = mix(lab2, mix(deep, waveTint(ph2, deep, 1.), m2 * CH_WAVE), core);
+      m = mix(m, m2, core); }
+    L = lab2.x; ab = lab2.yz;
+    // Inner contrast: luminous crests, darker and more saturated troughs.
+    float k = CH_WAVECONTRAST * CH_WAVE;
+    L += k * (.09 * m - .13 * (1. - m)); ab *= 1. + k * .6 * (1. - m); }
   if (CH_IRID > 0.) { float rim = 1. - smoothstep(1., 18., din);
     float ph = (din * .08 + s * 4.) * CH_IRIDSCALE + uTime * .15 * CH_IRIDSPEED;
     float w = CH_IRID * (.3 + .7 * rim);
@@ -149,6 +186,9 @@ Ch chroma(vec2 p, float din){
     L += CH_RIPPLE * .07 * h.wave; h.glow *= 1. + CH_RIPPLE * .4 * h.wave; }
   if (CH_PULSE > 0.) { float pu = sin(6.2831853 * uTime * CH_PULSESPEED / 4.);
     L += CH_PULSE * .035 * pu; h.glow *= 1. + CH_PULSE * .45 * pu; }
+  // Deeper, richer inside: light colours come down a little, every colour gains chroma; then the saturation dose.
+  if (CH_DEPTH > 0.) { L -= CH_DEPTH * .12 * smoothstep(.5, .9, L); ab *= 1. + .35 * CH_DEPTH; }
+  ab *= CH_SAT;
   h.C = rgbOf(vec3(L, ab));
   if (CH_FLOW > 0.) { h.band = CH_FLOW * flowBand(s);
     h.fc = CH_FLOWLIGHT > .5 ? vec3(1.) : rgbOf(uPal[4]);
@@ -189,7 +229,7 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   // must not move the chin's light, rim or shade each time its drawing changes).
   float camW = front ? inCam(gSP) : 0.;
   din = mix(din, m.g * 32., camW);
-  Ch h = chroma(p, din);
+  Ch h = chroma(p, din, mix(u.b, m.r, camW));
   vec3 C = h.C;
   // Line: optional boil (on the line only, changes with the drawing), thickness variation, pencil grain, paper.
   float L = t.r;
@@ -213,8 +253,10 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   }
   if (HIGHLIGHT > 0.) { float s = 1. - mix(atU(p + ld * CELOFFSET * .55).b, at(tm, layer, p + ld * CELOFFSET * .55).r, camW);
     c = mix(c, lightCol(C, 1.), HIGHLIGHT * smoothstep(.5 - CELSOFT, .5 + CELSOFT, s) * smoothstep(1., 3.5, din)); }
-  if (INNER > 0.) c = mix(c, mix(C, vec3(1.), .62), INNER * .85 * smoothstep(2., 28., din));
-  if (RIM > 0.) c = mix(c, mix(C, vec3(1.), .72), RIM * (1. - smoothstep(1.2, 6., din)));
+  // Depth (chroma.js): the luminous core and rim stay a lighter tint of the colour instead of going white.
+  float dw = 1. - .45 * CH_DEPTH;
+  if (INNER > 0.) c = mix(c, mix(C, vec3(1.), .62 * dw), INNER * .85 * (1. - .25 * CH_DEPTH) * smoothstep(2., 28., din));
+  if (RIM > 0.) c = mix(c, mix(C, vec3(1.), .72 * dw), RIM * (1. - smoothstep(1.2, 6., din)));
   if (GRAIN > 0.) { float g1 = fbm(p * .045), g2 = vnoise(p * .55 + 9.);
     c *= 1. + GRAIN * (.17 * (g1 - .5) - .11 * smoothstep(.6, .92, g2)); }
   if (FINEGRAIN > 0.) { float f1 = vnoise(p * .75 + 31.) - .5, f2 = vnoise(p * .33 + 57.) - .5;
@@ -222,7 +264,7 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   if (POOL > 0.) c *= 1. - POOL * .24 * (1. - smoothstep(1., 7., din));
   if (PAPER > 0.) c *= 1. - PAPER * .15 * (1. - paper) - PAPER * .04 * hash(floor(p * .5));
   // Materials: fill opacity, opaque edges (fresnel), slow ectoplasm flow, dissipation.
-  float fa = FILLALPHA;
+  float fa = mix(FILLALPHA, 1., CH_DEPTH * .08); // still a ghost: the webcam stays visible through the body
   fa = mix(fa, 1., FRESNEL * (1. - smoothstep(1., 13., din)));
   if (FLOW > 0.) fa *= mix(1., .42 + .85 * fbm(p * .012 + vec2(uTime * .03, -uTime * .11)), FLOW);
   float diss = 1.;
@@ -233,6 +275,10 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   lc = mix(lc, vec3(1.), LINEWHITE); // a white, luminous spirit line
   lc = mix(lc, h.line, CH_LINEMIX); // the treatment's own line colour
   lc = mix(lc, mix(h.fc, vec3(1.), .5), min(1., h.band * .7)) * (1. + CH_RIPPLE * .12 * h.wave); // the flow lights it
+  // Uniform line (C15–C22): one colour for the line and every light around the drawing; the body's colours, waves and
+  // flows never reach the contour.
+  bool lock = CH_LINELOCK > .5;
+  if (lock) lc = h.line;
   vec3 eye = uEye; // the eyes' own colour (never recoloured)
   // Opaque flattening (coverage): fill, then eye, then line. The opacity of each material goes to tau, applied once.
   float wl = L, we = E * (1. - L), wf = F * (1. - E) * (1. - L);
@@ -246,8 +292,8 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   if (EYEGLOW > 0.) { // the eyes can be on either side of the webcam (their own depth)
     float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .785; s += at(t0, layer, p + vec2(cos(an), sin(an)) * 5.).b; }
     e += EYEGLOW * s / 8. * .9; }
-  e = clamp((e + halo) * h.glow, 0., 1.);
-  g.epm = glowCol(C) * e; g.ea = e;
+  e = clamp((e + halo) * (lock ? 1. : h.glow), 0., 1.);
+  g.epm = (lock ? h.line : glowCol(C)) * e; g.ea = e;
   return g;
 }
 
