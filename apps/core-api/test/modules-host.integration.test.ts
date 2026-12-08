@@ -171,7 +171,7 @@ describe.skipIf(!isLocal)('module host, real Postgres, two Cores', () => {
       'select tokens from lab_wallets where channel_id = $1 and viewer_id = any($2)',
       [CH, viewers.map((v) => v.id)],
     );
-    expect(left.map((r) => Number(r.tokens)).sort()).toEqual([
+    expect(left.map((r) => Number(r.tokens)).sort((x, y) => x - y)).toEqual([
       500, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000,
     ]);
     expect(

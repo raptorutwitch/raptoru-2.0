@@ -21,7 +21,10 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > extension) sur GO.
 > **Personnalisation (08/12, § 11)** : couleurs dissociées, uni / dégradé, presets, fondu 2 s dans Studio ; module
 > extension `dragon` (aperçu par le vrai moteur, 500 Jetons, cooldown commun 5 min) ; Core : module du socle, fermé
-> (`dragon.enabled` = 0), sans migration. Reste sur GO : déploiement Core, ZIP extension, ouverture des achats. Le Dragon
+> (`dragon.enabled` = 0), sans migration ; récompense « Changer la couleur du dragon » préparée (interaction
+> `dragon_color`, cooldown partagé), **rien créé sur Twitch**. PR #145 ; installateur local 0.1.48-dragon.6 (non
+> publié, à installer par Antoni) ; inventaire extension `47634d23be48` à valider par Antoni. Reste sur GO :
+> déploiement Core, ZIP extension, ouverture des achats, création de la récompense. Le Dragon
 > Visual Lab (§ 7) reste l'outil d'exploration.
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
