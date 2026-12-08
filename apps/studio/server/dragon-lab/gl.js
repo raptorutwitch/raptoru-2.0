@@ -45,6 +45,7 @@ export const FP = [
   'length',
   'organic',
   'sync',
+  'intensity',
 ];
 
 const VS = `#version 300 es
@@ -58,7 +59,8 @@ uniform vec4 uPanel; uniform vec4 uView; uniform vec4 uCrop; uniform vec4 uCam;
 uniform int uMode; uniform int uBg; uniform int uCamKind; uniform int uNaive; uniform int uAE; uniform int uCamLine;
 uniform float uTime; uniform float uSeedF; uniform float uSeedB;
 uniform sampler2DArray tF0; uniform sampler2DArray tB0; uniform sampler2DArray tFM; uniform sampler2DArray tBM;
-uniform sampler2DArray tU; uniform sampler2DArray tAF; uniform sampler2DArray tAB;
+uniform sampler2DArray tU; uniform sampler2DArray tAF; uniform sampler2DArray tAB; uniform sampler2DArray tCF;
+uniform float uLCF;
 uniform float uLF; uniform float uLB; uniform float uLU; uniform float uLA; uniform float uLAB;
 uniform vec3 uColor; uniform vec3 uEye; uniform float uP[${P.length}];
 uniform int uFrameMode; uniform vec3 uFrameColor; uniform float uF[${FP.length}];
@@ -158,8 +160,7 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   float la = clamp(LINEALPHA * mix(1., diss, .6), 0., 1.);
   vec3 lc = mix(lineCol(C), mix(C, vec3(1.), .6), LUMLINE);
   lc = mix(lc, vec3(1.), LINEWHITE); // a white, luminous spirit line
-  vec3 eye = uEye;
-  if (EYEGLOW > 0.) eye = mix(eye, vec3(1.), .5 * EYEGLOW);
+  vec3 eye = uEye; // the eyes' own colour (never recoloured)
   // Opaque flattening (coverage): fill, then eye, then line. The opacity of each material goes to tau, applied once.
   float wl = L, we = E * (1. - L), wf = F * (1. - E) * (1. - L);
   float S = wl + we + wf;
@@ -169,7 +170,8 @@ G group(sampler2DArray t0, sampler2DArray tm, float layer, float seed, vec2 p, b
   // Light behind the drawing: line glow, eye glow, halo (outside the silhouette only).
   float e = 0.;
   if (LINEGLOW > 0.) e += LINEGLOW * m.a * .8;
-  if (EYEGLOW > 0. && front) { float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .785; s += at(t0, layer, p + vec2(cos(an), sin(an)) * 5.).b; }
+  if (EYEGLOW > 0.) { // the eyes can be on either side of the webcam (their own depth)
+    float s = 0.; for (int i = 0; i < 8; i++) { float an = float(i) * .785; s += at(t0, layer, p + vec2(cos(an), sin(an)) * 5.).b; }
     e += EYEGLOW * s / 8. * .9; }
   e = clamp(e + halo, 0., 1.);
   g.epm = glowCol(C) * e; g.ea = e;
@@ -204,6 +206,14 @@ float perim(vec2 p, vec2 b, float r){
 }
 vec4 webcamFrame(vec2 p, float px){
   if (uFrameMode == 0) return vec4(0.);
+  if (uFrameMode == 7) { // his After Effects frame: r the neon, g / b its halo near and wide (lab.js)
+    vec4 t = at(tCF, uLCF, p);
+    float h = mix(t.g, t.b, clamp((F_DIFFUSION - 1.) / 39., 0., 1.)) * F_GLOW;
+    vec3 col = F_SYNC > .5 ? glowCol(uColor) : uFrameColor;
+    float I = F_INTENSITY;
+    vec3 c = mix(col, vec3(1.), .6 * t.r * clamp(I - 1., 0., 1.)); // pushed past 1, the core turns white-hot
+    float a = clamp(t.r * min(I, 1.) + h * I, 0., 1.) * F_OPACITY;
+    return vec4(c * a, a * .85); }
   vec2 half_ = uCam.zw * .5; vec2 q = p - (uCam.xy + half_);
   float R = F_RADIUS;
   float d = sdRR(q, half_, R);
@@ -224,7 +234,7 @@ vec4 webcamFrame(vec2 p, float px){
     glow += .5 * F_ORGANIC * exp(-max(d, 0.) / (spread * 2.6)) * fbm(p * .025 + vec2(0., -uTime * .18)); }
   vec3 col = F_SYNC > .5 ? glowCol(uColor) : uFrameColor;
   vec3 hot = uFrameMode == 2 ? mix(col, vec3(1.), .75 * core) : col;
-  float a = clamp(core * .9 + glow * F_GLOW, 0., 1.) * I * F_OPACITY;
+  float a = clamp(core * .9 + glow * F_GLOW, 0., 1.) * I * F_INTENSITY * F_OPACITY;
   return vec4(hot * a, a * .85);
 }
 
@@ -328,7 +338,7 @@ export function createRenderer(canvas) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = {};
   const u = (n) => (U[n] ??= gl.getUniformLocation(prog, n));
-  const units = ['tF0', 'tB0', 'tFM', 'tBM', 'tU', 'tAF', 'tAB'];
+  const units = ['tF0', 'tB0', 'tFM', 'tBM', 'tU', 'tAF', 'tAB', 'tCF'];
   units.forEach((n, i) => gl.uniform1i(u(n), i));
   const textures = {};
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -391,6 +401,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(u('uLU'), s.layers.union);
     gl.uniform1f(u('uLA'), s.layers.aeFront);
     gl.uniform1f(u('uLAB'), s.layers.aeBack);
+    gl.uniform1f(u('uLCF'), s.layers.cadre ?? 0);
     gl.uniform3f(u('uColor'), ...s.color);
     gl.uniform3f(u('uEye'), ...s.eye);
     gl.uniform1fv(

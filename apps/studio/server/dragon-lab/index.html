@@ -232,6 +232,7 @@
       </button>
       <span class="grp"
         ><button data-tab="rot">Rotation</button
+        ><button data-tab="fin">DA finale</button
         ><button data-tab="sel">Sélection</button
         ><button data-tab="variants">Variantes</button
         ><button data-tab="v78">V7 × V8</button
@@ -251,12 +252,23 @@
           value="0"
           aria-label="Frame"
         /><span id="frameno">–</span
-        ><button
-          data-fps="30"
-          title="Cadence de ta référence After Effects (PNG lus à 30 i/s)"
-        >
-          30 i/s</button
-        ><button data-fps="24">24 i/s</button></span
+        ><span
+          class="grp"
+          title="Cadence de lecture. Ta composition After Effects est à 24 i/s et y lit tes PNG à 30 i/s : 30 i/s = la durée de ta référence."
+          ><button data-fps="12" title="Dessins en deux à 24 i/s">12</button
+          ><button data-fps="15" title="Dessins en deux à 30 i/s">15</button
+          ><button
+            data-fps="24"
+            title="Cadence de ta composition After Effects"
+          >
+            24</button
+          ><button
+            data-fps="30"
+            title="Durée de ta référence After Effects (PNG lus à 30 i/s)"
+          >
+            30</button
+          ><span>i/s</span></span
+        ></span
       >
       <span class="grp" id="swatches"></span>
       <span class="grp"
@@ -264,13 +276,9 @@
           type="color"
           id="pick"
           value="#7dede3"
-          title="Couleur personnalisée" /><button id="rainbow">
-          Arc-en-ciel</button
-        ><label
-          class="grp"
-          title="L’œil garde sa couleur, indépendante du dragon"
-          >Œil <input type="color" id="eye" value="#f4f4f4" /></label
-      ></span>
+          title="Couleur personnalisée"
+        /><button id="rainbow">Arc-en-ciel</button></span
+      >
       <span class="grp"
         ><button data-bg="0">Sombre</button><button data-bg="1">Clair</button
         ><button data-bg="2">Damier</button><button data-bg="3">Jeu</button

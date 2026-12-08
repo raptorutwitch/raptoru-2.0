@@ -208,3 +208,24 @@ describe('look per animation (rotation)', () => {
     expect(half.opacity).toBeCloseTo((1 + s.opacity) / 2, 12);
   });
 });
+
+describe('eyes exported without depth', () => {
+  // 4 pixels: the eye covers the first two.
+  const eye = Uint8Array.from([255, 200, 0, 0]);
+  const m = (...v: number[]) => Uint8Array.from(v);
+  it('go with the line around them, else with the fill under them, front on a tie', () => {
+    expect(prep.eyeSide(eye, m(0, 0, 255, 0), m(255, 255, 0, 0))).toBe(
+      'arriere',
+    );
+    expect(prep.eyeSide(eye, m(255, 0, 0, 0), m(0, 0, 255, 255))).toBe('avant');
+    // Same line on both sides (one drawing exported twice): the fill decides.
+    const line = m(255, 0, 0, 0);
+    expect(
+      prep.eyeSide(eye, line, line, m(0, 0, 0, 0), m(255, 255, 0, 0)),
+    ).toBe('arriere');
+    expect(prep.eyeSide(eye, line, line, m(255, 255, 0, 0), undefined)).toBe(
+      'avant',
+    );
+    expect(prep.eyeSide(eye, undefined, undefined)).toBe('avant');
+  });
+});

@@ -263,3 +263,20 @@ export function mixLook(a, b, w) {
     out[k] = dose(a, k) + (dose(b, k) - dose(a, k)) * w;
   return out;
 }
+
+/**
+ * The side of the webcam of an eye exported without depth (`couleur-yeux`): the side of the line around it (the head's
+ * own outline), else of the fill under it; the front on a tie. Masks are 0–255 per pixel; a missing one counts as empty.
+ */
+export function eyeSide(eye, lineA, lineR, fillA, fillR) {
+  const over = (m) => {
+    let s = 0;
+    if (m)
+      for (let i = 0; i < eye.length; i++)
+        if (eye[i] > 8) s += Math.min(eye[i], m[i]);
+    return s;
+  };
+  let d = over(lineA) - over(lineR);
+  if (Math.abs(d) < 255) d = over(fillA) - over(fillR);
+  return d >= 0 ? 'avant' : 'arriere';
+}

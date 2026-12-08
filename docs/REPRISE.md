@@ -14,10 +14,12 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > **ni publié ni installé** : la release de Studio attend la demande d'Antoni. Phase en cours : **Dragon Visual Lab**
 > (§ 7 du doc ; `Worktrees\Dragon Visual Lab.cmd`) — **08/12 : Idle = H3 retenu par Antoni ; sa rotation autour de
 > la webcam (4 séquences avant / arrière, 62 frames) est lue par le Lab**, onglet « Rotation » : rotation seule, Idle →
-> rotation → Idle (entrée 0, reprise 1), profondeurs séparées, H3 sans effet ajouté. Incident 08/12 corrigé (ancienne
-> fenêtre du Lab qui mélangeait `Rotation-*-corps` au corps de l'Idle ; § 1.1). Exports à corriger par Antoni (§ 1.1 :
-> aplat arrière vide frame 29, contours vides sur la webcam frames 16 et 40 à 51, esquisse dans `couleur-Queue`
-> 0000–0001, pas de calque d'œil). Suite : portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
+> rotation → Idle (entrée 0, reprise 1), profondeurs séparées. Incident 08/12 corrigé (ancienne fenêtre du Lab qui
+> mélangeait `Rotation-*-corps` au corps de l'Idle ; § 1.1). 08/12 suite : bouton « Recharger les assets » ; yeux
+> `couleur-yeux` placés à la profondeur du trait qui les entoure, couleur du PNG (§ 1.1) ; onglet **DA finale** F1–F3
+> (entre V07 et V08, depuis son preset ; F1 = rendu de la Rotation) ; cadence 12/15/24/30 mesurée (30 recommandé,
+> § 7.4 bis) ; cadre webcam préparé (Lab + réglages `webcamFrame` du module, § 7.6). Suite : choix de la DA par
+> Antoni, puis portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
 > Branche locale `feat/dragon-overlay` (worktree `agent`).
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :

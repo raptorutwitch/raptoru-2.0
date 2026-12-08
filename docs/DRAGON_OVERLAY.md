@@ -50,6 +50,17 @@ par partie : quatre séquences (même canevas 1920 × 1080, même numérotation,
 | `line-avant-<nom>_####`, `couleur-avant-<nom>_####`                                   | AVANT (au-dessus de la webcam) |
 | `line-arriere-<nom>_####`, `couleur-arriere-<nom>_####`                               | ARRIÈRE (sous la webcam)       |
 | optionnel `oeil-avant-<nom>_####`, `oeil-arriere-<nom>_####` (blanc, jamais recoloré) | celle de la tête               |
+| ou un seul calque d'yeux sans profondeur : `couleur-yeux_####` (ou `yeux-<nom>`)      | celle du trait qui l'entoure   |
+
+**Yeux (08/12)** : un calque d'yeux sans profondeur dans le nom (`couleur-yeux`) appartient à l'animation qu'il nomme,
+sinon à celle qui a le même nombre de frames (`couleur-yeux` 62 frames → la rotation), sinon à l'Idle
+(`couleur-yeux-idle` force l'Idle). À chaque frame, les yeux vont du côté du **trait qui les entoure** (le contour de
+la tête), sinon de l'aplat sous eux ; devant en cas d'égalité (`prep.js` `eyeSide`, testé). Superposition dans chaque
+profondeur, du premier plan vers l'arrière : **trait, yeux, aplat**. Couleur : **celle du PNG** (moyenne de ses pixels,
+blanc pour Antoni), jamais recolorée ; la lueur de l'œil (curseur) l'entoure sans la changer. Avec un calque d'yeux
+dédié, plus rien n'est tiré des composites After Effects ; l'Idle, qui n'en a pas encore, garde l'œil du rendu AE
+(« Contrôle des exports » le dit). Export du 08/12 09:30 : yeux devant la webcam aux frames 0–13, 29–35, 42–61,
+derrière aux frames 21–28, aucun œil dessiné aux frames 14–20 et 36–41 (tête cachée).
 
 Accents et majuscules acceptés (`Line-avant-Rotation`, `line-arrière-Rotation`). Règles : le trait et l'aplat d'un
 même morceau sont dans la **même profondeur** (sur la webcam, un trait devant dont l'aplat est derrière se voit comme un
@@ -192,7 +203,16 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
   refusé avec la raison, les assets précédents restent affichés. Même durée que l'ouverture du Lab ; mémoire libérée
   entre deux rechargements (vérifié : 5 rechargements, tas JS ≈ 2 Mo après GC). F5 relit aussi le dossier mais perd
   les réglages non enregistrés en preset.
-- Transport commun : lecture/pause (Espace), image par image (← →), curseur, 30 i/s (référence AE) ou 24 i/s.
+- Transport commun : lecture/pause (Espace), image par image (← →), curseur, cadence 12, 15, 24 ou 30 i/s (24 = la
+  composition After Effects, 30 = la durée de la référence : AE y lit les PNG à 30 i/s). La barre du haut mesure ce qui
+  est **vraiment joué** : images par seconde, écart entre images, images sautées, fréquence de l'écran. Une nouvelle
+  image est dessinée au rafraîchissement d'écran qui suit, rien entre deux images (sauf volutes ou arc-en-ciel).
+- **DA finale** (08/12, onglet) : entre V07 et V08 — trait blanc lumineux légèrement brillant, fantomatique et
+  translucide, texture légère qui donne du relief, halo subtil, lisible sur un jeu chargé. Référence : son dernier
+  preset (« Hybride + texture fantôme (moi) », base S3) ; **F1** ce preset affiné (recommandé, rendu par défaut de
+  l'onglet Rotation), **F2** plus fantôme (côté V07), **F3** plus lisible (côté V08). Aucun effet nouveau : des doses.
+  Les curseurs du rendu choisi sont aussi dans l'onglet Rotation (réglage sur la vraie rotation, « Enregistrer comme
+  preset » ; ses presets et réglages ne sont jamais réécrits).
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).
 - Fonds : sombre, clair, damier, « jeu » chargé, rayures ; webcam fictive au rectangle exact ; scène entière.
@@ -268,6 +288,35 @@ tête par-dessus appliquait `(1 − S)` deux fois sur les bords (liseré à 75 %
 | Temps réel léger                             | couleurs dérivées, opacité corrigée, grain et papier (à figer en texture 512² pour OBS), trait crayonné, épaisseur irrégulière                                        |
 | Temps réel coûteux                           | volutes animées, écoulement, dissipation, line boil, cadre organique                                                                                                  |
 | Labo seulement                               | les 17 panneaux, la référence AE                                                                                                                                      |
+
+### 7.4 bis Cadence et fluidité (mesures du 08/12)
+
+- Référence After Effects (`reference cam.mov`) : composition **24 i/s**, 38 images, 1,58 s ; AE y lit les PNG de
+  l'Idle à 30 i/s (48 PNG → 1,6 s). Jouer les PNG à **30 i/s** reproduit donc la durée d'After Effects ; à 24 i/s,
+  l'animation dure 25 % de plus. La rotation est animée surtout en deux-images (41 dessins sur 62 frames), l'Idle en
+  deux et trois-images.
+- Sur un écran ou un canevas OBS à 60 i/s, 30 i/s tombe sur une image sur deux : régulier (écart mesuré ≈ 0 ms) ;
+  **24 i/s alterne 2 et 3 rafraîchissements** (écart mesuré 8,3 ms, saccade légère) ; 12 et 15 i/s sont réguliers.
+  Recommandation : **30 i/s** dans le module (sa cadence par défaut est 24 : à régler par animation dans Studio).
+- Avant et arrière : dans le Lab, les deux profondeurs sont dessinées dans le même rendu (même image par
+  construction). Dans OBS, chaque source calcule l'image depuis la même horloge et la même chronologie
+  (`model.js` `frameAt`) : même image au même instant, à un rafraîchissement près.
+- Coût : une image n'est dessinée que quand elle change (30 rendus/s à 30 i/s, aucun entre deux). Mémoire graphique
+  du Lab 1,4 Go (tous les dessins et cartes, Idle + rotation, les deux profondeurs) : le portage OBS (§ 7.5) devra ne
+  charger que la profondeur de sa source et des cartes réduites.
+
+### 7.6 Cadre webcam néon (préparé le 08/12, à finaliser après la DA)
+
+- Export attendu d'Antoni : PNG 1920 × 1080 calé sur le rectangle de la webcam, néon en niveaux de gris sur fond
+  transparent, `cadre-webcam_0000.png` (une image) ou `cadre-webcam_####` (boucle), dans le dossier du dragon.
+- Lab : lu par « Recharger les assets », variante **7 · Ton cadre After Effects** de l'onglet « Cadre webcam » (les
+  variantes 1 à 6 servent de doublure en attendant). Dessiné par la source AVANT, sous la tête et la queue, sa boucle
+  sur l'horloge du dragon. Réglages : couleur du dragon (curseur à 1) ou la sienne, intensité lumineuse (au-delà de 1
+  le cœur blanchit), opacité à part, halo (glow = force, diffusion = taille ; deux flous précalculés). Affiché ou masqué
+  sans toucher au dragon (onglet Rotation › Cadre webcam). Vérifié avec un cadre factice dans une copie du dossier.
+- Module : réglages `webcamFrame` (`enabled`, `colorSync`, `color`, `intensity` 0–200 %, `opacity` 0–100 %,
+  `halo` 0–200 %) gardés dans les réglages Studio, validés champ par champ, envoyés aux pages OBS (testé). Le dessin
+  dans OBS et les contrôles de l'écran Studio arrivent avec le portage du rendu (§ 7.5).
 
 ### 7.5 Intégration après le choix d'Antoni
 

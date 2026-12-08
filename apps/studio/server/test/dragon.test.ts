@@ -377,6 +377,32 @@ describe('runtime', () => {
     });
     await api('/api/dragon/defaults', { action: 'save' });
     await api('/api/dragon/settings', { appearance: { color: '#00ff00' } });
+    // The future webcam frame: its own controls, checked field by field, merged over the current ones.
+    expect(st.body.settings.webcamFrame).toEqual({
+      enabled: false,
+      colorSync: true,
+      color: '#7dede3',
+      intensity: 100,
+      opacity: 100,
+      halo: 40,
+    });
+    for (const bad of [
+      { opacity: 101 },
+      { halo: -1 },
+      { color: 'red' },
+      { enabled: 'yes' },
+      { blur: 3 },
+      [],
+    ])
+      expect(
+        (await api('/api/dragon/settings', { webcamFrame: bad })).status,
+      ).toBe(400);
+    await api('/api/dragon/settings', {
+      webcamFrame: { enabled: true, colorSync: false, color: '#FFAA00' },
+    });
+    await api('/api/dragon/settings', {
+      webcamFrame: { intensity: 150, opacity: 60, halo: 0 },
+    });
     const played = await api('/api/dragon/play', { animation: 'ondulation' });
     expect(played.status).toBe(200);
     expect(played.body.state.status.timeline).toHaveLength(1);
@@ -395,6 +421,15 @@ describe('runtime', () => {
       glow: 80,
     });
     expect(again.settings.transitionMs).toBe(300);
+    expect(again.settings.webcamFrame).toEqual({
+      enabled: true,
+      colorSync: false,
+      color: '#ffaa00',
+      intensity: 150,
+      opacity: 60,
+      halo: 0,
+    });
+    expect(again.pageState().webcamFrame).toEqual(again.settings.webcamFrame);
     expect(again.urls().front).toBe(runtime!.urls().front);
     again.stop();
     const saved = JSON.parse(

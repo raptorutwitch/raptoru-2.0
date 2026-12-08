@@ -598,6 +598,75 @@ export const VARIANTS = [
       },
     ],
   ].map(([id, name, idea, p]) => ({ ...v(id, name, idea, p), family: 'V78' })),
+  // DA finale (08/12, Antoni : entre V07 et V08) : trait blanc lumineux légèrement brillant, aspect fantomatique et
+  // translucide, texture légère qui donne du relief, halo subtil, couleurs lisibles sur un jeu chargé. Les trois
+  // partent de son preset « Hybride + texture fantôme (moi) » (base S3) ; aucun effet nouveau, seulement des doses.
+  ...[
+    [
+      'F1',
+      'Spectre lisible (ma recommandation)',
+      'Ton preset affiné : trait plus blanc et un peu plus brillant, grain fin léger, halo resserré et plus discret.',
+      {},
+    ],
+    [
+      'F2',
+      'Plus fantôme (côté V07)',
+      'F1 plus translucide : aplat plus léger aux centres, bords denses, halo un peu plus large qui respire à peine.',
+      {
+        opacity: 0.9,
+        fillAlpha: 0.62,
+        fresnel: 0.5,
+        inner: 0.7,
+        halo: 0.55,
+        haloRadius: 15,
+        wisps: 0.2,
+      },
+    ],
+    [
+      'F3',
+      'Plus lisible (côté V08)',
+      'F1 plus présent : aplat plus dense, cœur lumineux franc, bord intérieur éclairé, halo minimal.',
+      {
+        opacity: 1,
+        fillAlpha: 0.86,
+        fresnel: 0.25,
+        inner: 0.95,
+        rim: 0.42,
+        cel1: 0.45,
+        halo: 0.32,
+        haloRadius: 9,
+        lineGlow: 0.5,
+      },
+    ],
+  ].map(([id, name, idea, p]) => ({
+    ...v(id, name, idea, {
+      // His preset « Hybride + texture fantôme (moi) », then F1's doses, then the variant's own.
+      opacity: 0.95,
+      camHalo: 0.5,
+      lightAngle: 180,
+      celOffset: 17,
+      celSoft: 0.3,
+      fillAlpha: 0.74,
+      fresnel: 0.35,
+      inner: 0.87,
+      rim: 0.35,
+      cel1: 0.54,
+      cel2: 0.12,
+      lumLine: 1,
+      pencil: 0.4,
+      lineVar: 0.4,
+      wisps: 0,
+      lineWhite: 0.92,
+      lineGlow: 0.6,
+      fineGrain: 0.22,
+      pool: 0.12,
+      halo: 0.42,
+      haloRadius: 11,
+      eyeGlow: 0.5,
+      ...p,
+    }),
+    family: 'FIN',
+  })),
 ];
 
 export const SWATCHES = [
@@ -626,6 +695,7 @@ export const FRAME_PARAMS = {
   length: { label: 'Longueur du flux', min: 0.03, max: 0.6, step: 0.01 },
   organic: { label: 'Organique', min: 0, max: 1, step: 0.01 },
   sync: { label: 'Couleur du dragon', min: 0, max: 1, step: 1 },
+  intensity: { label: 'Intensité lumineuse', min: 0, max: 2, step: 0.01 },
 };
 const FB = {
   thickness: 2,
@@ -638,9 +708,17 @@ const FB = {
   length: 0.22,
   organic: 0,
   sync: 1,
+  intensity: 1,
 };
 export const FRAMES = [
   { mode: 0, name: 'Aucun cadre', idea: 'Référence.', params: { ...FB } },
+  {
+    mode: 7,
+    name: '7 · Ton cadre After Effects',
+    idea: 'Ton export cadre-webcam recoloré : couleur du dragon ou la sienne, intensité, opacité, halo (glow = force, diffusion = taille).',
+    params: { ...FB, opacity: 1, glow: 0.6, diffusion: 14 },
+    asset: true,
+  },
   {
     mode: 1,
     name: '1 · Halo statique',

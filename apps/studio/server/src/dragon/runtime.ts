@@ -44,6 +44,54 @@ export interface DragonSettings {
   previewCam: { x: number; y: number; w: number; h: number };
   /** Per animation: the idle frames it may start in place of, the idle frame it hands back to (director.ts Link). */
   links: Record<string, Link>;
+  /** The future neon webcam frame (an After Effects export, drawn by the FRONT source; docs/DRAGON_OVERLAY.md § 7.6). */
+  webcamFrame: WebcamFrame;
+}
+
+/** The webcam frame's own controls: on/off apart from the dragon, its colour (the dragon's or its own), light. */
+export interface WebcamFrame {
+  enabled: boolean;
+  /** Follows the dragon's colour (viewer colours and rainbow included); else `color`. */
+  colorSync: boolean;
+  color: string;
+  /** Light of the neon, % (100 = as drawn). */
+  intensity: number;
+  /** Opacity of the frame alone, % (independent of the dragon's). */
+  opacity: number;
+  /** Halo around the neon, % (0 = none). */
+  halo: number;
+}
+
+const FRAME: WebcamFrame = {
+  enabled: false,
+  colorSync: true,
+  color: '#7dede3',
+  intensity: 100,
+  opacity: 100,
+  halo: 40,
+};
+
+/** A patch of the webcam frame's controls over `base` (null: refused). */
+export function cleanFrame(v: unknown, base: WebcamFrame): WebcamFrame | null {
+  const f = v as Record<string, unknown> | null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const out = { ...base };
+  for (const [k, x] of Object.entries(f)) {
+    if (k === 'enabled' || k === 'colorSync') {
+      if (typeof x !== 'boolean') return null;
+      out[k] = x;
+    } else if (k === 'color') {
+      if (typeof x !== 'string' || !/^#[0-9a-f]{6}$/i.test(x)) return null;
+      out.color = x.toLowerCase();
+    } else if (k === 'intensity' || k === 'halo') {
+      if (!int(x, 0, 200)) return null;
+      out[k] = x as number;
+    } else if (k === 'opacity') {
+      if (!int(x, 0, 100)) return null;
+      out.opacity = x as number;
+    } else return null;
+  }
+  return out;
 }
 
 const SEED_TRIGGERS: Trigger[] = [
@@ -80,6 +128,7 @@ const fresh = (): DragonSettings => ({
   triggers: SEED_TRIGGERS.map((t) => ({ ...t })),
   previewCam: { ...PLACEHOLDER_CAM },
   links: {},
+  webcamFrame: { ...FRAME },
 });
 
 /** One animation's links (null: refused). Frame numbers are the files' (_0000 = 0). */
@@ -190,6 +239,7 @@ function mergeSettings(raw: unknown): DragonSettings {
       const l = cleanLink(v);
       if (NAME.test(k) && l) s.links[k] = l;
     }
+  s.webcamFrame = cleanFrame(r.webcamFrame, s.webcamFrame) ?? s.webcamFrame;
   if (Array.isArray(r.triggers))
     s.triggers = r.triggers
       .map(cleanTrigger)
@@ -331,6 +381,7 @@ export class DragonRuntime {
       appearance: this.director.appearance(this.settings.appearance),
       transitionMs: this.settings.transitionMs,
       previewCam: this.settings.previewCam,
+      webcamFrame: this.settings.webcamFrame,
       now: Date.now(),
     };
   }
@@ -480,6 +531,11 @@ export class DragonRuntime {
         const cam = cleanCam(b.previewCam);
         if (!cam) return reply(400, { error: 'invalid_preview_cam' });
         next.previewCam = cam;
+      }
+      if ('webcamFrame' in b) {
+        const f = cleanFrame(b.webcamFrame, s.webcamFrame);
+        if (!f) return reply(400, { error: 'invalid_webcam_frame' });
+        next.webcamFrame = f;
       }
       this.settings = next;
       if (!next.enabled) {
