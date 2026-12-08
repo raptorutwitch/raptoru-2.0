@@ -1,135 +1,166 @@
 import { randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAbsolute, join } from 'node:path';
+import { ALERT_FAMILIES, type AlertFamily } from '@raptoru/schemas';
 import {
+  DEFAULT_FPS,
   NAME,
-  PLACEHOLDER_CAM,
-  scanAssets,
   writePlaceholders,
   type Manifest,
 } from './assets.js';
 import {
-  cleanPatch,
-  Director,
-  EXTERNAL_ORIGINS,
-  FACTORY,
-  type Appearance,
-  type Link,
-  type Origin,
-  type Trigger,
-} from './director.js';
+  ARRAY_NAMES,
+  AUTHORED_CAM,
+  bakeFolder,
+  type BakeMeta,
+} from './baked.js';
+import { Director, LEAD_MS, type Link } from './director.js';
 
-// Dragon Overlay in Studio (docs/DRAGON_OVERLAY.md) — local only: no Core, no Twitch, nothing public. Two transparent
-// OBS browser sources (1920 × 1080, at 0,0): « avant » (head + tail, above the webcam) and « arrière » (body, below).
-// Studio keeps the settings (runtimeDir/dragon/settings.json), reads the artist's folder into a manifest, decides the
-// timeline (director.ts) and pushes it to the sources; a reloaded source or a restarted Studio gets the whole state
-// again on (re)connection. The pages are served on `localhost:<port>`, not `127.0.0.1:<port>`: OBS's browser caps
-// 6 connections per host and the other overlays' streams already hold them on 127.0.0.1 (incident of 22/11) — a
-// distinct host gives the dragon its own pool, so it neither starves them nor waits behind them.
+// Dragon Overlay in Studio (docs/DRAGON_OVERLAY.md § 10) — local only: no Core call, nothing public. Two transparent
+// OBS browser sources (1920 × 1080, at 0,0): « avant » (head + tail + the webcam frame, above the webcam) and
+// « arrière » (body, below). Studio keeps the settings (runtimeDir/dragon/settings.json), bakes the artist's folder
+// once per export (baked.ts), decides the timeline (director.ts) and pushes it to the sources; a reloaded source or a
+// restarted Studio gets the whole state again on (re)connection. The dragon turns around the webcam when a chosen
+// Twitch alert starts on stream (alerts runtime → onAlert), on the Studio button, or now and then on its own. The pages
+// are served on `localhost:<port>`, not `127.0.0.1:<port>`: OBS's browser caps 6 connections per host and the other
+// overlays' streams already hold them on 127.0.0.1 (incident of 22/11) — a distinct host gives the dragon its own pool.
 
-export interface DragonSettings {
-  enabled: boolean;
-  /** The artist's folder; null = Studio's placeholders. */
-  assetsDir: string | null;
-  idle: string;
-  /** Frames per second per animation (default 24). */
-  fps: Record<string, number>;
-  appearance: Appearance;
-  /** « Rétablir » goes back to these (« Enregistrer comme défaut » sets them). */
-  defaults: Appearance;
-  transitionMs: number;
-  triggers: Trigger[];
-  /** Where Studio's preview draws a stand-in webcam (canvas pixels): the real webcam's place in OBS. */
-  previewCam: { x: number; y: number; w: number; h: number };
-  /** Per animation: the idle frames it may start in place of, the idle frame it hands back to (director.ts Link). */
-  links: Record<string, Link>;
-  /** The future neon webcam frame (an After Effects export, drawn by the FRONT source; docs/DRAGON_OVERLAY.md § 7.6). */
-  webcamFrame: WebcamFrame;
+/** Inside the body: two colours (soft gradient and colour waves along the body), the line, the waves' speed. */
+export interface DragonLook {
+  color1: string;
+  color2: string;
+  /** The line and every light around the drawing (halo, glows). */
+  line: string;
+  /** Speed of the colour waves (the body's pulse), % (100 = the Lab's C22). */
+  speed: number;
 }
-
-/** The webcam frame's own controls: on/off apart from the dragon, its colour (the dragon's or its own), light. */
+/** The webcam frame (front source): « néon fin diffus », the two colours turning around it. */
 export interface WebcamFrame {
   enabled: boolean;
-  /** Follows the dragon's colour (viewer colours and rainbow included); else `color`. */
-  colorSync: boolean;
-  color: string;
-  /** Light of the neon, % (100 = as drawn). */
+  /** Line thickness, px of the OBS canvas. */
+  thickness: number;
+  /** Light, % (100 = the Lab's). */
   intensity: number;
-  /** Opacity of the frame alone, % (independent of the dragon's). */
-  opacity: number;
-  /** Halo around the neon, % (0 = none). */
-  halo: number;
+  /** Speed of the turning gradient, %. */
+  speed: number;
 }
-
-const FRAME: WebcamFrame = {
-  enabled: false,
-  colorSync: true,
-  color: '#7dede3',
-  intensity: 100,
-  opacity: 100,
-  halo: 40,
-};
-
-/** A patch of the webcam frame's controls over `base` (null: refused). */
-export function cleanFrame(v: unknown, base: WebcamFrame): WebcamFrame | null {
-  const f = v as Record<string, unknown> | null;
-  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
-  const out = { ...base };
-  for (const [k, x] of Object.entries(f)) {
-    if (k === 'enabled' || k === 'colorSync') {
-      if (typeof x !== 'boolean') return null;
-      out[k] = x;
-    } else if (k === 'color') {
-      if (typeof x !== 'string' || !/^#[0-9a-f]{6}$/i.test(x)) return null;
-      out.color = x.toLowerCase();
-    } else if (k === 'intensity' || k === 'halo') {
-      if (!int(x, 0, 200)) return null;
-      out[k] = x as number;
-    } else if (k === 'opacity') {
-      if (!int(x, 0, 100)) return null;
-      out.opacity = x as number;
-    } else return null;
-  }
-  return out;
+/** One placement for the dragon, its frame and the webcam: the webcam's top-left in OBS and its scale. */
+export interface DragonPlace {
+  x: number;
+  y: number;
+  /** % of the webcam the animation was drawn for (1022 × 575): the OBS webcam is that size × scale. */
+  scale: number;
 }
-
-const SEED_TRIGGERS: Trigger[] = [
-  {
-    id: 'couleur-viewer',
-    label: 'Couleur choisie par un viewer',
-    kind: 'effect',
-    effect: { patch: {}, durationS: 60, viewerColor: true },
-    priority: 0,
-    cooldownS: 30,
-    enabled: false,
-    origins: [],
-  },
-  {
-    id: 'arc-en-ciel',
-    label: 'Mode arc-en-ciel',
-    kind: 'effect',
-    effect: { patch: { rainbow: true }, durationS: 30, viewerColor: false },
-    priority: 0,
-    cooldownS: 120,
-    enabled: false,
-    origins: [],
-  },
-];
+export interface DragonAuto {
+  /** Alert families that turn the dragon when their alert starts on stream. */
+  events: AlertFamily[];
+  /** A turn now and then, between minS and maxS seconds apart (never over a turn asked by an event). */
+  spontaneous: boolean;
+  minS: number;
+  maxS: number;
+}
+export interface DragonSettings {
+  enabled: boolean;
+  /** The artist's After Effects export folder (read only); null = Studio's placeholders. */
+  assetsDir: string | null;
+  idle: string;
+  /** The animation an event, the button and the spontaneous turns play. */
+  animation: string;
+  /** Frames per second per animation (default 30, like After Effects). */
+  fps: Record<string, number>;
+  /** Per animation: the idle frames it may start in place of, the idle frame it hands back to (director.ts Link). */
+  links: Record<string, Link>;
+  look: DragonLook;
+  frame: WebcamFrame;
+  place: DragonPlace;
+  auto: DragonAuto;
+}
 
 const fresh = (): DragonSettings => ({
   enabled: true,
   assetsDir: null,
   idle: 'idle',
+  animation: 'rotation',
   fps: {},
-  appearance: { ...FACTORY },
-  defaults: { ...FACTORY },
-  transitionMs: 600,
-  triggers: SEED_TRIGGERS.map((t) => ({ ...t })),
-  previewCam: { ...PLACEHOLDER_CAM },
-  links: {},
-  webcamFrame: { ...FRAME },
+  // The rotation starts on the Idle's pose of frame 0 and its last frame is that pose again: the Idle resumes on 1.
+  links: { rotation: { entries: [0], resume: 1 } },
+  look: { color1: '#7dede3', color2: '#db93ff', line: '#ffffff', speed: 100 },
+  frame: { enabled: true, thickness: 1.6, intensity: 100, speed: 100 },
+  place: { x: AUTHORED_CAM[0], y: AUTHORED_CAM[1], scale: 100 },
+  auto: {
+    events: [...ALERT_FAMILIES],
+    spontaneous: false,
+    minS: 300,
+    maxS: 900,
+  },
 });
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const num = (v: unknown, min: number, max: number) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const int = (v: unknown, min: number, max: number) =>
+  Number.isInteger(v) && num(v, min, max);
+const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+
+/** A patch of one settings section over `base`, field by field (null: an unknown field or a value out of range). */
+function cleanSection<T extends object>(
+  v: unknown,
+  base: T,
+  rules: { [K in keyof T]?: (x: unknown) => T[K] | undefined },
+): T | null {
+  const f = v as Record<string, unknown> | null;
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const out = { ...base };
+  for (const [k, x] of Object.entries(f)) {
+    const val = rules[k as keyof T]?.(x);
+    if (val === undefined) return null;
+    out[k as keyof T] = val;
+  }
+  return out;
+}
+const color = (x: unknown) =>
+  typeof x === 'string' && HEX.test(x) ? x.toLowerCase() : undefined;
+const bool = (x: unknown) => (typeof x === 'boolean' ? x : undefined);
+const range =
+  (min: number, max: number, d = 1) =>
+  (x: unknown) =>
+    num(x, min, max) ? round(x as number, d) : undefined;
+
+export const cleanLook = (v: unknown, base: DragonLook) =>
+  cleanSection(v, base, {
+    color1: color,
+    color2: color,
+    line: color,
+    speed: range(0, 300, 0),
+  });
+export const cleanFrame = (v: unknown, base: WebcamFrame) =>
+  cleanSection(v, base, {
+    enabled: bool,
+    thickness: range(0.5, 6),
+    intensity: range(0, 200, 0),
+    speed: range(0, 400, 0),
+  });
+export const cleanPlace = (v: unknown, base: DragonPlace) =>
+  cleanSection(v, base, {
+    x: range(-4000, 4000),
+    y: range(-4000, 4000),
+    scale: range(10, 400),
+  });
+export function cleanAuto(v: unknown, base: DragonAuto) {
+  const out = cleanSection(v, base, {
+    events: (x) =>
+      Array.isArray(x) &&
+      x.every((e) => ALERT_FAMILIES.includes(e as AlertFamily))
+        ? ([...new Set(x)] as AlertFamily[])
+        : undefined,
+    spontaneous: bool,
+    minS: (x) => (int(x, 10, 86_400) ? (x as number) : undefined),
+    maxS: (x) => (int(x, 10, 86_400) ? (x as number) : undefined),
+  });
+  return out && out.minS <= out.maxS ? out : null;
+}
 
 /** One animation's links (null: refused). Frame numbers are the files' (_0000 = 0). */
 function cleanLink(v: unknown): Link | null {
@@ -145,75 +176,7 @@ function cleanLink(v: unknown): Link | null {
   };
 }
 
-/** A rectangle inside a 4K canvas at most. */
-function cleanCam(v: unknown): DragonSettings['previewCam'] | null {
-  const c = v as Record<string, unknown> | null;
-  if (!c || typeof c !== 'object') return null;
-  const ok =
-    int(c.x, -4000, 4000) &&
-    int(c.y, -4000, 4000) &&
-    int(c.w, 1, 4000) &&
-    int(c.h, 1, 4000);
-  return ok
-    ? { x: c.x as number, y: c.y as number, w: c.w as number, h: c.h as number }
-    : null;
-}
-
-const ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const int = (v: unknown, min: number, max: number) =>
-  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
-const label = (v: unknown) =>
-  typeof v === 'string'
-    ? Array.from(v)
-        .filter((c) => c >= ' ' && c !== '<' && c !== '>')
-        .join('')
-        .trim()
-        .slice(0, 60)
-    : '';
-
-/** One trigger from Studio, checked (null: refused). */
-export function cleanTrigger(x: unknown): Trigger | null {
-  if (!x || typeof x !== 'object') return null;
-  const t = x as Record<string, unknown>;
-  if (typeof t.id !== 'string' || !ID.test(t.id)) return null;
-  if (!label(t.label)) return null;
-  if (!int(t.priority, 0, 10) || !int(t.cooldownS, 0, 86_400)) return null;
-  if (typeof t.enabled !== 'boolean') return null;
-  const origins = Array.isArray(t.origins) ? t.origins : [];
-  if (!origins.every((o) => EXTERNAL_ORIGINS.includes(o as Origin)))
-    return null;
-  const base = {
-    id: t.id,
-    label: label(t.label),
-    priority: t.priority as number,
-    cooldownS: t.cooldownS as number,
-    enabled: t.enabled,
-    origins: [...new Set(origins)] as Origin[],
-  };
-  if (t.kind === 'animation') {
-    if (typeof t.animation !== 'string' || !NAME.test(t.animation)) return null;
-    return { ...base, kind: 'animation', animation: t.animation };
-  }
-  if (t.kind === 'effect') {
-    const e = t.effect as Record<string, unknown> | undefined;
-    const patch = cleanPatch(e?.patch ?? {});
-    if (!e || !patch || !int(e.durationS, 1, 3600)) return null;
-    if (typeof e.viewerColor !== 'boolean') return null;
-    if (!e.viewerColor && !Object.keys(patch).length) return null;
-    return {
-      ...base,
-      kind: 'effect',
-      effect: {
-        patch,
-        durationS: e.durationS as number,
-        viewerColor: e.viewerColor,
-      },
-    };
-  }
-  return null;
-}
-
-/** The saved settings over the defaults, field by field (a damaged field falls back, never the whole file). */
+/** The saved settings over the defaults, section by section (a damaged section falls back, never the whole file). */
 function mergeSettings(raw: unknown): DragonSettings {
   const s = fresh();
   if (!raw || typeof raw !== 'object') return s;
@@ -224,36 +187,34 @@ function mergeSettings(raw: unknown): DragonSettings {
     (typeof r.assetsDir === 'string' && isAbsolute(r.assetsDir))
   )
     s.assetsDir = r.assetsDir;
-  if (typeof r.idle === 'string' && NAME.test(r.idle)) s.idle = r.idle;
+  for (const k of ['idle', 'animation'] as const) {
+    const v = r[k];
+    if (typeof v === 'string' && NAME.test(v)) s[k] = v;
+  }
   if (r.fps && typeof r.fps === 'object')
     for (const [k, v] of Object.entries(r.fps))
       if (NAME.test(k) && int(v, 1, 60)) s.fps[k] = v as number;
-  for (const k of ['appearance', 'defaults'] as const) {
-    const p = cleanPatch(r[k]);
-    if (p) s[k] = { ...FACTORY, ...p };
-  }
-  if (int(r.transitionMs, 0, 5000)) s.transitionMs = r.transitionMs as number;
-  s.previewCam = cleanCam(r.previewCam) ?? s.previewCam;
   if (r.links && typeof r.links === 'object')
     for (const [k, v] of Object.entries(r.links)) {
       const l = cleanLink(v);
       if (NAME.test(k) && l) s.links[k] = l;
     }
-  s.webcamFrame = cleanFrame(r.webcamFrame, s.webcamFrame) ?? s.webcamFrame;
-  if (Array.isArray(r.triggers))
-    s.triggers = r.triggers
-      .map(cleanTrigger)
-      .filter((t): t is Trigger => t !== null);
+  s.look = cleanLook(r.look, s.look) ?? s.look;
+  s.frame = cleanFrame(r.frame, s.frame) ?? s.frame;
+  s.place = cleanPlace(r.place, s.place) ?? s.place;
+  s.auto = cleanAuto(r.auto, s.auto) ?? s.auto;
   return s;
 }
 
 export interface DragonRuntimeDeps {
   /** Studio's own origin (http://127.0.0.1:<port>). */
   origin: string;
-  /** Studio storage for this module (settings, source token, image cache, placeholders). */
+  /** Studio storage for this module (settings, source token, bake cache, placeholders). */
   dir: string;
   /** The OBS page files (apps/studio/server/dragon-player). */
   playerDir: string;
+  /** The shared reading / bake code (apps/studio/server/dragon-lab: folder.js, bake.js, prep.js). */
+  labDir: string;
 }
 
 type Layer = 'front' | 'back' | 'preview';
@@ -261,15 +222,26 @@ const PLAYER_FILES: Record<string, string> = {
   'player.html': 'text/html; charset=utf-8',
   'player.js': 'text/javascript; charset=utf-8',
   'model.js': 'text/javascript; charset=utf-8',
+  'render.js': 'text/javascript; charset=utf-8',
 };
 const MAX_BODY = 64 * 1024;
+/** Priority of a turn asked by an event or the button: before any spontaneous one. */
+const EVENT_PRIORITY = 5;
+
+export type BakeState =
+  | { state: 'baking'; step: string }
+  | { state: 'ready' }
+  | { state: 'error'; error: string };
 
 export class DragonRuntime {
   private readonly clients = new Map<ServerResponse, Layer>();
+  meta: BakeMeta | null = null;
   manifest: Manifest | null = null;
+  bake: BakeState = { state: 'baking', step: 'Démarrage…' };
   private loading: Promise<void> = Promise.resolve();
-  private scanning = 0;
   private saving: Promise<void> = Promise.resolve();
+  private autoTimer: ReturnType<typeof setTimeout> | null = null;
+  nextAutoAt: number | null = null;
   readonly director = new Director(() => this.broadcast());
 
   private constructor(
@@ -300,6 +272,7 @@ export class DragonRuntime {
     const r = new DragonRuntime(d, token, mergeSettings(raw));
     r.director.idle = r.settings.idle;
     void r.reload();
+    r.armAuto();
     return r;
   }
 
@@ -318,28 +291,44 @@ export class DragonRuntime {
     return join(this.d.dir, 'placeholders');
   }
 
-  /** Reads the folder again (« Recharger les assets ») and hands the new manifest to the pages. */
+  /** The webcam's rectangle in OBS for the current placement (where Antoni puts his webcam source). */
+  webcamRect() {
+    const k = this.settings.place.scale / 100;
+    const [, , w, h] = AUTHORED_CAM;
+    return {
+      x: this.settings.place.x,
+      y: this.settings.place.y,
+      w: round(w * k),
+      h: round(h * k),
+    };
+  }
+
+  /** Bakes the folder again if it changed (« Recharger ») and hands the result to the pages. */
   reload() {
     this.loading = this.loading.then(async () => {
-      this.scanning++;
+      this.bake = { state: 'baking', step: 'Lecture du dossier…' };
       try {
         let dir = this.settings.assetsDir;
         if (!dir) {
           dir = this.placeholdersDir;
-          if (!(await stat(join(dir, 'idle')).catch(() => null)))
-            await writePlaceholders(dir);
+          if (
+            !(await stat(join(dir, 'tete-dragon_0000.png')).catch(() => null))
+          )
+            await writePlaceholders(dir, AUTHORED_CAM);
         }
-        this.manifest = await scanAssets(
+        this.meta = await bakeFolder({
+          labDir: this.d.labDir,
           dir,
-          join(this.d.dir, 'cache'),
-          this.settings.fps,
-          this.settings.idle,
-        );
+          cacheDir: join(this.d.dir, 'bake'),
+          progress: (step) => (this.bake = { state: 'baking', step }),
+        });
+        this.manifest = this.toManifest(this.meta);
+        this.bake = { state: 'ready' };
       } catch (e) {
+        this.meta = null;
         this.manifest = null;
-        console.error('[dragon] scan failed', (e as Error).message);
-      } finally {
-        this.scanning--;
+        this.bake = { state: 'error', error: (e as Error).message };
+        console.error('[dragon] bake failed', (e as Error).message);
       }
       this.director.reset(
         this.manifest,
@@ -349,6 +338,19 @@ export class DragonRuntime {
       this.broadcast();
     });
     return this.loading;
+  }
+
+  private toManifest(meta: BakeMeta): Manifest {
+    const animations: Manifest['animations'] = {};
+    for (const [name, list] of Object.entries(meta.clips)) {
+      const fps = this.settings.fps[name] ?? DEFAULT_FPS;
+      animations[name] = {
+        frames: list.length,
+        fps,
+        durationMs: Math.round((list.length * 1000) / fps),
+      };
+    }
+    return { version: meta.key, animations, warnings: meta.checks };
   }
 
   private save() {
@@ -365,10 +367,11 @@ export class DragonRuntime {
 
   /** What every OBS page needs to draw the same frame at the same time. */
   pageState() {
+    const s = this.settings;
     return {
-      enabled: this.settings.enabled,
-      manifest: this.manifest?.version ?? null,
-      idle: this.settings.idle,
+      enabled: s.enabled,
+      bake: this.meta ? { key: this.meta.key } : null,
+      idle: s.idle,
       idleEpoch: this.director.idleEpoch,
       timeline: this.director.timeline.map(
         ({ name, startAt, endAt, resumeEpoch }) => ({
@@ -378,10 +381,15 @@ export class DragonRuntime {
           resumeEpoch,
         }),
       ),
-      appearance: this.director.appearance(this.settings.appearance),
-      transitionMs: this.settings.transitionMs,
-      previewCam: this.settings.previewCam,
-      webcamFrame: this.settings.webcamFrame,
+      fps: Object.fromEntries(
+        Object.entries(this.manifest?.animations ?? {}).map(([n, a]) => [
+          n,
+          a.fps,
+        ]),
+      ),
+      look: s.look,
+      frame: s.frame,
+      place: s.place,
       now: Date.now(),
     };
   }
@@ -392,22 +400,55 @@ export class DragonRuntime {
   }
 
   /**
-   * The one entry point of the triggers. Studio's tests pass `force` (no cooldown, even disabled); an outside source
-   * (channel points, extension) must be allowed on the trigger — none is wired today.
+   * A turn around the webcam. Never piled up: at most ONE event turn waits (a burst of follows gives one more turn,
+   * not ten) and it takes the place of a spontaneous turn not started yet; a spontaneous turn only starts when nothing
+   * plays or waits.
    */
-  fireTrigger(
-    id: string,
-    origin: Origin,
-    o: { force?: boolean; color?: unknown } = {},
-  ) {
+  rotate(by: string, priority: number) {
     if (!this.settings.enabled) return { error: 'disabled' as const };
-    const t = this.settings.triggers.find((x) => x.id === id);
-    if (!t) return { error: 'unknown_trigger' as const };
-    return this.director.fire(t, origin, o);
+    const name = this.settings.animation;
+    if (!this.manifest?.animations[name] || name === this.settings.idle)
+      return { error: 'unknown_animation' as const };
+    const tl = this.director.timeline;
+    if (priority === 0) {
+      if (tl.length) return { skipped: true as const };
+    } else {
+      // Not started yet (past the director's commit horizon): one event turn at most; a spontaneous one gives way.
+      const waiting = tl.filter((e) => e.startAt > Date.now() + LEAD_MS);
+      if (waiting.some((e) => e.priority > 0))
+        return { skipped: true as const };
+      if (waiting.length) this.director.finishCurrent();
+    }
+    return this.director.play(name, priority, by);
+  }
+
+  /** An alert started on stream (alerts runtime): a turn when its family is chosen. */
+  onAlert(family: string) {
+    if (this.settings.auto.events.includes(family as AlertFamily))
+      this.rotate(`twitch:${family}`, EVENT_PRIORITY);
+  }
+
+  /** The next spontaneous turn, at a random time between the two delays (re-armed by any change of its settings). */
+  private armAuto() {
+    if (this.autoTimer) clearTimeout(this.autoTimer);
+    this.autoTimer = null;
+    this.nextAutoAt = null;
+    const a = this.settings.auto;
+    if (!this.settings.enabled || !a.spontaneous) return;
+    const wait = (a.minS + Math.random() * (a.maxS - a.minS)) * 1000;
+    this.nextAutoAt = Date.now() + wait;
+    this.autoTimer = setTimeout(() => {
+      this.autoTimer = null;
+      this.rotate('spontane', 0);
+      this.armAuto();
+    }, wait);
+    this.autoTimer.unref?.();
   }
 
   stop() {
     this.director.stop();
+    if (this.autoTimer) clearTimeout(this.autoTimer);
+    this.autoTimer = null;
     for (const c of this.clients.keys()) c.end();
     this.clients.clear();
   }
@@ -471,24 +512,30 @@ export class DragonRuntime {
     }
     const s = this.settings;
     if (p === '/settings') {
-      const next = { ...s, fps: { ...s.fps } };
-      let rescan = false;
+      const next: DragonSettings = {
+        ...s,
+        fps: { ...s.fps },
+        links: { ...s.links },
+      };
+      let rebake = false;
       if ('enabled' in b) {
         if (typeof b.enabled !== 'boolean')
           return reply(400, { error: 'invalid_enabled' });
         next.enabled = b.enabled;
       }
-      if ('idle' in b) {
-        if (typeof b.idle !== 'string' || !NAME.test(b.idle))
-          return reply(400, { error: 'invalid_idle' });
-        next.idle = b.idle;
-      }
+      for (const k of ['idle', 'animation'] as const)
+        if (k in b) {
+          const v = b[k];
+          if (typeof v !== 'string' || !NAME.test(v))
+            return reply(400, { error: `invalid_${k}` });
+          next[k] = v;
+        }
       if ('assetsDir' in b) {
         const v = typeof b.assetsDir === 'string' ? b.assetsDir.trim() : null;
         if (v !== null && (!isAbsolute(v) || v.length > 260))
           return reply(400, { error: 'invalid_assets_dir' });
         next.assetsDir = v || null;
-        rescan = true;
+        rebake = true;
       }
       if ('fps' in b) {
         const f = b.fps as Record<string, unknown>;
@@ -499,150 +546,94 @@ export class DragonRuntime {
             return reply(400, { error: 'invalid_fps' });
           next.fps[k] = v as number;
         }
-        rescan = true;
-      }
-      if ('appearance' in b) {
-        const patch = cleanPatch(b.appearance);
-        if (!patch) return reply(400, { error: 'invalid_appearance' });
-        next.appearance = { ...s.appearance, ...patch };
-      }
-      if ('transitionMs' in b) {
-        if (!int(b.transitionMs, 0, 5000))
-          return reply(400, { error: 'invalid_transition' });
-        next.transitionMs = b.transitionMs as number;
       }
       if ('links' in b) {
         const all = b.links as Record<string, unknown>;
         if (!all || typeof all !== 'object')
           return reply(400, { error: 'invalid_links' });
-        next.links = { ...s.links };
         for (const [k, v] of Object.entries(all)) {
-          if (!NAME.test(k)) return reply(400, { error: 'invalid_links' });
-          if (v === null) {
-            delete next.links[k];
-            continue;
-          }
           const l = cleanLink(v);
-          if (!l) return reply(400, { error: 'invalid_links' });
+          if (!NAME.test(k) || !l)
+            return reply(400, { error: 'invalid_links' });
           next.links[k] = l;
         }
       }
-      if ('previewCam' in b) {
-        const cam = cleanCam(b.previewCam);
-        if (!cam) return reply(400, { error: 'invalid_preview_cam' });
-        next.previewCam = cam;
+      if ('look' in b) {
+        const v = cleanLook(b.look, s.look);
+        if (!v) return reply(400, { error: 'invalid_look' });
+        next.look = v;
       }
-      if ('webcamFrame' in b) {
-        const f = cleanFrame(b.webcamFrame, s.webcamFrame);
-        if (!f) return reply(400, { error: 'invalid_webcam_frame' });
-        next.webcamFrame = f;
+      if ('frame' in b) {
+        const v = cleanFrame(b.frame, s.frame);
+        if (!v) return reply(400, { error: 'invalid_frame' });
+        next.frame = v;
+      }
+      if ('place' in b) {
+        const v = cleanPlace(b.place, s.place);
+        if (!v) return reply(400, { error: 'invalid_place' });
+        next.place = v;
+      }
+      if ('auto' in b) {
+        const v = cleanAuto(b.auto, s.auto);
+        if (!v) return reply(400, { error: 'invalid_auto' });
+        next.auto = v;
       }
       this.settings = next;
-      if (!next.enabled) {
-        this.director.stopAnimations();
-        this.director.stopEffects();
-      }
+      if (!next.enabled) this.director.stopAnimations();
+      if (next.enabled !== s.enabled || next.auto !== s.auto) this.armAuto();
       await this.save();
-      if (rescan || next.idle !== s.idle) await this.reload();
+      if (rebake) await this.reload();
       else {
+        if (this.meta) this.manifest = this.toManifest(this.meta);
         this.director.reset(this.manifest, next.idle, next.links);
         this.broadcast();
       }
-      return reply(200, this.state());
-    }
-    if (p === '/defaults') {
-      if (b.action === 'save') s.defaults = { ...s.appearance };
-      else if (b.action === 'restore') s.appearance = { ...s.defaults };
-      else if (b.action === 'factory') {
-        s.appearance = { ...FACTORY };
-        s.defaults = { ...FACTORY };
-      } else return reply(400, { error: 'invalid_action' });
-      await this.save();
-      this.broadcast();
       return reply(200, this.state());
     }
     if (p === '/reload') {
       await this.reload();
       return reply(200, this.state());
     }
-    if (p === '/play') {
-      if (!s.enabled) return reply(409, { error: 'disabled' });
-      const out = this.director.play(String(b.animation ?? ''), 0, 'studio');
+    if (p === '/rotate') {
+      const out = this.rotate('studio', EVENT_PRIORITY);
       if ('error' in out) return reply(409, out);
       return reply(200, { ...out, state: this.state() });
     }
     if (p === '/stop') {
       if (b.what === 'finish') this.director.finishCurrent();
-      if (b.what === 'animations' || b.what === 'all')
-        this.director.stopAnimations();
-      if (b.what === 'effects' || b.what === 'all') this.director.stopEffects();
+      if (b.what === 'animations') this.director.stopAnimations();
       return reply(200, this.state());
-    }
-    if (p === '/triggers') {
-      if (!Array.isArray(b.triggers) || b.triggers.length > 50)
-        return reply(400, { error: 'invalid_triggers' });
-      const list = b.triggers.map(cleanTrigger);
-      const ids = new Set(list.map((t) => t?.id));
-      if (list.some((t) => !t) || ids.size !== list.length)
-        return reply(400, { error: 'invalid_triggers' });
-      s.triggers = list as Trigger[];
-      await this.save();
-      return reply(200, this.state());
-    }
-    if (p === '/trigger') {
-      const out = this.fireTrigger(String(b.id ?? ''), 'studio', {
-        force: true,
-        color: b.color,
-      });
-      if ('error' in out) return reply(409, out);
-      return reply(200, { ...out, state: this.state() });
     }
     reply(404, { error: 'not_found' });
   }
 
-  /** Studio's view: settings, the assets read, what plays, what waits, the connected sources. */
+  /** Studio's view: settings, the bake, what plays, what waits, the connected sources, the webcam's place in OBS. */
   state() {
-    const m = this.manifest;
     const count = (l: Layer) =>
       [...this.clients.values()].filter((x) => x === l).length;
-    const dir = this.director;
+    const m = this.meta;
     return {
       urls: this.urls(),
       settings: this.settings,
+      bake: {
+        ...this.bake,
+        key: m?.key ?? null,
+        counts: m?.counts ?? null,
+        checks: m?.checks ?? [],
+        animations: Object.entries(this.manifest?.animations ?? {}).map(
+          ([name, a]) => ({ name, ...a }),
+        ),
+      },
       assets: {
         dir: this.settings.assetsDir ?? this.placeholdersDir,
         placeholders: !this.settings.assetsDir,
-        scanning: this.scanning > 0,
-        version: m?.version ?? null,
-        canvas: m?.canvas ?? null,
-        warnings: m?.warnings ?? [],
-        images: m ? Object.keys(m.images).length : 0,
-        animations: m
-          ? Object.entries(m.animations).map(([name, a]) => ({
-              name,
-              frames: a.frames,
-              fps: a.fps,
-              durationMs: a.durationMs,
-              layers: Object.keys(a.layers),
-            }))
-          : [],
       },
       status: {
         now: Date.now(),
-        timeline: dir.timeline,
-        effects: dir.active.map(({ patch, endAt, by }) => ({
-          patch,
-          endAt,
-          by,
-        })),
-        pending: dir.pending.map(({ patch, durationMs, by }) => ({
-          patch,
-          durationMs,
-          by,
-        })),
-        cooldowns: Object.fromEntries(dir.cooldowns),
-        appearance: dir.appearance(this.settings.appearance),
+        timeline: this.director.timeline,
+        nextAutoAt: this.nextAutoAt,
       },
+      webcam: this.webcamRect(),
       sources: { front: count('front'), back: count('back') },
     };
   }
@@ -667,7 +658,7 @@ export class DragonRuntime {
         'content-type': PLAYER_FILES[name]!,
         'cache-control': 'no-store',
         'content-security-policy':
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'self' http://127.0.0.1:*",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self' http://127.0.0.1:*",
       });
       return res.end(data);
     }
@@ -688,33 +679,28 @@ export class DragonRuntime {
       res.on('close', () => this.clients.delete(res));
       return;
     }
-    if (name === 'manifest') {
-      const m = this.manifest;
-      return reply(
-        200,
-        m
-          ? {
-              version: m.version,
-              canvas: m.canvas,
-              images: m.images,
-              animations: m.animations,
-            }
-          : null,
-      );
-    }
-    const img = /^img\/([a-f0-9]{20})\.png$/.exec(name);
-    if (img && this.manifest?.images[img[1]!]) {
-      try {
-        const data = await readFile(join(this.d.dir, 'cache', `${img[1]}.png`));
-        // Content-addressed: the same id is always the same image.
-        res.writeHead(200, {
-          'content-type': 'image/png',
-          'cache-control': 'private, max-age=31536000, immutable',
-        });
-        return res.end(data);
-      } catch {
-        /* fall through */
-      }
+    // The baked data of the current export only (its key is in the page state).
+    const bin = /^bake\/([a-f0-9]{16})\/(meta\.json|([a-z]{2})\.bin)$/.exec(
+      name,
+    );
+    if (
+      bin &&
+      bin[1] === this.meta?.key &&
+      (!bin[3] || (ARRAY_NAMES as readonly string[]).includes(bin[3]))
+    ) {
+      const file = join(this.d.dir, 'bake', bin[1]!, bin[2]!);
+      const ok = await stat(file).catch(() => null);
+      if (!ok) return reply(404, { error: 'not_found' });
+      res.writeHead(200, {
+        'content-type': bin[3]
+          ? 'application/octet-stream'
+          : 'application/json',
+        ...(bin[3] ? { 'content-encoding': 'gzip' } : {}),
+        'content-length': ok.size,
+        'cache-control': 'no-store',
+      });
+      createReadStream(file).pipe(res);
+      return;
     }
     reply(404, { error: 'not_found' });
   }

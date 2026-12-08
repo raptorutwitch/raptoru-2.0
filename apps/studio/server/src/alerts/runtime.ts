@@ -102,6 +102,8 @@ export interface AlertsRuntimeDeps {
   };
   /** Real StreamElements donations (se-tips.ts): its own mode, connection and journal under /api/alerts/se. */
   se?: SeTipsLink;
+  /** An alert has started on the OBS source (Core accepted its « started » report): its family (the Dragon listens). */
+  onAlertStarted?: (family: string) => void;
   /**
    * Which Core holds the queue (§ 22): the Lab Core (/v1/lab/alerts, default) or the production Core of the paired
    * Studio (/v1/studio/alerts). Same service, same sub-paths: only the base and the client change.
@@ -651,7 +653,15 @@ export class AlertsRuntime {
     };
     if (typeof body.error === 'string') report.error = body.error.slice(0, 200);
     if (typeof body.family === 'string') report.family = body.family; // Core checks it against the alert
-    return this.d.core(`${this.base}/items/${id}/ack`, report);
+    return this.d.core(`${this.base}/items/${id}/ack`, report).then((r) => {
+      if (body.event === 'started' && typeof body.family === 'string')
+        try {
+          this.d.onAlertStarted?.(body.family);
+        } catch {
+          /* a listener never fails the report */
+        }
+      return r;
+    });
   }
 
   private async serveMedia(

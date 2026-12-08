@@ -8,22 +8,13 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
-> **28/11/2026 — Dragon Overlay** (demande d'Antoni) : nouveau module **Studio seul** (aucun Core, aucune migration,
-> rien de Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) : specs d'export données à Antoni, 2 sources OBS, couleur et
-> effets, animations, déclencheurs préparés **non branchés**, raccords d'animation (entrée / reprise). Testé en local ;
-> **ni publié ni installé** : la release de Studio attend la demande d'Antoni. Phase en cours : **Dragon Visual Lab**
-> (§ 7 du doc ; `Worktrees\Dragon Visual Lab.cmd`) — **08/12 : Idle = H3 retenu par Antoni ; sa rotation autour de
-> la webcam (4 séquences avant / arrière, 62 frames) est lue par le Lab**, onglet « Rotation » : rotation seule, Idle →
-> rotation → Idle (entrée 0, reprise 1), profondeurs séparées. Incident 08/12 corrigé (ancienne fenêtre du Lab qui
-> mélangeait `Rotation-*-corps` au corps de l'Idle ; § 1.1). 08/12 suite : bouton « Recharger les assets » ; yeux
-> `couleur-yeux` placés à la profondeur du trait qui les entoure, couleur du PNG (§ 1.1) ; onglet **DA finale** F1–F3
-> (entre V07 et V08, depuis son preset ; F1 = rendu de la Rotation) ; cadence 12/15/24/30 mesurée (30 recommandé,
-> § 7.4 bis) ; cadre webcam préparé (Lab + réglages `webcamFrame` du module, § 7.6). 08/12 soir : onglets
-> **Atelier / Couleurs / Cadre webcam** (§ 7.7 : placement et étude de cohérence → webcam liée pour OBS ; repère le
-> long du corps ; 14 traitements de couleur ; 15 cadres ; combinaisons en presets) ; puis C15–C22 « intérieur »
-> (trait et halo unis blancs, couleurs profondes, vagues de couleur le long du corps, § 7.7 bis). Suite : choix artistique
-> d'Antoni, puis portage du rendu dans les pages OBS (§ 7.5). Lab dans Edge ou Chrome.
-> Branche locale `feat/dragon-overlay` (worktree `agent`).
+> **08/12/2026 — Dragon Overlay en service local** (module **Studio seul** : ni Core, ni migration, ni récompense
+> Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10 : DA finale à deux couleurs et cadre webcam (néon fin +
+> dégradé tournant) portés dans les deux sources OBS (WebGL, précalcul une fois par export, 30 i/s, 2–6 % GPU mesurés
+> sur ses vrais assets) ; rotation sur les alertes choisies, bouton de test, rotation spontanée, sans empilement.
+> Installation OBS : § 10.1. **Pas encore vu dans le vrai OBS** ; Studio installable construit localement (non
+> publié : release sur demande d'Antoni). Ensuite : son retour en OBS, puis personnalisation viewers (point de chaîne,
+> extension) sur GO. Le Dragon Visual Lab (§ 7) reste l'outil d'exploration.
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
 >

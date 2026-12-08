@@ -1214,6 +1214,8 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
           origin: `http://${host}:${port}`,
           dir: join(paths.runtimeDir, 'alerts'),
           se: se ?? undefined,
+          // Dragon Overlay: an alert that starts on stream may turn the dragon around the webcam (its own settings).
+          onAlertStarted: (family) => dragonRef?.onAlert(family),
           // Real Twitch events ride on the Lab chat adapter (created below): its state, and a restart on a new mode.
           // Production profile (lot 9): the production bot's reception, reported to the main Core (read only).
           twitch:
@@ -1653,6 +1655,7 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
       origin: `http://${host}:${port}`,
       dir: join(paths.runtimeDir, 'dragon'),
       playerDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-player'),
+      labDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-lab'),
     })),
     // Chaos V2: the native engine (separate process, started on the page's first call). Absent from a package that
     // does not ship it (the page says so); its configuration and presets live per profile (labModuleDir).

@@ -1,10 +1,10 @@
 # Dragon Overlay : le dragon fantôme autour de la webcam
 
-**État au 08/12/2026 : module développé et testé en local, raccords d'animation livrés, Dragon Visual Lab (§ 7) ;
-DA retenue par Antoni : Idle en H3, rotation autour de la webcam plus spectrale (§ 9), lue par le Lab ; rien publié.** Module de Studio uniquement : ni Core, ni Twitch,
-ni extension, ni migration. Antoni fait la direction artistique et les assets ; le module les lit sans modification de
-code. Visible dans Studio après la prochaine release de Studio (sur demande d'Antoni). Aucune récompense Twitch n'est
-créée ni branchée. Prochaine étape : porter ce rendu dans les deux pages OBS (§ 7.5).
+**État au 08/12/2026 : rendu final porté dans le module Studio et dans les deux sources OBS (§ 10) ; rotation sur les
+alertes Twitch choisies, sur le bouton et au hasard ; testé en local (automatique + rendu réel de ses assets dans Edge
+sans écran) ; pas encore vu dans le vrai OBS.** Module de Studio uniquement : ni Core, ni migration, ni récompense
+Twitch. Antoni fait la direction artistique et les assets ; le module les lit sans modification de code. La
+personnalisation par les viewers (point de chaîne, extension) viendra après la mise en service dans OBS.
 
 ## 1. Spécifications d'export (pour Antoni)
 
@@ -15,7 +15,7 @@ créée ni branchée. Prochaine étape : porter ce rendu dans les deux pages OBS
 | Cadence            | **24 i/s** ; exporter toutes les frames, même tenues (gratuites). Une cadence par animation (réglable dans Studio, 1–60).                                                                       |
 | Calques            | `tete` (devant la webcam), `corps` (derrière), `queue` (devant). Optionnels : `tete-fixe`, `corps-fixe`, `queue-fixe` = détails jamais recolorés (yeux…), dessinés au-dessus de leur source.    |
 | Nommage            | Le fichier commence par `tete`, `corps` ou `queue` et finit par `_<numéro>.png` (`tete_0000.png`, `tete-dragon_0000.png`, `tête-fixe_0001.png`). Accents et majuscules acceptés.                |
-| Dossier            | Un sous-dossier par animation, dans le dossier choisi dans Studio (Antoni : `Documents\Twitch\Overlay\Dragon Bellaphone`). `idle\` = l'Idle. Le nom du dossier = le nom dans Studio.            |
+| Dossier            | Un sous-dossier par animation, dans le dossier choisi dans Studio. `idle\` = l'Idle. Le nom du dossier = le nom dans Studio.                                                                    |
 | Couleurs           | **Niveaux de gris** : blanc = 100 % de la couleur choisie, gris = plus sombre, noir = reste noir. L'alpha fait la transparence. **Pas de glow peint** (Studio le génère).                       |
 | Première, dernière | Animation ponctuelle : 1ʳᵉ et dernière frame = la pose de l'Idle, sur les 3 calques. Idle animé : boucle sans répéter la 1ʳᵉ frame. Même nombre de frames pour les 3 calques ; ≤ 6 s conseillé. |
 
@@ -27,7 +27,7 @@ celui de l'Idle fait ignorer l'animation (avertissement).
 Constats sur les exports du 28/11 (lus sans rien modifier) :
 
 - Premier export (03:25) : le trait gris de construction était présent dans les trois calques ; il a disparu des
-  calques du dossier After Effects (`Documents\Projet After\Raptor\Overlay 2026\Dragon Bellaphone`).
+  calques de son dossier After Effects.
 - Calques d'After Effects : trait `*-dragon_####` (noir), aplats `couleur-*_####` (#7DEDE3), 48 frames ; le trait est
   recoloré #57A3A8 et l'**œil blanc #F4F4F4 n'existe que dans le rendu AE** (aucun calque). Pour le module : exporter
   l'œil comme calque à part (`tete-fixe_####`, jamais recoloré) ; le Lab le reprend du rendu AE en attendant.
@@ -98,90 +98,79 @@ Constats sur l'export de la rotation du 08/12 (lu sans rien modifier, dossier Af
   (message « relance Dragon Visual Lab.cmd ») et des séquences de longueurs différentes ; le lanceur arrête un ancien
   Lab avant de démarrer.
 
-## 2. Architecture
+## 2. Architecture (08/12 : rendu final)
 
-- **Deux sources Navigateur OBS** servies par Studio, 1920 × 1080 en 0,0 : `…/dragon/player.html?layer=back` (corps)
-  **sous** la webcam, `?layer=front` (queue puis tête) **au-dessus**. Conseil OBS : une scène imbriquée « Webcam
-  Dragon » (avant, webcam, arrière) placée dans les scènes ; « Arrêter la source quand elle n'est pas visible »
-  décoché (sinon rechargement à chaque apparition).
+- **Deux sources Navigateur OBS** servies par Studio, 1920 × 1080 en 0,0 : `…/dragon/player.html?layer=back` (corps
+  et ce qui passe derrière) **sous** la webcam, `?layer=front` (tête, queue, ce qui passe devant, **cadre webcam**)
+  **au-dessus**. Installation exacte : § 10.
 - **Hôte `localhost:<port>`** (et non `127.0.0.1`) : le navigateur d'OBS limite à 6 connexions par hôte et les flux
-  des autres overlays les occupent déjà sur `127.0.0.1` (incident du 22/11). L'hôte distinct donne au dragon sa propre
-  réserve : il n'affame pas les autres overlays et n'attend pas derrière eux. Les deux hôtes sont acceptés.
+  des autres overlays les occupent déjà sur `127.0.0.1` (incident du 22/11). Les deux hôtes sont acceptés.
+- **Précalcul une fois par export** (`src/dragon/baked.ts` + `dragon-lab/bake.js`, mêmes calculs que le Lab,
+  `prep.js`) : chaque PNG du dossier (lu, jamais écrit ; décodeur `png.ts`, entrelacé compris) devient des atlas
+  recadrés sur la boîte visible + 64 px de portée du halo (trait et aplat pleine résolution, cartes floues et
+  distances en demi-résolution, œil à part), plus une couche par frame en quart de résolution (distance signée au
+  dragon entier, part du halo devant, union floue, repère le long du corps). Cache `runtimeDir/dragon/bake/<clé>`
+  (clé = version du précalcul + chemin, taille et date de chaque PNG), fichiers gzip servis tels quels ; seul le
+  précalcul courant est gardé. Sur son dossier : 21 s la première fois (la boucle d'événements respire entre les
+  étapes), 165 Mo, puis lecture du cache.
 - **Studio décide, les pages dessinent** (`apps/studio/server/src/dragon/`) :
-  - `assets.ts` lit le dossier : chaque image distincte (par contenu) est copiée une fois dans
-    `runtimeDir/dragon/cache` et sa boîte visible mesurée (décodeur PNG minimal, sans dépendance). Le manifeste liste
-    les animations, et par calque l'image de chaque frame. L'Idle est lu en premier : son canevas est la référence.
-  - `director.ts` tient une **frise datée** (horloge du PC) : l'animation qui joue, la file, l'époque de l'Idle. Une
-    animation démarre au plus tôt 150 ms après la demande (le temps que les deux sources la reçoivent), sur son
-    **raccord** (§ 8). Aucune animation n'en coupe une autre : la priorité ordonne la file ; « Finir proprement » vide
-    la file sans couper, seul « Couper » interrompt. Les effets temporaires surchargent l'apparence jusqu'à expiration ; deux effets de la
-    même famille (couleur/teinte/arc-en-ciel, glow, luminosité, opacité) ne se mélangent pas, le suivant attend.
-    Cooldown par déclencheur. Un seul minuteur, réarmé sur la prochaine fin.
-  - `runtime.ts` : réglages (`runtimeDir/dragon/settings.json`, écriture atomique, champ abîmé = valeur par défaut),
-    jeton des sources (`source-token`), API de l'écran (`/api/dragon/*`, même hôte + en-tête Studio), pages OBS
-    (`/dragon/*`, jeton), flux SSE : à chaque connexion la page reçoit **tout l'état** (resynchronisation après un
-    rechargement OBS ou un redémarrage de Studio ; le navigateur se reconnecte seul).
-- **Page OBS** (`apps/studio/server/dragon-player/`) : précharge toutes les images de sa source (seule la boîte visible
-  reste en mémoire, `createImageBitmap` recadré), puis bascule d'un coup (jamais de frame manquante). Chaque page
-  calcule sa frame depuis la frise et l'horloge : les deux sources affichent la même frame. L'Idle et les animations
-  sont dessinés dans le même canvas : passer de l'un à l'autre n'est que la frame suivante. Ne redessine que si les
-  images changent (frames tenues ignorées). Boucle d'animation seulement pendant une animation, un Idle animé ou une
-  transition ; sinon rien ne tourne. `model.js` (pur, testé) : frame à un instant, matrice de couleur, glow.
-- **Couleur** : une matrice `feColorMatrix` (teinte × rotation de teinte × saturation × luminosité, formules CSS) sur
-  le canvas des calques recolorés, puis le glow (`drop-shadow` × 2, couleur propre ou celle du dragon). Arc-en-ciel =
-  animation CSS `hue-rotate` (une teinte grise devient vive pour pouvoir tourner). Opacité sur la source entière.
-  Transitions : interpolation de tous les paramètres sur la durée réglée. La webcam n'est jamais touchée (autre source).
+  - `director.ts` (inchangé) : **frise datée** (horloge du PC), file, priorités, **raccords** (§ 8 ; rotation par
+    défaut : entrée 0, reprise 1). Aucune animation n'en coupe une autre ; « Finir proprement » vide la file ;
+    « Couper » interrompt.
+  - `runtime.ts` : réglages (`settings.json`, écriture atomique, section abîmée = défaut) : `look` (couleur 1, couleur
+    2, trait, vitesse de pulsation), `frame` (actif, épaisseur, intensité, vitesse), `place` (coin haut-gauche de la
+    webcam dans OBS et échelle), `auto` (familles d'alertes, rotation spontanée min/max). API `/api/dragon/*` (même
+    hôte + en-tête Studio), pages et précalcul `/dragon/*` (jeton), flux SSE : **tout l'état** à chaque connexion.
+  - **Rotations** : une alerte qui **démarre à l'écran** (rapport « started » accepté par le Core, source Alertes de
+    Studio) d'une famille cochée → rotation, priorité 5 ; bouton de test, priorité 5 ; spontanée au hasard entre min
+    et max, priorité 0, seulement quand rien ne joue ni n'attend. **Pas d'empilement** : au plus une rotation
+    d'événement en attente (une rafale de follows = une rotation de plus) ; elle prend la place d'une spontanée pas
+    encore commencée. Sans son.
+- **Pages OBS** (`dragon-player/` : `player.js`, `model.js` pur et testé, `render.js` WebGL2) : chargent une fois sur
+  le GPU les seuls atlas de leur source (avant ≈ 110 Mo, arrière ≈ 140 Mo), puis dessinent **une frame par pas de 30
+  i/s de l'horloge commune** : les deux sources calculent la même frame au même instant. Rien n'est alloué par frame ;
+  un seul quad par passe, limité à la boîte du dessin placé (plus la portée du halo et du cadre). Shader de la DA
+  finale : § 10.2. Contexte perdu → la page se recharge seule.
 
 ## 3. Écran Studio (Modules › Effets & mise en scène › Dragon)
 
-Aperçu = la vraie page OBS (`?layer=preview` : arrière, webcam fictive, avant ; la webcam fictive se place dans
-Réglages › Aperçu). Interrupteur Actif/Désactivé (fondu, puis plus rien dessiné). Apparence : couleur, teinte,
-saturation, luminosité, opacité, glow et sa couleur, arc-en-ciel et sa vitesse, durée de transition, « Rétablir le
-défaut », « Enregistrer comme défaut », réglages d'usine. Animations : un bouton par animation, « Finir proprement »,
-« Couper », « Arrêter les effets », état (en cours, « attend son raccord : frame N », file, effets et temps restant).
-Réglages : URL des deux sources (copier, état de connexion), dossier d'assets, recharger, cadence et raccords par
-animation, choix de l'Idle, avertissements.
+À droite : **Couleurs** (couleur 1, couleur 2, trait et halo, vitesse de pulsation) et **Cadre webcam** (interrupteur,
+épaisseur, intensité, vitesse du dégradé) : les sources suivent en direct. Sous l'aperçu : « Lancer une rotation
+(test) », « Finir proprement », « Couper », l'état (Idle, rotation en cours et son origine, attente sur raccord,
+prochaine spontanée) ; **Rotation autour de la webcam** : familles d'alertes (Follow, Abonnement, Bits, Don, Raid),
+rotation spontanée (interrupteur, délais en minutes). **Aperçu fermé par défaut** (il dessine le dragon une troisième
+fois ; à fermer pendant le live). Réglages : URL des deux sources (copier, état de connexion) et la place exacte de la
+webcam dans OBS, **Placement** (gauche, haut, échelle), **Assets** (dossier, Recharger, état du précalcul, cadence et
+raccords par animation, contrôles du précalcul). Studio est une application de bureau : pas d'équivalent mobile.
 
-## 4. Déclencheurs (préparés, rien de branché)
+## 4. Déclencheurs
 
-Un déclencheur = animation **ou** effet temporaire (couleur du viewer « rouge » / « #ff0000 », couleur fixe,
-arc-en-ciel, glow, opacité) avec durée, cooldown, priorité (0–10), actif/inactif et **sources prévues** (points de
-chaîne, extension). Studio peut toujours les tester (sans cooldown). Deux exemples inactifs à la première installation.
-
-Brancher une source plus tard = appeler `DragonRuntime.fireTrigger(id, 'channel_points' | 'extension', { color })`
-depuis le relais concerné (ex. l'exécuteur des points de chaîne de Studio). Refus prévus : `disabled`,
-`unknown_trigger`, `origin_not_allowed` (source non cochée), `trigger_disabled`, `cooldown` (+ `retryInS`),
-`queue_full`, `invalid_color`. Créer une récompense Twitch ou ouvrir à l'extension : GO d'Antoni.
+Branchés : alertes de Studio (familles cochées), bouton, spontané (§ 2). Le moteur d'effets temporaires et de
+déclencheurs par source de `director.ts` reste en place pour la suite (points de chaîne, extension : sur GO
+d'Antoni, après la mise en service dans OBS) ; il n'est pas exposé dans l'écran.
 
 ## 5. Tests et mesures (module)
 
-- `apps/studio/server/test/dragon.test.ts` (13 tests) : boîte visible et noms de fichiers, manifeste (images
-  partagées, canevas refusé, nom invalide, version stable), frise (délai, file, priorité, alignement sur l'Idle animé,
-  interruption), **raccords** (l'exemple d'Antoni : frame 17 → attente de la frame 1, reprise sur 10, enchaînement,
-  fin propre), effets (familles, attente, expiration), déclencheurs (cooldown, sources, couleur du viewer), API (jeton,
-  en-tête, persistance après redémarrage, flux SSE initial puis changements), modèle de la page.
-- `apps/studio/server/test/dragon-lab.test.ts` (10 tests) : transparence d'un seul objet exacte (§ 7.3), défauts de la
-  version naïve, distances, flous, partage du halo, look par animation (§ 9 : look de l'Idle exact sur la 1ʳᵉ et la
-  dernière frame quelles que soient les rampes, montée / palier / descente, sens de l'évolution).
-- Raccords vérifiés dans le vrai écran Studio (navigateur sans écran) : réglés depuis Réglages, « attend son raccord :
-  frame 1 de l'Idle, départ dans 2,1 s », frames de la page OBS Idle 0 → animation 0 … → Idle 10, « Finir proprement ».
-- Vérifié dans Chromium sans écran (28/11) avec le premier export d'Antoni (147 PNG → 38 images distinctes) :
-  superposition corps/webcam/tête-queue, sources avant et arrière synchronisées, couleur, glow, arc-en-ciel,
-  désactivation, écran Studio (lecture, couleur, glow, test de déclencheur, ajout/suppression, rétablir).
-  - Aucune frame vide pendant Idle → animation → Idle (90 frames observées).
-  - Idle fixe : 0 ms de fil principal sur 10 s. Idle animé à 24 i/s : ≈ 1,8 % d'un cœur (rendu logiciel sans GPU,
-    donc majoré), tas JS 0,9 Mo.
-- **Non vérifié ici** : le vrai OBS (coût GPU par source dans « Statistiques », synchronisation à l'écran, hôte
-  `localhost`) — à faire par Antoni après la release de Studio.
+- `apps/studio/server/test/dragon.test.ts` (13 tests) : décodeur PNG (simple et Adam7), précalcul des placeholders
+  puis lecture du cache, frise / raccords / effets / déclencheurs du directeur, API (jeton, en-tête, précalcul servi en
+  gzip, réglages refusés champ par champ, persistance après redémarrage, flux SSE), **rotations** (familles, rafale
+  sans empilement, spontanée seulement au repos, l'événement remplace une spontanée pas commencée, désactivé), modèle
+  de la page (frame à l'instant, pas de 30 i/s, placement commun, état de frame).
+- `test/alerts-studio.test.ts` : le dragon n'est prévenu qu'une fois le « started » accepté par le Core.
+- `test/dragon-lab.test.ts` (15 tests) : maths du Lab partagées par le précalcul.
+- **Rendu réel de ses assets** (08/12, Edge sans écran, GPU réel ANGLE D3D11, son dossier en lecture seule) :
+  aperçu Idle et rotation (occlusion devant / derrière la webcam juste), sources avant et arrière seules (alpha
+  prémultiplié). Les deux sources ensemble : 30 dessins/s chacune, **2 à 6 % du GPU 3D** (RTX 3070), **≈ 380 Mo** de
+  mémoire graphique pour le navigateur (deux pages). Première image 0,35 s après l'ouverture (cache chaud).
+- Écran Studio rendu contre le vrai module (harnais temporaire) : réglages, panneau, rotation, curseur en direct,
+  rotation spontanée armée.
+- **Non vérifié ici** : le vrai OBS (statistiques, synchronisation à l'écran, OBS + Overwatch). À faire par Antoni.
 
 ## 6. Reste à faire
 
-- Antoni corrige l'export de la rotation (§ 1.1) et, s'il le souhaite, exporte l'œil en calque ; il règle l'évolution
-  spectrale et les raccords dans l'onglet Rotation du Lab (« Enregistrer ces réglages »).
-- Porter le rendu (Idle H3, look par animation, séquences avant / arrière) dans les pages OBS (§ 7.5).
-- Essai dans le vrai OBS par Antoni (après une release de Studio demandée par lui), puis ses vrais assets (œil en
-  calque `tete-fixe`, chaque aplat seul dans son calque).
-- Brancher les points de chaîne et l'extension (sur GO d'Antoni : récompenses, règles, prix).
+- Essai dans le vrai OBS par Antoni (§ 10.1) après installation de Studio, puis réglage fin (couleurs, cadre,
+  vitesse) et retour artistique.
+- Personnalisation par les viewers (point de chaîne, extension) : après la mise en service, sur GO d'Antoni.
 
 ## 7. Dragon Visual Lab (expérimentation artistique, temporaire)
 
@@ -400,9 +389,7 @@ glissent le long du corps comme un masque animé, pas un reflet posé sur un apl
 
 ### 7.5 Intégration après le choix d'Antoni
 
-Porter le shader retenu dans les pages OBS (WebGL, une passe par source), précalculer les cartes dans Studio au
-chargement des assets (même code que `prep.js`), donner à la source ARRIÈRE la couverture de l'AVANT (même frame),
-ajouter le cadre à la source AVANT. Un traitement non retenu ne part pas en OBS.
+Fait le 08/12 : § 2 et § 10.
 
 ## 8. Raccords d'animation
 
@@ -437,3 +424,35 @@ descente))` (`dragon-lab/prep.js`, testé) : `lookWeight` vaut 0 sur la 1ʳᵉ e
   d'un panneau utilisent les mêmes réglages.
 - Portage OBS (§ 7.5) : les réglages de l'évolution vont avec ceux de l'animation (comme ses raccords), le calcul est le
   même code.
+
+## 10. Mise en service dans OBS (08/12)
+
+### 10.1 Installation (Antoni)
+
+1. Studio › Dragon › Réglages › **Assets** : coller le chemin complet de son dossier After Effects, « Utiliser ». Le
+   précalcul prend ≈ 20 s la première fois (état sous l'aperçu), puis il est relu depuis le cache.
+2. Réglages › **Placement** : la place voulue de la webcam (coin haut-gauche, échelle ; 100 % = 1022 × 575, la taille
+   pour laquelle l'animation est dessinée). Réglages › Sources OBS affiche la position et la taille exactes à donner
+   à la webcam.
+3. Dans OBS, dans la scène de la webcam, de haut en bas :
+   - « Dragon — avant » : source **Navigateur**, URL « Avant » copiée depuis Studio, largeur **1920**, hauteur
+     **1080**, position **0, 0**, sans redimensionnement ;
+   - la **webcam** : Transformer › Modifier la transformation : position et taille de la boîte englobante données par
+     Studio (avec une échelle de 100 % : 456, 321 et 1022 × 575) ;
+   - « Dragon — arrière » : même chose avec l'URL « Arrière ».
+4. Pour les deux sources navigateur : décocher « Arrêter la source quand elle n'est pas visible » et « Rafraîchir le
+   navigateur quand la scène devient active ». Optionnel : « Utiliser une fréquence d'images personnalisée » à 30.
+5. Test : Studio › « Lancer une rotation (test) », ou une alerte de test depuis l'écran Alertes.
+
+Les deux sources ne se règlent jamais séparément : tout placement passe par Studio (dragon, cadre et webcam bougent
+ensemble). Le cadre webcam se désactive sans toucher au dragon.
+
+### 10.2 DA finale portée (F1 + C22 à deux couleurs)
+
+Deux couleurs libres (OKLab) : dégradé intérieur très diffus le long du corps et vagues de couleur qui passent de
+l'une à l'autre (le déplacement chromatique et la pulsation validés) ; **vitesse de pulsation** = vitesse de ces
+vagues (100 % = le Lab). Les couleurs gardent leur identité (blanc + rouge → roses ; blanc + bleu → bleus clairs).
+Texture légère, aspect fantomatique, trait blanc lumineux par défaut et halo extérieur doux de la couleur du trait ;
+ombrage localisé sur le haut du dragon, plus sombre dans la couleur locale du dégradé ; yeux dans leur couleur
+d'origine. Transparence d'un seul objet entre les deux sources (§ 7.3). **Cadre** : néon fin diffus (K02) et dégradé
+tournant des deux couleurs (K11), 16:9, coins légèrement arrondis, sous le dragon dans la source avant.

@@ -1,5 +1,33 @@
 /* Dragon Overlay — Studio's screen (docs/DRAGON_OVERLAY.md). The preview is the real OBS page: nothing here restyles it. */
 
+/* The preview stays closed until asked (it draws the dragon a third time). */
+.drg-nopv {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  width: 1920px;
+  height: 1080px;
+  color: var(--ink3);
+  font-size: 32px;
+}
+.drg-nopv .d-btn {
+  transform: scale(2.4);
+}
+.drg-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px !important;
+}
+.drg-fr {
+  display: grid;
+  gap: 10px;
+}
+.drg-fr.is-off {
+  opacity: 0.45;
+}
+
 .drg {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -148,12 +176,6 @@
 .drg-tcard.is-off {
   opacity: 0.7;
 }
-.drg-tname {
-  min-width: 180px;
-  flex: 1;
-}
-.drg-trow select,
-.drg-tname,
 .drg-url input,
 .drg-dir input {
   padding: 5px 8px;
@@ -164,16 +186,13 @@
   font: inherit;
   font-size: 13px;
 }
-.drg-trow input[type='color'] {
-  width: 36px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--hair2);
-  border-radius: 6px;
-  background: none;
-}
 .drg-trow .d-fld input {
   width: 64px;
+}
+.drg-tcard > small,
+.drg-look > small {
+  color: var(--ink3);
+  font-size: 12px;
 }
 .drg-chk {
   display: inline-flex;

@@ -45,8 +45,12 @@ const copies = [
   'apps/studio/server/word-game-player',
   // Level Up V2 OBS source (the chime is made by Studio; a custom sound lives in Studio's storage).
   'apps/studio/server/level-up-player',
-  // Dragon Overlay OBS sources (docs/DRAGON_OVERLAY.md; the artist's PNG live in Studio's storage / his folder).
+  // Dragon Overlay OBS sources (docs/DRAGON_OVERLAY.md § 10; the artist's PNG stay in his folder, the bake in Studio's
+  // storage) and the code that reads and bakes his folder (the Lab's own maths; not the Lab page itself).
   'apps/studio/server/dragon-player',
+  'apps/studio/server/dragon-lab/folder.js',
+  'apps/studio/server/dragon-lab/prep.js',
+  'apps/studio/server/dragon-lab/bake.js',
   // Chatbox Raptoru OBS pages, demonstration and bundled OFL fonts (docs/CHATBOX.md).
   'apps/studio/server/chatbox-player',
   // Twitch alerts V1 OBS source / Studio preview (media live in Studio's storage, never in the package).
@@ -111,6 +115,10 @@ const runtimeFiles = [
   'apps/studio/server/dragon-player/player.html',
   'apps/studio/server/dragon-player/player.js',
   'apps/studio/server/dragon-player/model.js',
+  'apps/studio/server/dragon-player/render.js',
+  'apps/studio/server/dragon-lab/folder.js',
+  'apps/studio/server/dragon-lab/prep.js',
+  'apps/studio/server/dragon-lab/bake.js',
   'apps/studio/server/chatbox-player/player.html',
   'apps/studio/server/chatbox-player/engine.js',
   'apps/studio/server/chatbox-player/fonts/figtree-latin-wght-normal.woff2',
