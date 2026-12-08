@@ -488,6 +488,18 @@ source avant, la source arrière garde le comportement précédent. Rendu, coutu
 **Vérification dans son OBS** (150 s, départ forcé sur une frontière) : appels à 7–9 ms des frontières (idéal 8,3),
 4 198 images sur 4 202 à 33 ms, aucune à 50 ms, les deux sources toujours sur la même image.
 
+### 10.1 quater Une seule source OBS (08/12, Studio 0.1.48-dragon.5, vérifiée dans son OBS)
+
+Décision d'Antoni le 08/12 après une fissure d'une image dans la nuque (les deux sources pouvaient montrer deux images
+différentes un instant) : **une seule source Navigateur, au-dessus de la webcam**. `?layer=front` dessine tout le dragon
+dans un seul canvas (passe `body` = le corps, masqué là où se trouve la webcam, puis tête, queue et cadre) : une
+horloge, une image, plus de mélange entre sources. Le masque commence 3 px à l'intérieur de la boîte de la webcam (une
+webcam réelle n'est pas posée au pixel près : sans cela un liseré sombre apparaissait entre le cadre et la webcam).
+`?layer=back` (l'ancienne source arrière) reste servie mais ne dessine plus rien : elle peut être supprimée d'OBS,
+rien à reconfigurer sinon. Moteur, précalcul, réglages et cadence (§ 10.1 ter) inchangés ; les règles « un seul plan
+par pixel » du § 10.1 bis restent en place (sans effet visible dans un seul canvas). Les passages de ce document qui
+décrivent deux sources valent pour l'historique.
+
 ### 10.2 DA finale portée (F1 + C22 à deux couleurs)
 
 Deux couleurs libres (OKLab) : dégradé intérieur très diffus le long du corps et vagues de couleur qui passent de

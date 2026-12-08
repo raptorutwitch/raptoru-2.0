@@ -12,8 +12,7 @@ const mod = (a, n) => ((a % n) + n) % n;
  * Keeps the 30 i/s ticks in step with the frames OBS really renders. OBS calls the page at its own rate (60 i/s), which
  * drifts slowly against the clock: when a callback falls on a tick's edge, ticks last 16 / 50 ms instead of 33 for a
  * while (the intermittent stutter seen in OBS on 08/12). The clock is offset so the edges stay midway between two
- * callbacks. The front source measures and decides; the back source applies the same plan (`{ off, from }`: the offset
- * and the tick it starts at), so both still show the same frame.
+ * callbacks. `plan` lets another page apply the same offset from the same tick (`{ off, from }`).
  */
 export function createPhaseLock() {
   let off = 0;
@@ -141,10 +140,18 @@ export function oklab([r, g, b]) {
   ];
 }
 
-/** What each source loads and draws. The front never needs the body's full-resolution layers. */
+/**
+ * What each page loads and draws. ONE OBS source since 08/12 (`front`, above the webcam): the whole dragon in one
+ * canvas, one clock, one frame; `body` is the back pass hidden where the webcam is (the webcam covered it when the body
+ * was a second source under it). Two sources could show two different frames for an instant: a crack at the neck.
+ * `back` is the former second source: it draws nothing.
+ */
 export const LAYERS = {
-  front: { arrays: ['fb', 'fm', 'bm', 'ey', 'un'], passes: ['front'] },
-  back: { arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'], passes: ['back'] },
+  front: {
+    arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'],
+    passes: ['body', 'front'],
+  },
+  back: { arrays: [], passes: [] },
   preview: {
     arrays: ['fb', 'fm', 'bb', 'bm', 'ey', 'un'],
     passes: ['back', 'cam', 'front'],

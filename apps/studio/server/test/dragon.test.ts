@@ -652,7 +652,12 @@ describe('page model', () => {
       intensity: 0.5,
       speed: 1,
     });
-    expect(f.passes).toEqual(['back']);
+    expect(f.passes).toEqual([]);
+    // One OBS source: the body (hidden where the webcam is) then the head, the tail and the frame, in one canvas.
+    expect(model.frameState(s, meta, t, 'front').passes).toEqual([
+      'body',
+      'front',
+    ]);
     expect(model.frameState(s, meta, t, 'preview').passes).toEqual([
       'back',
       'cam',
