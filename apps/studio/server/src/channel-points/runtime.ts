@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import type { CpAction } from '@raptoru/schemas';
+import type { CpAction, DragonColorId } from '@raptoru/schemas';
 import {
   type EffectEnd,
   EffectError,
@@ -45,6 +45,11 @@ export interface ChannelPointsRuntimeDeps {
   obs: () => ObsLike | null;
   /** Studio's effects player (effect sounds); absent → those actions fail with a readable reason. */
   effects?: EffectsPlayer | null;
+  /**
+   * Dragon Overlay: applies a colour of « Changer la couleur du dragon » (2 s fade); false: no Dragon in this Studio,
+   * or its OBS source is not connected — the action fails with a readable reason.
+   */
+  dragon?: (color: DragonColorId) => Promise<boolean>;
   /** Twitch reception as Studio sees it (token summary, adapter). */
   twitch: () => {
     scope: boolean;
@@ -258,6 +263,17 @@ export class ChannelPointsRuntime {
           );
           ends.push({ index, end });
           results.push({ index, ok: true, playing: true });
+          continue;
+        }
+        if (
+          action.type === 'interaction' &&
+          action.interaction === 'dragon_color'
+        ) {
+          if (!action.dragon || !(await this.d.dragon?.(action.dragon)))
+            throw new InteractionError(
+              'Dragon indisponible (source OBS non connectée)',
+            );
+          results.push({ index, ok: true });
           continue;
         }
         if (action.type === 'interaction') {

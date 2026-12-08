@@ -1,6 +1,11 @@
 // Points de chaîne : la partie pure (testée) partagée par les pages Récompenses Twitch et Effets. Les textes viennent de Twitch :
 // chacun est échappé. Le Core décide et enregistre, ces fonctions lisent ce qu'il a décidé, sans identifiant ni JSON à l'écran.
-import { COLOR_CAM, COLOR_CAM_PRESETS, FX_CAM } from '@raptoru/schemas';
+import {
+  COLOR_CAM,
+  COLOR_CAM_PRESETS,
+  DRAGON_COLORS,
+  FX_CAM,
+} from '@raptoru/schemas';
 import { esc, fmt, ic, stateChip, type IcName } from '../ds/ds.js';
 
 export type CpInteraction =
@@ -8,6 +13,7 @@ export type CpInteraction =
   | 'brb'
   | 'fx_cam'
   | 'color_cam'
+  | 'dragon_color'
   | 'random_ban'
   | 'song_request'
   | 'song_skip';
@@ -44,6 +50,8 @@ export type CpActionView =
       effect?: string;
       /** color_cam : la couleur que le Core a reconnue dans le texte du viewer. */
       color?: string;
+      /** dragon_color : la couleur que le Core a reconnue dans le texte du viewer. */
+      dragon?: string;
     };
 
 /** Les interactions natives : écrites dans Studio, il n'y a que la récompense à relier. */
@@ -76,6 +84,12 @@ export const INTERACTIONS: Record<
     page: 'effects',
     icon: 'image',
     description: `Le viewer écrit une couleur ; le cadre Shushu (filtre « ${COLOR_CAM.filter} » de « ${COLOR_CAM.source} ») y passe en ${COLOR_CAM.transitionMs / 1000} s puis la garde jusqu’à la suivante. Majuscules, accents et espaces ignorés ; « aléatoire » ou « random » au hasard. Seulement depuis Dessin ou Fullscreen ; une nouvelle couleur reprend la transition en cours.`,
+  },
+  dragon_color: {
+    label: 'Couleur du dragon',
+    page: 'dragon',
+    icon: 'sparkle',
+    description: `Le viewer écrit une couleur (${DRAGON_COLORS.map((c) => c.name).join(', ')} ou « aléatoire ») ; le dragon et le cadre de la webcam y passent en fondu de 2 s et la gardent. Un changement à la fois pour toute la chaîne : le délai est partagé avec les achats de l’extension, et un rachat refusé pour ce délai est remboursé.`,
   },
   random_ban: {
     label: 'Random Ban',
@@ -297,7 +311,9 @@ export function actionLabel(
         ? `FX Cam « ${a.effect} »`
         : a.interaction === 'color_cam' && a.color
           ? `Couleur Cam « ${a.color} »`
-          : `Interaction « ${INTERACTIONS[a.interaction]?.label ?? a.interaction} »`;
+          : a.interaction === 'dragon_color' && a.dragon
+            ? `Couleur du dragon « ${a.dragon} »`
+            : `Interaction « ${INTERACTIONS[a.interaction]?.label ?? a.interaction} »`;
   }
 }
 
@@ -515,12 +531,16 @@ export function textChoices(r: CpReward) {
   const a = r.rule?.actions.find(
     (x) =>
       x.type === 'interaction' &&
-      (x.interaction === 'fx_cam' || x.interaction === 'color_cam'),
+      (x.interaction === 'fx_cam' ||
+        x.interaction === 'color_cam' ||
+        x.interaction === 'dragon_color'),
   );
   if (a?.type !== 'interaction') return null;
   return a.interaction === 'fx_cam'
     ? [...FX_CAM.effects]
-    : [...COLOR_CAM_PRESETS.map((p) => p.name), 'aléatoire'];
+    : a.interaction === 'dragon_color'
+      ? [...DRAGON_COLORS.map((c) => c.name), 'aléatoire']
+      : [...COLOR_CAM_PRESETS.map((p) => p.name), 'aléatoire'];
 }
 
 /** La liaison visible, vue depuis un module : les récompenses dont la règle le déclenche. */

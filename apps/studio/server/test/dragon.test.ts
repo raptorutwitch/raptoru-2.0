@@ -339,7 +339,13 @@ describe('runtime', () => {
     server = runtime = null;
   });
 
-  async function start(dir: string) {
+  async function start(
+    dir: string,
+    purchases?: {
+      core: <T>(path: string, body?: unknown) => Promise<T>;
+      channelId: string;
+    },
+  ) {
     server = createServer(async (req, res) => {
       const url = new URL(req.url!, 'http://studio');
       if (!(await runtime!.handle(req, res, url))) res.writeHead(404).end();
@@ -351,6 +357,7 @@ describe('runtime', () => {
       dir,
       playerDir: PLAYER_DIR,
       labDir: LAB_DIR,
+      ...(purchases ? { purchases } : {}),
     });
     await runtime.reload();
     const token = runtime.urls().front.split('#')[1]!;
@@ -440,14 +447,107 @@ describe('runtime', () => {
       color2: '#ffffff',
       line: '#ffffff',
       speed: 150,
+      mode: 'gradient',
     });
     expect(after.body.settings.frame).toEqual({
       enabled: true,
       thickness: 2.5,
       intensity: 120,
       speed: 100,
+      color1: '#7dede3',
+      color2: '#db93ff',
+      mode: 'gradient',
     });
+
+    // Presets and a whole combination applied at once: the colours change, with the fade the pages follow.
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffeedd',
+      mode: 'solid',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'gradient',
+    };
+    expect(
+      (await api('/api/dragon/settings', { presets: [{ name: '', palette }] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await api('/api/dragon/settings', {
+          presets: [{ name: 'Nuit', palette }],
+        })
+      ).body.settings.presets,
+    ).toEqual([{ name: 'Nuit', palette }]);
+    expect(
+      (
+        await api('/api/dragon/palette', {
+          palette: { ...palette, line: 'red' },
+        })
+      ).status,
+    ).toBe(400);
+    const applied = await api('/api/dragon/palette', { palette });
+    expect(applied.body.settings.look).toMatchObject({
+      color1: '#112233',
+      mode: 'solid',
+      speed: 150,
+    });
+    expect(applied.body.settings.frame).toMatchObject({
+      color1: '#00ff00',
+      color2: '#0000ff',
+      thickness: 2.5,
+    });
+    const page = runtime!.pageState();
+    expect(page.fade).toMatchObject({
+      from: { color1: '#ff0000', frame1: '#7dede3' },
+      ms: 2000,
+    });
+    // Half-way through the fade the dragon is between the two colours; a solid colour is its colour 1 twice.
+    const meta1 = {
+      clips: { idle: [{ f: 0, b: 0, u: 0 }] },
+      cam: [456, 321, 1022, 575],
+    };
+    const mid = model.frameState(page, meta1, page.fade!.at + 1000, 'front');
+    const end = model.frameState(page, meta1, page.fade!.at + 5000, 'front');
+    const lab = model.oklab(model.hexRgb('#112233'));
+    expect(end.c1[0]).toBeCloseTo(lab[0], 5);
+    expect(end.c2).toEqual(end.c1);
+    expect(mid.c1[0]).toBeGreaterThan(end.c1[0]);
+    expect(mid.line[2]).toBeCloseTo((1 + 0xdd / 255) / 2, 2);
     expect(after.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
+
+    // The extension's preview kit: one frame of the bake, every part sized as its shape says.
+    const kit = (await runtime!.previewKit())!;
+    const kb = gunzipSync(kit.data);
+    const hl = kb.readUInt32LE(0);
+    const head = JSON.parse(kb.subarray(4, 4 + hl).toString()) as {
+      meta: {
+        files: Record<
+          string,
+          { fmt: string; w: number; h?: number; n?: number; heights?: number[] }
+        >;
+        clips: { idle: unknown[] };
+        front: unknown[];
+      };
+      parts: { name: string; bytes: number }[];
+    };
+    expect(head.meta.clips.idle).toHaveLength(1);
+    expect(head.meta.front).toHaveLength(1);
+    const bpp: Record<string, number> = { r8: 1, rg8: 2, rgba8: 4 };
+    for (const p of head.parts) {
+      const f = head.meta.files[p.name]!;
+      const px = f.heights
+        ? f.w * f.heights.reduce((a, b) => a + b, 0)
+        : f.w * f.h! * f.n!;
+      expect(p.bytes).toBe(px * bpp[f.fmt]!);
+    }
+    expect(kb.length).toBe(
+      4 + hl + head.parts.reduce((a, p) => a + p.bytes, 0),
+    );
+    expect(head.parts.map((p) => p.name)).toEqual(
+      expect.arrayContaining(['fb', 'fm', 'un']),
+    );
 
     // A restarted Studio finds everything again (same URLs, same settings, the bake from its cache).
     runtime!.stop();
@@ -467,6 +567,79 @@ describe('runtime', () => {
     });
     expect(again.urls().front).toBe(runtime!.urls().front);
     again.stop();
+  }, 120_000);
+
+  it('viewers’ paid colours: taken from the Core only while the OBS source is connected, applied, reported', async () => {
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffeedd',
+      mode: 'gradient',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'solid',
+    };
+    const calls: [string, any][] = [];
+    const queue = [
+      { activity_id: 'a1', result: { palette, by: 'Viewer A' } },
+      { activity_id: 'a2', result: { palette: { color1: 'nope' } } },
+    ];
+    const kitParts: any[] = [];
+    const core = async <T>(path: string, body?: unknown) => {
+      if (path.endsWith('/viewer-state')) return { state: {} } as T;
+      if (path.endsWith('/admin/kit')) {
+        kitParts.push((body as { input: unknown }).input);
+        return {} as T;
+      }
+      calls.push([path, body]);
+      return (
+        path.endsWith('/claim') ? { items: queue.splice(0, 1) } : {}
+      ) as T;
+    };
+    const dir = await tmp();
+    const { origin, token } = await start(dir, { core, channelId: '42' });
+    // No OBS source: nothing is taken (the Core refunds a request nobody applied).
+    await runtime!.takePurchases();
+    expect(calls).toEqual([]);
+    const ac = new AbortController();
+    // The stream is read to its end: an unread response is closed by the runtime when it is collected.
+    const stream = await fetch(
+      `${origin}/dragon/events?t=${token}&layer=front`,
+      { signal: ac.signal },
+    );
+    const reader = stream.body!.getReader();
+    void (async () => {
+      try {
+        while (!(await reader.read()).done);
+      } catch {
+        /* aborted at the end of the test */
+      }
+    })();
+    // (Studio's own timer may take a request too: the test waits for the reports, whoever asked.)
+    await runtime!.takePurchases();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+    expect(calls.slice(0, 2).map((c) => c[0])).toEqual([
+      '/v1/lab/modules/42/dragon/claim',
+      '/v1/lab/modules/42/dragon/report',
+    ]);
+    expect(calls[1]![1]).toMatchObject({ activity_id: 'a1', status: 'done' });
+    expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
+    expect(runtime!.settings.frame).toMatchObject({ mode: 'solid' });
+    expect(runtime!.lastPurchase?.by).toBe('Viewer A');
+    // The extension's preview kit went to the Core first, whole, in parts of at most 40 000 characters.
+    expect(kitParts.length).toBe(kitParts[0].total);
+    expect(kitParts.every((k) => k.data.length <= 40_000)).toBe(true);
+    expect(
+      Buffer.from(kitParts.map((k) => k.data).join(''), 'base64').equals(
+        (await runtime!.previewKit())!.data,
+      ),
+    ).toBe(true);
+    // A request Studio cannot read is reported failed: the Core refunds it.
+    await runtime!.takePurchases();
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(4));
+    expect(calls[3]![1]).toMatchObject({ activity_id: 'a2', status: 'failed' });
+    expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
+    ac.abort();
   }, 120_000);
 
   it('sends the whole state to a page on connection, then every change', async () => {

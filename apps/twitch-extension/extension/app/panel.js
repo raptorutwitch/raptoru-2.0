@@ -46,6 +46,7 @@ import { createRaffleBubble } from './raffle-bubble.js';
 import { hostModules, loadHostModules, moderationSections, moduleVariant, sessionModule, sessionModules, viewerModuleView } from '../shared/module-registry.js';
 import { createModuleModerationPanel } from '../shared/module-moderation.js';
 import '../shared/coffre-mystere.js';
+import '../shared/dragon.js';
 import '../shared/random-ban-view.js';
 import {
   hideRestrictions,

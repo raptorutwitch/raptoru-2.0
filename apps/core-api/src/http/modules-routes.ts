@@ -153,6 +153,13 @@ export function modulesRoutes(host: ModuleHost): Route[] {
       },
     },
     {
+      method: 'GET',
+      pattern: at(`${M}\\/asset${A}`),
+      auth: 'studio',
+      handle: ({ params }) =>
+        mapped(() => host.asset(params[0]!, params[1]!, params[2]!)),
+    },
+    {
       method: 'POST',
       pattern: at(`${M}\\/admin${A}`),
       auth: 'studio',

@@ -273,6 +273,8 @@ export const PAGES: Page[] = [
   },
   {
     id: 'dragon',
+    // Its own page; the anchor links the host's module `dragon` (the viewers' colours) to it.
+    anchor: 'dragon',
     label: 'Dragon',
     section: 'modules',
     group: 'Effets & mise en scène',

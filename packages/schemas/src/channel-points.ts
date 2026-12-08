@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { EffectSoundId, EffectVideoId, EffectVolume } from './effects.js';
 import { ColorCamId } from './color-cam.js';
+import { DragonColorId } from './dragon-colors.js';
 import { FxCamEffectId } from './fx-cam.js';
 import { SoundLabSoundId } from './sound-lab.js';
 
@@ -24,6 +25,7 @@ export const CpInteractionId = z.enum([
   'brb',
   'fx_cam',
   'color_cam',
+  'dragon_color',
   'random_ban',
   'song_request',
   'song_skip',
@@ -86,6 +88,8 @@ export const CpAction = z.discriminatedUnion('type', [
     effect: FxCamEffectId.optional(),
     /** color_cam only: set by Core from the viewer's text at reception (a rule's value is overwritten). */
     color: ColorCamId.optional(),
+    /** dragon_color only (« Changer la couleur du dragon »): set by Core from the viewer's text at reception. */
+    dragon: DragonColorId.optional(),
   }),
   /**
    * Crédits TTS or Soundboard granted to the viewer who redeemed (phase 2 lot 4, docs/ECONOMY_MIGRATION.md § 14): the

@@ -1,4 +1,5 @@
-import { randomBytes } from 'node:crypto';
+import { buildPreviewKit } from './kit.js';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -35,7 +36,27 @@ export interface DragonLook {
   line: string;
   /** Speed of the colour waves (the body's pulse), % (100 = the Lab's C22). */
   speed: number;
+  /** `solid`: colour 1 alone; `gradient`: the two colours and their waves. */
+  mode: ColorMode;
 }
+export type ColorMode = 'gradient' | 'solid';
+/** A combination of colours: what a preset holds and what a viewer buys (dragon, line, webcam frame). */
+export interface DragonPalette {
+  color1: string;
+  color2: string;
+  line: string;
+  mode: ColorMode;
+  frame1: string;
+  frame2: string;
+  frameMode: ColorMode;
+}
+export interface DragonPreset {
+  name: string;
+  palette: DragonPalette;
+}
+/** How long the colours take to reach a newly applied combination. */
+export const PALETTE_FADE_MS = 2000;
+const MAX_PRESETS = 40;
 /** The webcam frame (front source): « néon fin diffus », the two colours turning around it. */
 export interface WebcamFrame {
   enabled: boolean;
@@ -45,6 +66,10 @@ export interface WebcamFrame {
   intensity: number;
   /** Speed of the turning gradient, %. */
   speed: number;
+  /** Its own two colours, apart from the dragon's. */
+  color1: string;
+  color2: string;
+  mode: ColorMode;
 }
 /** One placement for the dragon, its frame and the webcam: the webcam's top-left in OBS and its scale. */
 export interface DragonPlace {
@@ -76,6 +101,7 @@ export interface DragonSettings {
   frame: WebcamFrame;
   place: DragonPlace;
   auto: DragonAuto;
+  presets: DragonPreset[];
 }
 
 const fresh = (): DragonSettings => ({
@@ -86,8 +112,22 @@ const fresh = (): DragonSettings => ({
   fps: {},
   // The rotation starts on the Idle's pose of frame 0 and its last frame is that pose again: the Idle resumes on 1.
   links: { rotation: { entries: [0], resume: 1 } },
-  look: { color1: '#7dede3', color2: '#db93ff', line: '#ffffff', speed: 100 },
-  frame: { enabled: true, thickness: 1.6, intensity: 100, speed: 100 },
+  look: {
+    color1: '#7dede3',
+    color2: '#db93ff',
+    line: '#ffffff',
+    speed: 100,
+    mode: 'gradient',
+  },
+  frame: {
+    enabled: true,
+    thickness: 1.6,
+    intensity: 100,
+    speed: 100,
+    color1: '#7dede3',
+    color2: '#db93ff',
+    mode: 'gradient',
+  },
   place: { x: AUTHORED_CAM[0], y: AUTHORED_CAM[1], scale: 100 },
   auto: {
     events: [...ALERT_FAMILIES],
@@ -95,6 +135,7 @@ const fresh = (): DragonSettings => ({
     minS: 300,
     maxS: 900,
   },
+  presets: [],
 });
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -123,6 +164,8 @@ function cleanSection<T extends object>(
 const color = (x: unknown) =>
   typeof x === 'string' && HEX.test(x) ? x.toLowerCase() : undefined;
 const bool = (x: unknown) => (typeof x === 'boolean' ? x : undefined);
+const mode = (x: unknown) =>
+  x === 'gradient' || x === 'solid' ? (x as ColorMode) : undefined;
 const range =
   (min: number, max: number, d = 1) =>
   (x: unknown) =>
@@ -134,6 +177,7 @@ export const cleanLook = (v: unknown, base: DragonLook) =>
     color2: color,
     line: color,
     speed: range(0, 300, 0),
+    mode,
   });
 export const cleanFrame = (v: unknown, base: WebcamFrame) =>
   cleanSection(v, base, {
@@ -141,7 +185,53 @@ export const cleanFrame = (v: unknown, base: WebcamFrame) =>
     thickness: range(0.5, 6),
     intensity: range(0, 200, 0),
     speed: range(0, 400, 0),
+    color1: color,
+    color2: color,
+    mode,
   });
+/** A whole combination (null: a field is missing or invalid). */
+export function cleanPalette(v: unknown): DragonPalette | null {
+  const p = v as Record<string, unknown> | null;
+  if (!p || typeof p !== 'object') return null;
+  const out = {
+    color1: color(p.color1),
+    color2: color(p.color2),
+    line: color(p.line),
+    mode: mode(p.mode),
+    frame1: color(p.frame1),
+    frame2: color(p.frame2),
+    frameMode: mode(p.frameMode),
+  };
+  return Object.values(out).every((x) => x !== undefined)
+    ? (out as DragonPalette)
+    : null;
+}
+export const paletteOf = (s: {
+  look: DragonLook;
+  frame: WebcamFrame;
+}): DragonPalette => ({
+  color1: s.look.color1,
+  color2: s.look.color2,
+  line: s.look.line,
+  mode: s.look.mode,
+  frame1: s.frame.color1,
+  frame2: s.frame.color2,
+  frameMode: s.frame.mode,
+});
+/** The presets list (null: refused): unique names of 1 to 40 characters. */
+export function cleanPresets(v: unknown): DragonPreset[] | null {
+  if (!Array.isArray(v) || v.length > MAX_PRESETS) return null;
+  const out: DragonPreset[] = [];
+  for (const x of v as { name?: unknown; palette?: unknown }[]) {
+    const name = typeof x?.name === 'string' ? x.name.trim() : '';
+    const palette = cleanPalette(x?.palette);
+    if (!name || name.length > 40 || !palette) return null;
+    if (out.some((p) => p.name.toLowerCase() === name.toLowerCase()))
+      return null;
+    out.push({ name, palette });
+  }
+  return out;
+}
 export const cleanPlace = (v: unknown, base: DragonPlace) =>
   cleanSection(v, base, {
     x: range(-4000, 4000),
@@ -200,7 +290,14 @@ function mergeSettings(raw: unknown): DragonSettings {
       if (NAME.test(k) && l) s.links[k] = l;
     }
   s.look = cleanLook(r.look, s.look) ?? s.look;
-  s.frame = cleanFrame(r.frame, s.frame) ?? s.frame;
+  // Settings saved before the frame had its own colours: it keeps the dragon's.
+  s.frame =
+    cleanFrame(r.frame, {
+      ...s.frame,
+      color1: s.look.color1,
+      color2: s.look.color2,
+    }) ?? s.frame;
+  s.presets = cleanPresets(r.presets) ?? [];
   s.place = cleanPlace(r.place, s.place) ?? s.place;
   s.auto = cleanAuto(r.auto, s.auto) ?? s.auto;
   return s;
@@ -215,7 +312,20 @@ export interface DragonRuntimeDeps {
   playerDir: string;
   /** The shared reading / bake code (apps/studio/server/dragon-lab: folder.js, bake.js, prep.js). */
   labDir: string;
+  /**
+   * The viewers' paid colours (Core module `dragon`): Studio takes the accepted requests of this channel from the
+   * profile's Core and applies them. Absent: no Core on this profile.
+   */
+  purchases?: {
+    core: <T>(path: string, body?: unknown) => Promise<T>;
+    channelId: string;
+  };
 }
+/** How often Studio asks the Core for an accepted request (a viewer waits at most this long, plus the fade). */
+const PURCHASE_POLL_MS = 2500;
+const PLAYER = 'studio-dragon';
+/** Base64 characters per part of the preview kit (a multiple of 4; the Core accepts 40 000). */
+const KIT_PART_CHARS = 40_000;
 
 type Layer = 'front' | 'back' | 'preview';
 const PLAYER_FILES: Record<string, string> = {
@@ -273,6 +383,11 @@ export class DragonRuntime {
     r.director.idle = r.settings.idle;
     void r.reload();
     r.armAuto();
+    if (d.purchases)
+      r.purchaseTimer = setInterval(
+        () => void r.takePurchases(),
+        PURCHASE_POLL_MS,
+      );
     return r;
   }
 
@@ -389,9 +504,64 @@ export class DragonRuntime {
       ),
       look: s.look,
       frame: s.frame,
+      fade: this.fade,
       place: s.place,
       now: Date.now(),
     };
+  }
+
+  private kit: { key: string; data: Buffer } | null = null;
+  /** The extension's preview kit (kit.ts): the Idle's first frame of the current bake, built once per bake. */
+  async previewKit() {
+    if (!this.meta) return null;
+    const key = `${this.meta.key}-${this.settings.idle}`;
+    if (this.kit?.key !== key) {
+      const data = await buildPreviewKit(
+        this.meta,
+        join(this.d.dir, 'bake', this.meta.key),
+        this.settings.idle,
+      );
+      if (!data) return null;
+      this.kit = { key, data };
+    }
+    return this.kit;
+  }
+
+  /** The combination the colours leave, and when: the pages fade from it to the settings' colours. */
+  private fade: { from: DragonPalette; at: number; ms: number } | null = null;
+
+  /**
+   * Applies a whole combination (a preset, a viewer's purchase): the colours glide to it in about two seconds, without
+   * touching what plays.
+   */
+  /** The OBS source (the drawing layer) is connected: a colour change would be seen. */
+  get sourceConnected() {
+    return [...this.clients.values()].includes('front');
+  }
+
+  async applyPalette(p: DragonPalette) {
+    const s = this.settings;
+    // ponytail: a combination applied during a fade starts from the previous target, not from the colour shown at that
+    // instant (a small jump, only within 2 s of the previous one); interpolate here if it ever shows.
+    this.fade = { from: paletteOf(s), at: Date.now(), ms: PALETTE_FADE_MS };
+    this.settings = {
+      ...s,
+      look: {
+        ...s.look,
+        color1: p.color1,
+        color2: p.color2,
+        line: p.line,
+        mode: p.mode,
+      },
+      frame: {
+        ...s.frame,
+        color1: p.frame1,
+        color2: p.frame2,
+        mode: p.frameMode,
+      },
+    };
+    await this.save();
+    this.broadcast();
   }
 
   private broadcast() {
@@ -445,7 +615,92 @@ export class DragonRuntime {
     this.autoTimer.unref?.();
   }
 
+  private purchaseTimer: NodeJS.Timeout | null = null;
+  private taking = false;
+  /** The last viewer's combination applied (shown in Studio). */
+  lastPurchase: { by: string; at: number } | null = null;
+
+  /**
+   * Takes the next accepted request and applies it. Only while the dragon is on and its OBS source connected: a request
+   * nobody could see is left to the Core, which refunds it after two minutes. Applying the same colours twice changes
+   * nothing, so a report lost on the way is simply taken again.
+   */
+  async takePurchases() {
+    const p = this.d.purchases;
+    if (!p || this.taking || !this.settings.enabled) return;
+    if (!this.sourceConnected) return;
+    this.taking = true;
+    const base = `/v1/lab/modules/${p.channelId}/dragon`;
+    try {
+      // The preview first, on its own: a refusal there never holds a paid request back.
+      await this.syncKit(base).catch(() => {});
+      const { items } = await p.core<{
+        items: {
+          activity_id: string;
+          result?: { palette?: unknown; by?: unknown };
+        }[];
+      }>(`${base}/claim`, { player: PLAYER, limit: 1 });
+      for (const it of items) {
+        const palette = cleanPalette(it.result?.palette);
+        if (palette) {
+          await this.applyPalette(palette);
+          this.lastPurchase = {
+            by: typeof it.result?.by === 'string' ? it.result.by : '',
+            at: Date.now(),
+          };
+        }
+        await p.core(`${base}/report`, {
+          activity_id: it.activity_id,
+          status: palette ? 'done' : 'failed',
+          player: PLAYER,
+        });
+      }
+    } catch {
+      /* Core unreachable or the module not there yet: the next tick tries again */
+    } finally {
+      this.taking = false;
+    }
+  }
+
+  /** The kit version the Core is known to hold (sent or found there). */
+  private kitSent: string | null = null;
+
+  /** Sends the extension's preview kit to the Core when the bake changed (in parts: a request body is small). */
+  private async syncKit(base: string) {
+    const p = this.d.purchases!;
+    const kit = await this.previewKit();
+    if (!kit) return;
+    const version = createHash('sha256')
+      .update(kit.data)
+      .digest('hex')
+      .slice(0, 16);
+    if (this.kitSent === version) return;
+    const held = await p.core<{ state?: { kit_version?: string | null } }>(
+      `${base}/viewer-state`,
+    );
+    if (held.state?.kit_version !== version) {
+      const b64 = kit.data.toString('base64');
+      const total = Math.ceil(b64.length / KIT_PART_CHARS);
+      for (let index = 0; index < total; index++)
+        await p.core(`${base}/admin/kit`, {
+          actor: { id: 'studio', role: 'broadcaster', via: 'studio' },
+          input: {
+            version,
+            index,
+            total,
+            data: b64.slice(
+              index * KIT_PART_CHARS,
+              (index + 1) * KIT_PART_CHARS,
+            ),
+          },
+        });
+    }
+    this.kitSent = version;
+  }
+
   stop() {
+    if (this.purchaseTimer) clearInterval(this.purchaseTimer);
+    this.purchaseTimer = null;
     this.director.stop();
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.autoTimer = null;
@@ -578,6 +833,11 @@ export class DragonRuntime {
         if (!v) return reply(400, { error: 'invalid_auto' });
         next.auto = v;
       }
+      if ('presets' in b) {
+        const v = cleanPresets(b.presets);
+        if (!v) return reply(400, { error: 'invalid_presets' });
+        next.presets = v;
+      }
       this.settings = next;
       if (!next.enabled) this.director.stopAnimations();
       if (next.enabled !== s.enabled || next.auto !== s.auto) this.armAuto();
@@ -588,6 +848,12 @@ export class DragonRuntime {
         this.director.reset(this.manifest, next.idle, next.links);
         this.broadcast();
       }
+      return reply(200, this.state());
+    }
+    if (p === '/palette') {
+      const v = cleanPalette(b.palette);
+      if (!v) return reply(400, { error: 'invalid_palette' });
+      await this.applyPalette(v);
       return reply(200, this.state());
     }
     if (p === '/reload') {
@@ -635,6 +901,7 @@ export class DragonRuntime {
       },
       webcam: this.webcamRect(),
       sources: { front: count('front'), back: count('back') },
+      viewers: { connected: !!this.d.purchases, last: this.lastPurchase },
     };
   }
 

@@ -179,6 +179,11 @@ export interface ModuleDefinition {
     channelId: string,
     viewer: Viewer | null,
   ): Promise<unknown>;
+  /**
+   * A named piece of data the extension reads once, apart from the state it polls (e.g. the Dragon's preview kit).
+   * Read only, the same for every viewer; null: unknown or not there yet.
+   */
+  asset?(ctx: ModuleContext, channelId: string, name: string): Promise<unknown>;
   status?(ctx: ModuleContext, channelId: string): Promise<ModuleStatusView>;
   moderation?: ModerationPolicy;
   /**

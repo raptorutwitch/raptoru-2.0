@@ -1012,6 +1012,7 @@ describe('module host through the real Production doors (architecture socle)', (
     expect(cat.modules.map((m: { id: string }) => m.id)).toEqual([
       'objectif_soiree',
       'coffre_mystere',
+      'dragon',
       'mini_games',
       'votekick', // adapters added once their service exists (architecture/MIGRATIONS.md)
       'caution',
@@ -1076,6 +1077,12 @@ describe('module host through the real Production doors (architecture socle)', (
         id: 'coffre_mystere',
         label: 'Coffre mystère',
         enabled: true,
+        moderation: { visible: true, refund: 'moderator' },
+      },
+      {
+        id: 'dragon',
+        label: 'Dragon',
+        enabled: false,
         moderation: { visible: true, refund: 'moderator' },
       },
       // Mini-jeux: moderated in Studio › Modération › Random Ban, never under the game (refonte 13/11).

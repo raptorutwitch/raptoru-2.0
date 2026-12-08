@@ -26,7 +26,7 @@ import { EffectsPlayer } from './effects/player.js';
 import { RaffleRuntime } from './raffle-lab/runtime.js';
 import { WordGameRuntime } from './word-game/runtime.js';
 import { LabChatIngress } from './lab-chat/ingress.js';
-import { hasTwitchScope } from '@raptoru/schemas';
+import { dragonColorPalette, hasTwitchScope } from '@raptoru/schemas';
 import {
   createTwitchConnections,
   type TwitchConnections,
@@ -1329,6 +1329,11 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
               ? labModuleDir('channel-points')
               : join(paths.runtimeDir, 'production', 'channel-points'),
           obs: () => bonk?.obs ?? null,
+          dragon: async (color) => {
+            if (!dragonRef?.sourceConnected) return false;
+            await dragonRef.applyPalette(dragonColorPalette(color));
+            return true;
+          },
           // Effects player (P0.1): one OBS browser source; media imported by effects/import-cli.ts.
           effects: await EffectsPlayer.create({
             dir: join(paths.runtimeDir, 'effects'),
@@ -1656,6 +1661,10 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
       dir: join(paths.runtimeDir, 'dragon'),
       playerDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-player'),
       labDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-lab'),
+      // The viewers' paid colours: taken from the profile's Core (Lab Core, or Production through the cockpit).
+      ...(labCore
+        ? { purchases: { core: labCore, channelId: cockpitChannel } }
+        : {}),
     })),
     // Chaos V2: the native engine (separate process, started on the page's first call). Absent from a package that
     // does not ship it (the page says so); its configuration and presets live per profile (labModuleDir).

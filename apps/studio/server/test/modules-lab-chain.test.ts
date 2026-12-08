@@ -69,6 +69,7 @@ describe('module host — real Lab chain (Lab Core + Studio client + Extension L
     expect(cat.modules.map((m) => m.id)).toEqual([
       'objectif_soiree',
       'coffre_mystere',
+      'dragon',
       'mini_games',
       'votekick',
       'caution',
@@ -134,6 +135,67 @@ describe('module host — real Lab chain (Lab Core + Studio client + Extension L
       ).body.error,
     ).toBe('already_refunded');
   });
+  it('Dragon: Studio sends the preview kit, the extension reads it, one viewer changes the colours, the next waits', async () => {
+    const { core, ext } = await chain();
+    const base = '/v1/lab/modules/900100/dragon';
+    await core('/v1/lab/module-settings/900100', {
+      key: 'dragon.enabled',
+      value: 1,
+    });
+    const actor = { id: 'studio', role: 'broadcaster', via: 'studio' };
+    for (const [index, data] of ['AAAA', 'BBBB'].entries())
+      await core(`${base}/admin/kit`, {
+        actor,
+        input: { version: 'abcdef0123', index, total: 2, data },
+      });
+    expect(
+      (await ext('viewer', 'GET', '/modules/v3/dragon/asset/kit')).body,
+    ).toMatchObject({
+      ok: true,
+      version: 'abcdef0123',
+      parts: ['AAAA', 'BBBB'],
+    });
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffffff',
+      mode: 'gradient',
+      frame1: '#778899',
+      frame2: '#aabbcc',
+      frameMode: 'solid',
+    };
+    const buy = () =>
+      ext(
+        'viewer',
+        'POST',
+        '/modules/v3/dragon/appliquer',
+        { input: palette, expected_price: 500 },
+        randomUUID(),
+      );
+    const first = await buy();
+    expect(first.body).toMatchObject({
+      ok: true,
+      activity: { status: 'queued', amount: 500 },
+    });
+    const second = await buy();
+    expect(second.status).toBe(409);
+    expect(second.body.error).toBe('global_cooldown');
+    expect(second.body.retry_after_ms).toBeGreaterThan(290_000);
+    const state = (await ext('viewer', 'GET', '/modules/v3/dragon/state'))
+      .body as {
+      state: { kit_version: string; retry_after_ms: number; palette: unknown };
+      recent: unknown[];
+    };
+    expect(state.state).toMatchObject({ kit_version: 'abcdef0123', palette });
+    expect(state.recent).toHaveLength(1); // the refused request left no trace and no debit
+    // Studio (the OBS source's player) takes it once.
+    const taken = await core<{ items: { result: { palette: unknown } }[] }>(
+      `${base}/claim`,
+      { player: 'studio-dragon' },
+    );
+    expect(taken.items.map((i) => i.result.palette)).toEqual([palette]);
+  });
+
   it('an OBS player’s door: the waiting actions, then ONE report — a failure refunds the original debit once', async () => {
     const { core, ext } = await chain();
     await core('/v1/lab/module-settings/900100', {
