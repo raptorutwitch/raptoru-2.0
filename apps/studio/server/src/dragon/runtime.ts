@@ -534,6 +534,11 @@ export class DragonRuntime {
    * Applies a whole combination (a preset, a viewer's purchase): the colours glide to it in about two seconds, without
    * touching what plays.
    */
+  /** The OBS source (the drawing layer) is connected: a colour change would be seen. */
+  get sourceConnected() {
+    return [...this.clients.values()].includes('front');
+  }
+
   async applyPalette(p: DragonPalette) {
     const s = this.settings;
     // ponytail: a combination applied during a fade starts from the previous target, not from the colour shown at that
@@ -623,7 +628,7 @@ export class DragonRuntime {
   async takePurchases() {
     const p = this.d.purchases;
     if (!p || this.taking || !this.settings.enabled) return;
-    if (![...this.clients.values()].includes('front')) return;
+    if (!this.sourceConnected) return;
     this.taking = true;
     const base = `/v1/lab/modules/${p.channelId}/dragon`;
     try {

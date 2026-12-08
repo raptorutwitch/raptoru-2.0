@@ -7,6 +7,7 @@ import { miniGameLimits } from './modules/mini-games.js';
 import { votekickLimits, votekickModule } from './modules/votekick.js';
 import { MODULES } from './modules/index.js';
 import { casinoModule } from './modules/casino.js';
+import { takeDragonTurn } from './modules/dragon.js';
 import { CasinoService } from './casino/service.js';
 import { BlackjackService } from './casino/blackjack/service.js';
 import { ChaosService } from './chaos/service.js';
@@ -219,6 +220,8 @@ export function createCore(
     spotify,
     cpTwitch,
   );
+  channelPoints.dragonTurn = (q, ch, now, palette) =>
+    takeDragonTurn(q, moduleSettings, ch, now, palette);
   // The Tombola may also reward in Bonbons while the event is open (docs/HALLOWEEN.md); every other currency as before.
   const raffleLab = new RaffleLabService(
     db,

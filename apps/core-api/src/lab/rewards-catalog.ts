@@ -46,6 +46,15 @@ export const LAB_REWARDS: readonly Reward[] = [
     actions: [{ type: 'interaction', interaction: 'color_cam' }],
   },
   {
+    id: 'lab-dragon-color',
+    title: 'Changer la couleur du dragon',
+    cost: 1000,
+    prompt: 'Nom de la couleur',
+    is_enabled: true,
+    user_input_required: true,
+    actions: [{ type: 'interaction', interaction: 'dragon_color' }],
+  },
+  {
     id: 'lab-creepy',
     title: 'Creepy',
     cost: 2500,

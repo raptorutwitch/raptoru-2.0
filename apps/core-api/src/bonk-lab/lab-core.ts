@@ -1,6 +1,7 @@
 import { RB_LAB_CHATTERS } from '@raptoru/schemas';
 import { ProgressionService } from '../progression/service.js';
 import { randomBanExtModule, randomBanModule } from '../modules/random-ban.js';
+import { takeDragonTurn } from '../modules/dragon.js';
 import { RandomBanModeration } from '../random-ban/moderation.js';
 import { randomBanPricing } from '../random-ban/pricing.js';
 import { eventShopModule, wordGameModule } from '../modules/status-adapters.js';
@@ -231,6 +232,8 @@ export function createLabCore({
     // Studio's reward administration and the refunds (cooldown, failures): the same Twitch actions as Production.
     cpTwitch,
   );
+  channelPoints.dragonTurn = (q, ch, now, palette) =>
+    takeDragonTurn(q, moduleSettings, ch, now, palette);
   // Roue du Sub: the gains pay the runtime's economy — the canonical Wallet, or here the Lab test wallet (test data,
   // its own ledger kind, one row per spin). The Lab simulators (presence, events) only exist in the Lab database.
   const subWheel = new SubWheelService(db, systemClock, undefined, economy, {

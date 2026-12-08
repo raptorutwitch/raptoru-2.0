@@ -16,6 +16,7 @@ export * from './channel-points.js';
 export * from './effects.js';
 export * from './fx-cam.js';
 export * from './color-cam.js';
+export * from './dragon-colors.js';
 export * from './random-ban.js';
 export * from './votekick.js';
 export * from './votekick-exec.js';

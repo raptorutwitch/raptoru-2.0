@@ -1,3 +1,4 @@
+import type { Queryable } from '../db/db.js';
 import { type ModuleDefinition, ModuleError } from './kit.js';
 
 // Dragon Overlay — the viewers' colours (docs/DRAGON_OVERLAY.md § 11). A viewer pays Jetons in the extension to apply a
@@ -33,6 +34,45 @@ export function cleanDragonPalette(v: unknown): Record<string, string> | null {
     out[k] = p[k] as string;
   }
   return out;
+}
+
+/**
+ * The channel-points reward « Changer la couleur du dragon » takes the SAME turn as an extension purchase: one
+ * cooldown for the whole channel, under the same lock. Returns 0 (taken: the time and the combination are recorded)
+ * or the milliseconds left. The keys are the module's own (host.ts `lock` and `state`).
+ */
+export async function takeDragonTurn(
+  q: Queryable,
+  settings: {
+    get(q: Queryable, channelId: string, key: string): Promise<number>;
+  },
+  channelId: string,
+  now: Date,
+  palette: Record<string, string>,
+): Promise<number> {
+  await q.query('select pg_advisory_xact_lock(hashtext($1))', [
+    `module:${channelId}:dragon:lock:cooldown`,
+  ]);
+  const cooldown =
+    (await settings.get(q, channelId, 'dragon.cooldown_s')) * 1000;
+  const last = (
+    await q.query<{ value: number }>(
+      `select value from module_state where channel_id = $1 and module_id = 'dragon' and key = 'last_at'`,
+      [channelId],
+    )
+  )[0];
+  const wait = last ? Number(last.value) + cooldown - now.getTime() : 0;
+  if (wait > 0) return wait;
+  for (const [key, value] of [
+    ['last_at', now.getTime()],
+    ['palette', palette],
+  ] as const)
+    await q.query(
+      `insert into module_state (channel_id, module_id, key, value, updated_at) values ($1, 'dragon', $2, $3, $4)
+       on conflict (channel_id, module_id, key) do update set value = $3, updated_at = $4`,
+      [channelId, key, JSON.stringify(value), now],
+    );
+  return 0;
 }
 
 export const dragon: ModuleDefinition = {

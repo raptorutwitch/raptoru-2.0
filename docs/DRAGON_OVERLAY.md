@@ -550,4 +550,21 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
 
 ### 11.4 Points de chaîne (préparé, rien de créé sur Twitch)
 
-Branchement livré dans le lot suivant ; la création et l'activation de la récompense attendent le GO d'Antoni.
+**Aucune récompense n'a été créée, modifiée ni activée sur Twitch** : cela attend le GO d'Antoni.
+
+- **Interaction `dragon_color`** (« Couleur du dragon » dans Studio › Récompenses Twitch) : le viewer écrit un nom de
+  couleur parmi une liste courte (`packages/schemas/src/dragon-colors.ts` : rouge, orange, jaune, vert, turquoise, bleu,
+  violet, rose, blanc, or, raptoru, ou « aléatoire ») ; le dragon et le cadre prennent ses deux couleurs en dégradé
+  animé, trait blanc, fondu de 2 s. Le choix libre des sept valeurs reste le privilège de l'extension.
+- **Traitement** : le Core reconnaît la couleur à la réception (casse, accents et espaces ignorés ; nom inconnu =
+  échec, rien n'est envoyé à Studio) ; Studio applique la palette si la source OBS est connectée.
+- **Cooldown partagé** : la récompense prend le même tour que l'achat de l'extension (`takeDragonTurn`, même verrou,
+  même réglage `dragon.cooldown_s`) : un rachat pendant le délai échoue (`dragon_cooldown`) et ses points sont
+  **rendus sur Twitch** si la récompense appartient à Raptoru ; l'extension affiche le temps restant dans les deux cas.
+- **Création par l'application : possible avec les autorisations actuelles.** Studio › Récompenses Twitch › « Nouvelle
+  récompense » crée une récompense détenue par Raptoru (jeton du diffuseur, portée `channel:manage:redemptions`,
+  exécutée par le bot, `CP_TWITCH_ACTIONS`), avec titre, coût, consigne, texte obligatoire, et l'option « créer
+  masquée ». Il reste ensuite à relier sa règle à l'interaction « Couleur du dragon » et à l'activer.
+- Limites connues : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace) ; si
+  Studio est fermé au moment du rachat, le tour est pris mais la couleur n'est pas appliquée (action en échec dans
+  l'historique, remboursement manuel depuis Studio).

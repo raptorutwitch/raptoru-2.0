@@ -12,6 +12,8 @@ import {
   type CpRewardsSync,
   type CpRuleInput,
   resolveColorCam,
+  resolveDragonColor,
+  dragonColorPalette,
   type FxCamEffectId,
   resolveFxCam,
 } from '@raptoru/schemas';
@@ -213,8 +215,20 @@ function withViewerText(a: CpAction, text: string | undefined): CpAction {
       ...(color ? { color } : {}),
     };
   }
+  // « Changer la couleur du dragon » (docs/DRAGON_OVERLAY.md § 11.4): same rule, a short list of colours.
+  if (a.interaction === 'dragon_color') {
+    const dragon = resolveDragonColor(text);
+    return {
+      type: a.type,
+      interaction: a.interaction,
+      ...(dragon ? { dragon } : {}),
+    };
+  }
   return a;
 }
+
+/** « Changer la couleur du dragon » refused: the shared cooldown (an extension purchase or another redemption). */
+const DRAGON_COOLDOWN = 'dragon_cooldown';
 
 /** A viewer-text interaction whose text matched nothing: its readable code (fails in Core, never sent to Studio). */
 const unresolved = (a: CpAction) =>
@@ -224,7 +238,9 @@ const unresolved = (a: CpAction) =>
       ? 'fx_cam_unknown'
       : a.interaction === 'color_cam' && !a.color
         ? 'color_cam_unknown'
-        : null;
+        : a.interaction === 'dragon_color' && !a.dragon
+          ? 'dragon_color_unknown'
+          : null;
 
 /** A finished Random Ban → this action's result (null while it runs). */
 function randomBanResult(
@@ -344,6 +360,19 @@ export class ChannelPointsService {
   private readonly studioSeen = new Map<string, number>();
   private readonly changedListeners: ((channelId: string) => Promise<void>)[] =
     [];
+
+  /**
+   * Dragon Overlay: takes the channel's shared colour turn (modules/dragon.ts takeDragonTurn) — 0, or the
+   * milliseconds left. Set by the launcher; absent → the « dragon_color » interaction fails explicitly.
+   */
+  dragonTurn:
+    | ((
+        q: Queryable,
+        channelId: string,
+        now: Date,
+        palette: Record<string, string>,
+      ) => Promise<number>)
+    | null = null;
 
   constructor(
     private readonly db: Db,
@@ -636,7 +665,25 @@ export class ChannelPointsService {
               .filter((a) => !reason || a.type === 'credits');
       const results: Result[] = [];
       for (const [index, a] of actions.entries()) {
-        const error = unresolved(a);
+        let error: string | null = unresolved(a);
+        // The dragon's colours change once at a time for the whole channel, extension purchases included: a
+        // redemption inside the shared cooldown fails here (refunded below when the reward is Raptoru's).
+        if (
+          !error &&
+          a.type === 'interaction' &&
+          a.interaction === 'dragon_color' &&
+          e.twitch_status !== 'canceled'
+        )
+          error = !this.dragonTurn
+            ? 'dragon_unavailable'
+            : (await this.dragonTurn(
+                  q,
+                  e.channel_id,
+                  now,
+                  dragonColorPalette(a.dragon!),
+                )) > 0
+              ? DRAGON_COOLDOWN
+              : null;
         results.push(
           error
             ? { index, type: a.type, status: 'failed', error }
@@ -689,10 +736,12 @@ export class ChannelPointsService {
       // Raptoru): a reward Raptoru owns never keeps points for nothing.
       if (
         e.source === 'twitch' &&
-        (reason === STREAM_OFFLINE ||
+        (((reason === STREAM_OFFLINE ||
           reason === 'rule_disabled' ||
           reason === 'automations_off') &&
-        !actions.length &&
+          !actions.length) ||
+          // The dragon was changing already (shared cooldown): nothing happened, the points go back.
+          (actions.length === 1 && results[0]?.error === DRAGON_COOLDOWN)) &&
         !rule!.actions.some(isSongRequest) &&
         this.twitch &&
         (await this.twitch.managed(q, e.channel_id, e.reward.id))

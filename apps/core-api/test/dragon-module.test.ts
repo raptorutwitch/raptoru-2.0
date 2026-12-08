@@ -142,6 +142,89 @@ describe('dragon module', () => {
     expect(state.state.kit_version).toBe('abcdef0123');
   });
 
+  it('channel points « Changer la couleur du dragon »: a named colour, the SAME cooldown as the extension', async () => {
+    const { core, apply, tokens } = await lab();
+    const cp = core.channelPoints;
+    await cp.syncRewards({
+      channel_id: CH,
+      rewards: [
+        {
+          id: 'reward-dragon',
+          title: 'Changer la couleur du dragon',
+          cost: 1000,
+          is_enabled: true,
+          user_input_required: true,
+        },
+      ],
+    });
+    await cp.saveRule(CH, 'reward-dragon', {
+      enabled: true,
+      actions: [{ type: 'interaction', interaction: 'dragon_color' }],
+    });
+    await cp.setEnabled(CH, true, 'test');
+    let n = 0;
+    const redeem = async (text: string) =>
+      (
+        await cp.receive({
+          channel_id: CH,
+          source: 'twitch' as const,
+          redemption_id: `00000000-0000-4000-8000-00000000000${++n}`,
+          reward: {
+            id: 'reward-dragon',
+            title: 'Changer la couleur du dragon',
+            cost: 1000,
+          },
+          user: { id: A.id, login: 'viewera', display_name: A.display_name },
+          user_input: text,
+          twitch_status: 'unfulfilled' as const,
+          redeemed_at: core.clock.now().toISOString(),
+        })
+      ).redemption;
+    // A name nobody knows: failed in the Core, the turn not taken.
+    expect((await redeem('fuchsia fluo')).results[0]).toMatchObject({
+      status: 'failed',
+      error: 'dragon_color_unknown',
+    });
+    const ok = await redeem('  Bléu ');
+    expect(ok.actions[0]).toMatchObject({
+      interaction: 'dragon_color',
+      dragon: 'bleu',
+    });
+    expect(ok.results[0]).toMatchObject({ status: 'pending' });
+    // The turn is shared: a second redemption and an extension purchase both wait; nothing is debited.
+    // (The reward is Raptoru's: the points of a redemption refused for the cooldown go back on Twitch, once.)
+    await core.db.query(
+      'update cp_rewards set managed_by_raptoru = true where channel_id = $1',
+      [CH],
+    );
+    const refunds = async () =>
+      (
+        await core.db.query<{ payload: { status?: string } }>(
+          'select payload from cp_twitch_actions where channel_id = $1',
+          [CH],
+        )
+      ).filter((r) => r.payload.status === 'CANCELED').length;
+    expect(await refunds()).toBe(0);
+    expect((await redeem('rouge')).results[0]).toMatchObject({
+      status: 'failed',
+      error: 'dragon_cooldown',
+    });
+    expect(await refunds()).toBe(1);
+    expect(await code(apply(B, 'dragon-cp-000001'))).toBe('global_cooldown');
+    expect(await tokens(B)).toBe(1_000);
+    const state = (await core.modules.viewerState(CH, 'dragon', null)) as {
+      state: { palette: { color1: string }; retry_after_ms: number };
+    };
+    expect(state.state.palette.color1).toBe('#3f7bff');
+    expect(state.state.retry_after_ms).toBeGreaterThan(290_000);
+    // And the other way round: after an extension purchase, a redemption waits.
+    core.clock.advance(301_000);
+    await apply(B, 'dragon-cp-000002');
+    expect((await redeem('vert')).results[0]).toMatchObject({
+      error: 'dragon_cooldown',
+    });
+  });
+
   it('two simultaneous requests: exactly one accepted, the other keeps its Jetons', async () => {
     const { tokens, apply } = await lab();
     const out = await Promise.all([
