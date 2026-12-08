@@ -2,13 +2,7 @@
 // Dragon Visual Lab — the page (docs/DRAGON_OVERLAY.md § 7). Loads the artist's layers read-only, precomputes the
 // maps of each distinct drawing once, then draws every proposal on the same clock: same frame everywhere.
 import { createRenderer } from './gl.js';
-import {
-  groupMaps,
-  lookWeight,
-  mixLook,
-  spectralLook,
-  unionMaps,
-} from './prep.js';
+import { groupMaps, unionMaps } from './prep.js';
 import {
   COST,
   FRAME_PARAMS,
@@ -20,14 +14,7 @@ import {
 } from './variants.js';
 
 const CAM = [456, 321, 1022, 575]; // the red rectangle of the After Effects reference
-// The look of an animation (§ 9): from the Idle's look toward a more spectral one, back to the Idle's on the last frame.
-const ROT_PARAMS = {
-  ghost: { label: 'Transparence', min: 0, max: 1, step: 0.01 },
-  line: { label: 'Trait lumineux', min: 0, max: 1, step: 0.01 },
-  glow: { label: 'Glow', min: 0, max: 1, step: 0.01 },
-  rampIn: { label: 'Montée', min: 0, max: 30, step: 1, unit: ' fr' },
-  rampOut: { label: 'Descente', min: 0, max: 30, step: 1, unit: ' fr' },
-};
+const LAB_VERSION = 3; // must match scripts/dragon-lab.mjs: a Lab window started before an update is refused
 const SCENE = [0, 0, 1920, 1080];
 const $ = (s) => document.querySelector(s);
 const status = (t) => ($('#status').textContent = t);
@@ -41,19 +28,9 @@ const esc = (t) =>
 
 const S = {
   tab: 'sel',
-  clip: 'idle', // 'idle', an animation, or 'seq': Idle → animation → Idle on its raccords
-  rot: {
-    look: 'H3',
-    on: true,
-    compare: false,
-    ghost: 0.5,
-    line: 0.8,
-    glow: 0.6,
-    rampIn: 16,
-    rampOut: 12,
-    entry: 0,
-    resume: 1,
-  },
+  clip: 'idle', // 'idle', an animation alone, or 'seq': Idle → animation → Idle on its raccords
+  // Rotation preview: look of the panel (H3, the chosen DA), depth shown, raccords with the Idle.
+  rot: { look: 'H3', depth: 'both', entry: 0, resume: 1 },
   selected: null,
   compare: 'V00',
   playing: true,
@@ -93,6 +70,11 @@ async function pool(items, n, fn) {
 
 async function load() {
   const man = await (await fetch('/api/manifest')).json();
+  if (man.labVersion !== LAB_VERSION)
+    throw new Error(
+      'la fenêtre noire « Dragon Visual Lab » tourne avec une ancienne version (lancée avant la mise à jour) : ferme-la et relance Dragon Visual Lab.cmd.',
+    );
+  if (man.errors?.length) throw new Error(man.errors.join(' '));
   const line = man.line ?? {};
   const fill = man.fill ?? {};
   const comp = man.comp ?? {};
@@ -102,6 +84,26 @@ async function load() {
     throw new Error(
       'Séquences tete / corps / queue introuvables dans ' + man.source,
     );
+  // Every layer of one animation has the same number of frames: otherwise frame j would mix drawings of two exports.
+  const lengths = (name, groups) => {
+    const all = groups.flatMap(([role, o]) =>
+      Object.entries(o ?? {}).map(([k, l]) => [`${role} ${k}`, l.length]),
+    );
+    if (new Set(all.map(([, n]) => n)).size > 1)
+      throw new Error(
+        `${name} : nombres de frames différents (${all.map(([k, n]) => `${k} ${n}`).join(', ')}).`,
+      );
+  };
+  lengths('Idle', [
+    ['trait', line],
+    ['aplat', fill],
+  ]);
+  for (const [name, a] of Object.entries(man.anims ?? {}))
+    lengths(name, [
+      ['trait', a.line],
+      ['aplat', a.fill],
+      ['œil', a.eye],
+    ]);
   // Depth-split animations: role → depth (avant / arriere) → ids.
   const animIds = (role) =>
     Object.values(anims).flatMap((a) => Object.values(a[role] ?? {}).flat());
@@ -279,36 +281,32 @@ async function load() {
     for (let i = 0; i < n; i++) s[i] = t[i * 4 + 3] / 255;
     return s;
   };
-  /** One frame: its FRONT and BACK drawings (built once per key by `mf` / `mb`) and their union maps. */
-  const frameOf = (fk, mf, bk, mb) => {
-    let fl = front.get(fk);
-    let sF;
-    if (fl === undefined) {
-      const g = mf();
-      fl = F0.length;
-      front.set(fk, fl);
-      F0.push(g.t);
-      FM.push(groupMaps(g.Lf, g.Sf, cw, ch).data);
-      sF = g.Sf;
-    }
-    let bl = back.get(bk);
-    let sB;
-    if (bl === undefined) {
-      const g = mb();
-      bl = B0.length;
-      back.set(bk, bl);
-      B0.push(g.t);
-      BM.push(groupMaps(g.Lf, g.Sf, cw, ch).data);
-      sB = g.Sf;
-    }
-    const uk = `${fk}#${bk}`;
-    let ul = union.get(uk);
+  /** A drawing of one source, built once per key: its layer index (and its coverage when just built). */
+  const drawing = (map, L0, LM, key, build) => {
+    const l = map.get(key);
+    if (l !== undefined) return [l, undefined];
+    const g = build();
+    map.set(key, L0.length);
+    L0.push(g.t);
+    LM.push(groupMaps(g.Lf, g.Sf, cw, ch).data);
+    return [L0.length - 1, g.Sf];
+  };
+  /** The union maps of one FRONT drawing with one BACK drawing (the whole dragon at that frame). */
+  const unionOf = (fl, bl, sF, sB) => {
+    const k = `${fl}#${bl}`;
+    let ul = union.get(k);
     if (ul === undefined) {
       ul = U.length;
-      union.set(uk, ul);
+      union.set(k, ul);
       U.push(unionMaps(sF ?? toS(F0[fl]), sB ?? toS(B0[bl]), cw, ch).data);
     }
-    return { front: fl, back: bl, union: ul };
+    return ul;
+  };
+  /** One frame = ONE front drawing + ONE back drawing of the same animation and the same frame number. */
+  const frameOf = (fk, mf, bk, mb) => {
+    const [fl, sF] = drawing(front, F0, FM, fk, mf);
+    const [bl, sB] = drawing(back, B0, BM, bk, mb);
+    return { front: fl, back: bl, union: unionOf(fl, bl, sF, sB) };
   };
   const frames = [];
   for (let j = 0; j < N; j++) {
@@ -347,40 +345,6 @@ async function load() {
     status(`Cartes (ombres, distances, halo)… ${j + 1}/${N}`);
     await new Promise((r) => setTimeout(r, 0));
   }
-  // Until an animation's eye is exported as its own layer, a FRONT drawing identical to an Idle pose (its raccord
-  // frames) takes that pose's eye from the After Effects render: the eye does not change at the raccord.
-  const idleFronts = [
-    ...new Set(line.tete.map((t, k) => `${t}|${line.queue[k]}`)),
-  ].map((key) => {
-    const [t, q] = key.split('|');
-    const a = lineMask.get(t),
-      b = lineMask.get(q);
-    const mx = new Uint8Array(n);
-    let sum = 0;
-    for (let i = 0; i < n; i++) sum += mx[i] = Math.max(a[i], b[i]);
-    return { t, mx, sum };
-  });
-  const eyeCache = new Map();
-  const eyeFromIdle = (lid) => {
-    if (!lid) return Z;
-    if (eyeCache.has(lid)) return eyeCache.get(lid);
-    const L = lineMask.get(lid);
-    let sum = 0;
-    for (let i = 0; i < n; i++) sum += L[i];
-    let eye = Z;
-    for (const c of idleFronts) {
-      if (Math.abs(c.sum - sum) > 0.002 * Math.max(1, sum)) continue;
-      let d = 0;
-      for (let i = 0; i < n && d <= 50; i++)
-        if (Math.abs(c.mx[i] - L[i]) > 32) d++;
-      if (d <= 50) {
-        eye = eyeOf.get(c.t) ?? Z;
-        break;
-      }
-    }
-    eyeCache.set(lid, eye);
-    return eye;
-  };
   const clips = { idle: frames };
   const checks = [];
   for (const [name, a] of Object.entries(anims)) {
@@ -421,15 +385,7 @@ async function load() {
       list.push(
         frameOf(
           `${name}:A|${la}|${fa}|${ea}`,
-          () =>
-            make(
-              m(la, lineMask),
-              Z,
-              m(fa, fillMask),
-              Z,
-              ea ? m(ea, eyeMask) : eyeFromIdle(la),
-              Z,
-            ),
+          () => make(m(la, lineMask), Z, m(fa, fillMask), Z, m(ea, eyeMask), Z),
           `${name}:R|${lr}|${fr}|${er}`,
           () => make(m(lr, lineMask), Z, m(fr, fillMask), Z, m(er, eyeMask), Z),
         ),
@@ -444,11 +400,19 @@ async function load() {
         );
     if (!len('eye', 'avant') && !len('eye', 'arriere'))
       checks.push(
-        `« ${name} » : pas de calque d’œil (oeil-avant-${name} / oeil-arriere-${name}) ; œil repris de l’Idle sur les frames identiques à sa pose seulement.`,
+        `« ${name} » : pas de calque d’œil (oeil-avant-${name} / oeil-arriere-${name}) : pendant l’animation, l’œil a la couleur du dragon (rien n’est repris de l’Idle).`,
       );
     clips[name] = list;
   }
-  for (const x of man.ignored ?? []) checks.push(`Ignoré : ${x}.`);
+  // Each depth alone (diagnosis): the other source is an empty drawing, and the union maps are those of this depth only
+  // (no halo or edge of the hidden depth).
+  const [EF] = drawing(front, F0, FM, 'vide', () => make(Z, Z, Z, Z, Z, Z));
+  const [EB] = drawing(back, B0, BM, 'vide', () => make(Z, Z, Z, Z, Z, Z));
+  for (const list of Object.values(clips))
+    for (const r of list) {
+      r.onlyFront = { front: r.front, back: EB, union: unionOf(r.front, EB) };
+      r.onlyBack = { front: EF, back: r.back, union: unionOf(EF, r.back) };
+    }
   // The After Effects composites, as rendered (reference panel, not recolourable).
   const AF = [],
     AB = [];
@@ -491,7 +455,17 @@ async function load() {
   R.array('tAF', AF.length ? AF : [new Uint8Array(n * 4)], cw, ch);
   R.array('tAB', AB.length ? AB : [new Uint8Array(n * 4)], cw, ch);
   // Debug hook (headless checks). The pixel arrays stay on the GPU only: with an animation they weigh a few hundred Mo.
-  window.__labData = { crop: [cx, cy, cw, ch], frames, clips, line, fill };
+  // `frontKeys[i]` / `backKeys[i]`: which PNG (content ids) layer i of each source was built from.
+  window.__labData = {
+    crop: [cx, cy, cw, ch],
+    frames,
+    clips,
+    line,
+    fill,
+    anims,
+    frontKeys: [...front.keys()],
+    backKeys: [...back.keys()],
+  };
   const mb =
     ((F0.length + B0.length + AF.length + AB.length) * n * 4 +
       (FM.length + BM.length + U.length) * half * 4) /
@@ -502,6 +476,7 @@ async function load() {
     frames,
     clips,
     checks,
+    sequences: man.sequences ?? [],
     ae,
     counts: {
       front: F0.length,
@@ -558,16 +533,15 @@ function retime() {
   $('#scrub').max = T.length - 1;
 }
 
-/** The look drawn at this frame: during an animation, the panel's look moves toward the spectral one and back. */
-function lookAt(params, tf) {
-  if (tf.clip === 'idle' || !S.rot.on) return params;
-  const w = lookWeight(tf.j, tf.n, S.rot.rampIn, S.rot.rampOut);
-  return w > 0 ? mixLook(params, spectralLook(params, S.rot), w) : params;
-}
-
 function sceneState(base, t) {
   const tf = T[S.frame];
-  const fr = tf.rec;
+  // The frame's two drawings, or one depth alone (the other source draws nothing).
+  const fr =
+    base.depth === 'front'
+      ? tf.rec.onlyFront
+      : base.depth === 'back'
+        ? tf.rec.onlyBack
+        : tf.rec;
   const ak =
     D.ae.length && tf.clip === 'idle'
       ? D.ae[Math.min(D.ae.length - 1, Math.floor((tf.j * 24) / 30))]
@@ -594,8 +568,8 @@ function sceneState(base, t) {
     color: currentColor(t),
     eye: hexRgb(S.eye),
     frame: null,
+    params: {},
     ...base,
-    params: base.fixedLook ? base.params : lookAt(base.params ?? {}, tf),
   };
 }
 
@@ -646,28 +620,36 @@ function buildPanels() {
   )?.id;
   if (S.tab === 'rot') {
     const look = variantById(S.rot.look) ?? variantById('H3');
-    const lname = look.id.startsWith('P')
+    const lname = S.presets.includes(look)
       ? `★ ${look.name}`
       : `${look.id} · ${look.name}`;
-    panels = layout(
-      [
-        {
-          id: 'ROT',
-          name: `${S.rot.on ? 'Évolution spectrale' : 'Sans évolution'} · Idle ${lname}`,
-          idea: 'Deux sources comme OBS : arrière, webcam, avant.',
-          base: { params: look.params },
-        },
-        ...(S.rot.compare
-          ? [
-              {
-                id: 'ROT0',
-                name: `Look de l’Idle partout · ${lname}`,
-                idea: 'Comparaison sans évolution.',
-                base: { params: look.params, fixedLook: true },
-              },
-            ]
-          : []),
+    // Diagnosis views: a depth alone is drawn without the webcam (its rectangle outlined in grey).
+    const views = {
+      both: [
+        'Les deux profondeurs',
+        'Comme OBS : ARRIÈRE (trait + aplat arrière), puis la webcam, puis AVANT (trait + aplat avant).',
+        {},
       ],
+      front: [
+        'AVANT seul',
+        'line-avant + couleur-avant, sans webcam (rectangle de la webcam en gris).',
+        { showCam: false, camLine: true },
+      ],
+      back: [
+        'ARRIÈRE seul',
+        'line-arrière + couleur-arrière, sans webcam (rectangle de la webcam en gris).',
+        { showCam: false, camLine: true },
+      ],
+    };
+    const ids =
+      S.rot.depth === 'all' ? ['both', 'front', 'back'] : [S.rot.depth];
+    panels = layout(
+      ids.map((d) => ({
+        id: `ROT-${d}`,
+        name: `${views[d][0]} · ${lname}`,
+        idea: views[d][1],
+        base: { params: look.params, depth: d, ...views[d][2] },
+      })),
       aspect,
       area,
     );
@@ -827,19 +809,9 @@ function draw(now) {
     );
   }
   const ms = performance.now() - start;
+  // The frame shown, and its file number (the sequences start at _0000 without gaps: checked in « Fichiers lus »).
   $('#frameno').textContent =
-    T.length === tf.n
-      ? `${tf.j + 1}/${tf.n}`
-      : `${tf.clip === 'idle' ? 'Idle' : tf.clip} ${tf.j + 1}/${tf.n}`;
-  const mark = $('#rmark');
-  if (mark) {
-    const on = tf.clip !== 'idle';
-    mark.setAttribute('cx', on ? (tf.j / Math.max(1, tf.n - 1)) * 240 : -10);
-    mark.setAttribute(
-      'cy',
-      38 - (on ? lookWeight(tf.j, tf.n, S.rot.rampIn, S.rot.rampOut) : 0) * 32,
-    );
-  }
+    `${tf.clip === 'idle' ? 'Idle' : tf.clip} ${tf.j + 1}/${tf.n} · _${String(tf.j).padStart(4, '0')}`;
   $('#scrub').value = S.frame;
   $('#perf').textContent =
     `${panels.length} rendus · CPU ${ms.toFixed(1)} ms${gpuMs ? ` · GPU ${gpuMs.toFixed(1)} ms` : ''}`;
@@ -875,17 +847,6 @@ function sliders(params, meta, onChange, prefix) {
     .join('');
 }
 
-/** The look weight over the animation's frames (0 = the Idle's look, 1 = the spectral end), as SVG points. */
-function curve() {
-  const a = D && animName();
-  const n = a ? D.clips[a].length : 0;
-  return Array.from(
-    { length: n },
-    (_, j) =>
-      `${((j / Math.max(1, n - 1)) * 240).toFixed(1)},${(38 - lookWeight(j, n, S.rot.rampIn, S.rot.rampOut) * 32).toFixed(1)}`,
-  ).join(' ');
-}
-
 function side() {
   const el = $('#side');
   if (S.tab === 'rot') {
@@ -900,19 +861,21 @@ function side() {
         step: 1,
       },
     };
+    const on = (x, y) => (x === y ? ' class="on"' : '');
     el.innerHTML = `<h3>Rotation</h3>
-      ${a ? `<p class="idea">L’Idle garde son look. Pendant « ${esc(a)} », le dragon devient progressivement plus spectral (plus transparent, trait plus lumineux, glow plus présent), puis revient exactement au look de l’Idle sur la dernière frame : le raccord ne saute pas. L’évolution dépend seulement de la frame : les sources avant et arrière la calculent pareil.</p>` : '<p class="idea">Aucune animation avant / arrière dans le dossier (line-avant-…, couleur-avant-…, line-arriere-…, couleur-arriere-…).</p>'}
-      <div class="row"><span>Idle</span><select id="rlook" title="Look de l’Idle">${[...S.variants, ...S.presets].map((v) => `<option value="${esc(v.id)}" ${v.id === S.rot.look ? 'selected' : ''}>${esc(S.presets.includes(v) ? `★ ${v.name}` : `${v.id} · ${v.name}`)}</option>`).join('')}</select></div>
-      <div class="row"><button id="ron" class="${S.rot.on ? 'on' : ''}">Évolution spectrale</button><button id="rcmp" class="${S.rot.compare ? 'on' : ''}">Comparer sans</button></div>
-      <h4>Vers le spectral (au plus fort)</h4>
-      ${sliders(S.rot, ROT_PARAMS, null, 'r')}
-      <svg viewBox="-4 0 248 44" width="100%" height="56" aria-label="Évolution sur l’animation"><line x1="0" y1="38" x2="240" y2="38" stroke="#3a3f4b"/><line x1="0" y1="6" x2="240" y2="6" stroke="#3a3f4b" stroke-dasharray="2 3"/><polyline id="rcurve" points="${curve()}" fill="none" stroke="#7dede3" stroke-width="1.5"/><circle id="rmark" r="3" cx="-10" cy="38" fill="#fff"/></svg>
-      <p class="legend">Bas = look de l’Idle, haut = spectral, de la 1ʳᵉ à la dernière frame de l’animation.</p>
-      <h4>Raccords avec l’Idle</h4>
+      ${a ? `<p class="idea">Une frame de « ${esc(a)} » = <b>line-avant + couleur-avant</b> devant la webcam et <b>line-arrière + couleur-arrière</b> derrière, au <b>même numéro de fichier</b>. Pendant la rotation, rien de l’Idle n’est affiché.</p>` : '<p class="idea">Aucune animation avant / arrière dans le dossier (line-avant-…, couleur-avant-…, line-arriere-…, couleur-arriere-…).</p>'}
+      <h4>Lecture</h4>
+      <div class="row">${a ? `<button data-clip="${esc(a)}"${on(S.clip, a)}>Rotation seule</button><button data-clip="seq"${on(S.clip, 'seq')}>Idle → Rotation → Idle</button>` : ''}<button data-clip="idle"${on(S.clip, 'idle')}>Idle seul</button></div>
+      <p class="legend">Espace : lecture / pause · ← → : image par image · en haut : frame et numéro de fichier.</p>
+      <h4>Profondeur</h4>
+      <div class="row"><button data-depth="both"${on(S.rot.depth, 'both')}>Les deux</button><button data-depth="front"${on(S.rot.depth, 'front')}>Avant seul</button><button data-depth="back"${on(S.rot.depth, 'back')}>Arrière seul</button><button data-depth="all"${on(S.rot.depth, 'all')}>Les trois</button></div>
+      <div class="row"><span>Rendu</span><select id="rlook">${[...S.variants, ...S.presets].map((v) => `<option value="${esc(v.id)}" ${v.id === S.rot.look ? 'selected' : ''}>${esc(S.presets.includes(v) ? `★ ${v.name}` : `${v.id} · ${v.name}`)}</option>`).join('')}</select></div>
+      <p class="legend">H3 = ta DA retenue (aucun effet ajouté) ; V00 = tes calques sans traitement.</p>
+      <h4>Raccords (lecture Idle → Rotation → Idle)</h4>
       ${sliders(S.rot, links, null, 'r')}
-      <p class="idea">La 1ʳᵉ frame de la rotation est la pose de l’Idle frame 0 (tête et queue identiques au pixel) : entrée 0. Sa dernière frame est la même pose et l’Idle tient ses frames 0 à 2 : reprise 1. Animation « Idle → rotation → Idle » en haut pour voir l’enchaînement.</p>
-      <div class="row"><button id="rsave">Enregistrer ces réglages</button></div>
-      <h4>Contrôle des exports</h4>${D?.checks?.length ? D.checks.map((c) => `<p class="idea">${esc(c)}</p>`).join('') : '<p class="idea">Rien à signaler.</p>'}`;
+      <p class="idea">Une frame montre soit l’Idle, soit la rotation, jamais les deux : l’Idle joue jusqu’à sa frame d’entrée, la rotation la remplace de sa 1ʳᵉ à sa dernière frame, puis l’Idle reprend sur la frame de reprise. La 1ʳᵉ et la dernière frame de la rotation sont la pose de l’Idle frame 0 : entrée 0, reprise 1.</p>
+      <h4>Contrôle des exports</h4>${D?.checks?.length ? D.checks.map((c) => `<p class="idea">${esc(c)}</p>`).join('') : '<p class="idea">Rien à signaler.</p>'}
+      <h4>Fichiers lus</h4>${(D?.sequences ?? []).map((q) => `<p class="idea"><b>${esc(q.name)}</b> · ${q.frames} fichiers (_${String(q.first).padStart(4, '0')} → _${String(q.last).padStart(4, '0')}${q.gaps ? `, ${q.gaps} trou(s)` : ''}) · ${esc(q.use)}</p>`).join('')}`;
   } else if (
     (S.tab === 'variants' || S.tab === 'v78' || S.tab === 'sel') &&
     S.selected
@@ -969,8 +932,6 @@ function refresh() {
 
 async function loadPresets() {
   const all = await (await fetch('/api/presets')).json();
-  const rot = all.find((p) => p.data?.kind === 'rotation');
-  if (rot) Object.assign(S.rot, rot.data.rot);
   const list = all.filter((p) => p.data?.kind !== 'rotation');
   S.presets = list.map((p, i) => ({
     id: `P${i}`,
@@ -979,6 +940,16 @@ async function loadPresets() {
     params: { ...p.data?.params },
     idea: 'preset',
   }));
+}
+
+/** Plays a clip from its first frame. */
+function playClip(clip) {
+  S.clip = clip;
+  S.frame = 0;
+  t0 = performance.now();
+  retime();
+  $('#clip').value = clip;
+  refresh();
 }
 
 function setFrame(f) {
@@ -1026,6 +997,11 @@ function wire() {
     }
     if (b.dataset.fps) {
       S.fps = Number(b.dataset.fps);
+      return refresh();
+    }
+    if (b.dataset.clip) return playClip(b.dataset.clip);
+    if (b.dataset.depth) {
+      S.rot.depth = b.dataset.depth;
       return refresh();
     }
     if (b.dataset.del) {
@@ -1086,24 +1062,6 @@ function wire() {
       case 'fone':
         S.selected = S.selected ? null : 'frame';
         return refresh();
-      case 'ron':
-        S.rot.on = !S.rot.on;
-        return refresh();
-      case 'rcmp':
-        S.rot.compare = !S.rot.compare;
-        return refresh();
-      case 'rsave':
-        await fetch('/api/presets', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: 'Réglages rotation',
-            data: { kind: 'rotation', rot: S.rot },
-          }),
-        });
-        status(
-          'Réglages de la rotation enregistrés (rechargés à la prochaine ouverture).',
-        );
-        return;
     }
   });
   document.addEventListener('input', (e) => {
@@ -1124,14 +1082,9 @@ function wire() {
     }
     const out = el.parentElement?.querySelector('b');
     if (el.dataset.r) {
-      const k = el.dataset.r;
-      S.rot[k] = Number(el.value);
-      if (out)
-        out.textContent =
-          Number(el.value).toFixed(Number(el.step) >= 1 ? 0 : 2) +
-          (ROT_PARAMS[k]?.unit ?? '');
-      if (k === 'entry' || k === 'resume') retime();
-      $('#rcurve')?.setAttribute('points', curve());
+      S.rot[el.dataset.r] = Number(el.value);
+      if (out) out.textContent = el.value;
+      retime();
       dirty = true;
       return;
     }
@@ -1181,13 +1134,7 @@ function wire() {
       S.rot.look = el.value;
       return refresh();
     }
-    if (el.id === 'clip') {
-      S.clip = el.value;
-      retime();
-      if (S.playing) t0 = performance.now();
-      else S.frame = 0;
-      return refresh();
-    }
+    if (el.id === 'clip') return playClip(el.value);
     if (el.id === 'avar') {
       S.alphaVariant = el.value;
       return refresh();
@@ -1241,18 +1188,19 @@ async function main() {
     D = await load();
     const a = animName();
     $('#clip').innerHTML = [
-      ['idle', 'Idle'],
       ...(a
         ? [
+            [a, `${a} seule`],
             ['seq', `Idle → ${a} → Idle`],
-            [a, a],
           ]
         : []),
+      ['idle', 'Idle seul'],
     ]
       .map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`)
       .join('');
+    // With an animation, the Lab opens on it alone (no Idle on screen).
     if (a) {
-      S.clip = 'seq';
+      S.clip = a;
       S.tab = 'rot';
     }
     $('#clip').value = S.clip;
@@ -1273,3 +1221,4 @@ async function main() {
 }
 void main();
 window.__lab = S;
+window.__labT = () => T; // the frames played (headless checks)

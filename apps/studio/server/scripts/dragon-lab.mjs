@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { exec } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -56,24 +56,33 @@ const ROLE_WORDS = new Set([
   'eye',
 ]);
 
+/** Raised when the page and the server disagree (a Lab window started before an update keeps its old code). */
+const LAB_VERSION = 3;
+
 /**
  * Every PNG sequence of the folder, by role. The Idle: lines `tete…` / `corps…` / `queue…`, fills `couleur-<part>…`,
  * After Effects composites in sub-folders (the reference). An animation split by depth around the webcam:
  * `line-avant-<nom>`, `couleur-avant-<nom>`, `line-arriere-<nom>`, `couleur-arriere-<nom>` (and optional
- * `oeil-avant-<nom>` / `oeil-arriere-<nom>`). Anything else is listed as ignored (e.g. an older export).
+ * `oeil-avant-<nom>` / `oeil-arriere-<nom>`). Anything else is ignored and listed (e.g. an older export).
+ * `sequences` says, for every sequence of the folder, what it is used for; `errors` lists a layer fed by more than
+ * one sequence (it would mix their drawings frame by frame): the page refuses to load then.
  */
 async function manifest() {
   files.clear();
   const seq = {};
   const anims = {};
-  const ignored = {};
+  const info = new Map(); // sequence (as named in the folder) → { use, numbers }
+  const slots = new Map(); // layer → the sequences feeding it
   for (const p of await walk(SRC)) {
-    const rel = plain(relative(SRC, p).replaceAll('\\', '/'));
+    const relRaw = relative(SRC, p).replaceAll(sep, '/');
+    const rel = plain(relRaw);
     const name = rel.split('/').pop();
     const m = /^(.*?)_(\d{1,6})\.png$/.exec(name);
     if (!m) continue;
     const base = m[1];
+    const seqName = relRaw.replace(/_\d{1,6}\.png$/i, '');
     let target = null;
+    let use = null;
     if (rel.includes('/')) {
       const part = /tete/.test(rel)
         ? 'tete'
@@ -82,13 +91,18 @@ async function manifest() {
           : /corps/.test(rel)
             ? 'corps'
             : null;
-      if (part) target = [seq, 'comp', part];
+      if (part)
+        [target, use] = [
+          [seq, 'comp', part],
+          `Idle · référence After Effects · ${part}`,
+        ];
     } else {
       const role = /couleur/.test(base)
         ? 'fill'
         : /oeil/.test(base)
           ? 'eye'
           : 'line';
+      const what = { line: 'trait', fill: 'aplat', eye: 'œil' }[role];
       const depth = /avant/.test(base)
         ? 'avant'
         : /arriere/.test(base)
@@ -102,27 +116,61 @@ async function manifest() {
             .filter((t) => t && !ROLE_WORDS.has(t))
             .join('-') || 'animation';
         target = [(anims[anim] ??= {}), role, depth];
-      } else if (part && role !== 'eye') target = [seq, role, part];
+        use = `${anim} · ${what} ${depth === 'avant' ? 'AVANT (devant la webcam)' : 'ARRIÈRE (derrière la webcam)'}`;
+      } else if (part && role !== 'eye') {
+        target = [seq, role, part];
+        use = `Idle · ${what} ${part} (${part === 'corps' ? 'ARRIÈRE' : 'AVANT'})`;
+      }
     }
-    if (!target) {
-      ignored[base] = (ignored[base] ?? 0) + 1;
-      continue;
-    }
+    const i = info.get(seqName) ?? {
+      name: seqName,
+      use: use ?? 'ignoré (ni Idle ni animation avant / arrière)',
+      numbers: [],
+    };
+    info.set(seqName, i);
+    i.numbers.push(Number(m[2]));
+    if (!target) continue;
     const data = await readFile(p);
     const id = createHash('sha1').update(data).digest('hex').slice(0, 16);
     files.set(id, p);
     const [obj, role, part] = target;
     ((obj[role] ??= {})[part] ??= []).push([Number(m[2]), id]);
+    const slot = use;
+    slots.set(slot, (slots.get(slot) ?? new Set()).add(seqName));
   }
   for (const group of [seq, ...Object.values(anims)])
     for (const role of Object.values(group))
       for (const [k, list] of Object.entries(role))
         role[k] = list.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+  const sequences = [...info.values()]
+    .map(({ name, use, numbers }) => {
+      numbers.sort((a, b) => a - b);
+      const gaps = numbers.filter(
+        (n, k) => k && n !== numbers[k - 1] + 1,
+      ).length;
+      return {
+        name,
+        use,
+        frames: numbers.length,
+        first: numbers[0],
+        last: numbers.at(-1),
+        gaps,
+      };
+    })
+    .sort((a, b) => a.use.localeCompare(b.use));
+  const errors = [...slots]
+    .filter(([, names]) => names.size > 1)
+    .map(
+      ([slot, names]) =>
+        `« ${slot} » reçoit plusieurs séquences : ${[...names].join(', ')}.`,
+    );
   return {
+    labVersion: LAB_VERSION,
     source: SRC,
     ...seq,
     anims,
-    ignored: Object.entries(ignored).map(([k, n]) => `${k} (${n})`),
+    sequences,
+    errors,
   };
 }
 

@@ -70,10 +70,21 @@ Constats sur l'export de la rotation du 08/12 (lu sans rien modifier, dossier Af
   dans `line-avant` alors que leur aplat est dans `couleur-arrière` (frame 16, flamme de la queue ; frames 40 à 51,
   tête, bas du corps et queue) : hors de la webcam aucun effet, mais **sur la webcam ce sont des contours vides** —
   frame 16 (flamme de la queue), 40–41 (deux nageoires et le bord bas du corps), 44 à 51 (mâchoire et cou au coin haut
-  gauche), 48 à 51 (bout de la queue). Pas de calque d'œil (le Lab reprend l'œil de l'Idle sur les frames identiques
-  à sa pose : 0, 1, 61).
+  gauche), 48 à 51 (bout de la queue). Pas de calque d'œil : pendant la rotation l'œil a la couleur du dragon, d'où un
+  changement d'œil (blanc → couleur) au raccord tant qu'il n'est pas exporté.
+- Idle, à corriger aussi : `couleur-Queue_0000` et `_0001` contiennent une esquisse presque transparente (alpha 19 % au
+  plus, 3 182 px, x 332–507, y 311–590 : à gauche du corps et sur le bord gauche de la webcam), absente des autres
+  frames : elle apparaît 2 frames sur 48, comme un trait qui clignote à côté du dragon.
 - `Rotation-Line-corps` / `Rotation-couleur-corps` (00 h 00) : ancien export de l'arrière (61 et 51 frames sur 62
   identiques) ; le Lab les ignore (à supprimer ou ranger).
+- **Incident du 08/12 (rotation « mélangée à l'Idle », traits qui clignotent)** : la fenêtre du Lab ouverte le 07/12
+  (avant ces exports et avant la mise à jour) gardait l'ancien serveur, qui rangeait tout fichier contenant « corps »
+  dans le corps de l'Idle : sur ses 48 frames de trait du corps, 16 venaient de l'Idle, 20 de `Rotation-Line-corps`
+  et 12 de `Rotation-couleur-corps` ; la rotation n'était pas lue comme une animation. Corrigé : le serveur ne prend
+  pour l'Idle que les noms qui **commencent** par `tete` / `corps` / `queue` / `couleur-<partie>`, refuse un calque
+  alimenté par deux séquences, liste chaque séquence et son usage ; la page refuse un serveur d'une autre version
+  (message « relance Dragon Visual Lab.cmd ») et des séquences de longueurs différentes ; le lanceur arrête un ancien
+  Lab avant de démarrer.
 
 ## 2. Architecture
 
@@ -177,13 +188,15 @@ servis par identifiant de contenu ; rien de son art n'est versionné. Presets : 
 - Couleurs : original, bleu spectral, violet, rouge, vert, cyan, rose, blanc, or, **très clair, très sombre, très
   saturé** (les cas qui révèlent les défauts), couleur libre, arc-en-ciel ; **œil à part** (garde sa couleur).
 - Fonds : sombre, clair, damier, « jeu » chargé, rayures ; webcam fictive au rectangle exact ; scène entière.
-- **Rotation** (08/12, onglet ouvert quand une animation avant / arrière est présente) : menu « Idle → rotation →
-  Idle » (enchaînement sur les raccords), « Idle » ou la rotation seule ; look de l'Idle (H3 par défaut, toute
-  variante ou preset) ; évolution spectrale (transparence, trait lumineux, glow au plus fort ; montée et descente en
-  frames ; courbe sur l'animation) ; « Comparer sans » ; raccords (entrée, reprise) ; contrôle des exports (frames
-  où un trait n'a pas d'aplat de sa profondeur, œil absent, fichiers ignorés). Tous les onglets suivent l'animation
-  choisie en haut (l'évolution s'applique pendant la rotation ; la référence After Effects n'existe que pour l'Idle).
-  Chargement environ 22 s (107 dessins, 1,2 Go de mémoire graphique) ; réglages enregistrés dans `presets.json`.
+- **Rotation** (08/12, onglet ouvert sur la **rotation seule** quand une animation avant / arrière est présente) :
+  une frame = `line-avant` + `couleur-avant` (source AVANT, devant la webcam) et `line-arrière` + `couleur-arrière`
+  (source ARRIÈRE, derrière), au même numéro de fichier ; rien de l'Idle pendant la rotation (vérifié dessin par
+  dessin). Lecture : « Rotation seule », « Idle → Rotation → Idle » (raccords : l'Idle joue jusqu'à sa frame
+  d'entrée, la rotation la remplace de sa 1ʳᵉ à sa dernière frame, l'Idle reprend sur sa frame de reprise ; jamais
+  deux dragons à la fois), « Idle seul » ; pause, image par image, frame et numéro de fichier en haut. Profondeur :
+  les deux, AVANT seul, ARRIÈRE seul (sans webcam, son rectangle en gris), les trois côte à côte. Rendu : H3 (DA
+  retenue), V00 (calques bruts). Contrôle des exports et liste des fichiers lus avec leur usage. Aucun effet ajouté.
+  Chargement environ 25 s (109 dessins, 1,4 Go de mémoire graphique).
 - **Sélection** (07/12 soir ; DA resserrée par Antoni sur H3 et son preset « Hybride (ma
   proposition) ») : les deux références puis **S1** H3 nettoyé, **S2** H3 + texture intérieure, **S3** hybride + texture
   fantôme (son preset sans line boil), **S4** équilibrée (recommandée). Toutes : trait blanc lumineux (« Trait blanc
@@ -269,7 +282,10 @@ ajouter le cadre à la source AVANT. Un traitement non retenu ne part pas en OBS
   « Couper » : retour immédiat à la frame 0 de l'Idle (saut visible).
 - Aucune interpolation entre dessins : seuls les dessins d'Antoni sont montrés.
 
-## 9. Look par animation (08/12)
+## 9. Look par animation (08/12, désactivé)
+
+**Désactivé le 08/12 à la demande d'Antoni** (priorité : une rotation propre, sans effet ajouté) : le Lab rend
+l'Idle et la rotation en H3. Les fonctions restent dans `prep.js` (testées, non utilisées) pour plus tard :
 
 - L'Idle garde son look (H3 retenu par Antoni). Pendant une animation, le dragon va progressivement vers un look plus
   spectral et revient **exactement** au look de l'Idle sur sa 1ʳᵉ et sa dernière frame : le raccord ne saute pas.

@@ -55,7 +55,7 @@ precision highp float;
 precision highp sampler2DArray;
 out vec4 o;
 uniform vec4 uPanel; uniform vec4 uView; uniform vec4 uCrop; uniform vec4 uCam;
-uniform int uMode; uniform int uBg; uniform int uCamKind; uniform int uNaive; uniform int uAE;
+uniform int uMode; uniform int uBg; uniform int uCamKind; uniform int uNaive; uniform int uAE; uniform int uCamLine;
 uniform float uTime; uniform float uSeedF; uniform float uSeedB;
 uniform sampler2DArray tF0; uniform sampler2DArray tB0; uniform sampler2DArray tFM; uniform sampler2DArray tBM;
 uniform sampler2DArray tU; uniform sampler2DArray tAF; uniform sampler2DArray tAB;
@@ -259,7 +259,11 @@ void main(){
   vec2 p = uView.xy + l * uView.zw;
   float px = uView.z / uPanel.z;
   float alpha = OPACITY;
-  if (uMode == 0) { o = vec4(background(p), 1.); return; }
+  if (uMode == 0) { vec3 c = background(p);
+    // Diagnosis views (a depth alone, no webcam): the webcam's rectangle as a thin grey outline.
+    if (uCamLine == 1) { vec2 q = min(p - uCam.xy, uCam.xy + uCam.zw - p);
+      c = mix(c, vec3(.6), 1. - smoothstep(px * .6, px * 1.6, abs(min(q.x, q.y)))); }
+    o = vec4(c, 1.); return; }
   if (uMode == 2) { vec2 q = p - uCam.xy; float m = step(0., q.x) * step(0., q.y) * step(q.x, uCam.z) * step(q.y, uCam.w);
     if (m < .5) discard; o = vec4(webcam(p), 1.); return; }
   if (uAE == 1) { vec4 c = uMode == 1 ? at(tAB, uLAB, p) : at(tAF, uLA, p); o = vec4(c.rgb * c.a, c.a); return; }
@@ -376,6 +380,7 @@ export function createRenderer(canvas) {
     gl.uniform4f(u('uCam'), ...s.cam);
     gl.uniform1i(u('uBg'), s.bg);
     gl.uniform1i(u('uCamKind'), s.camKind);
+    gl.uniform1i(u('uCamLine'), s.camLine ? 1 : 0);
     gl.uniform1i(u('uNaive'), s.naive ? 1 : 0);
     gl.uniform1i(u('uAE'), s.ae ? 1 : 0);
     gl.uniform1f(u('uTime'), s.time);
