@@ -1656,6 +1656,10 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
       dir: join(paths.runtimeDir, 'dragon'),
       playerDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-player'),
       labDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-lab'),
+      // The viewers' paid colours: taken from the profile's Core (Lab Core, or Production through the cockpit).
+      ...(labCore
+        ? { purchases: { core: labCore, channelId: cockpitChannel } }
+        : {}),
     })),
     // Chaos V2: the native engine (separate process, started on the page's first call). Absent from a package that
     // does not ship it (the page says so); its configuration and presets live per profile (labModuleDir).

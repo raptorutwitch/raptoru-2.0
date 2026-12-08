@@ -312,7 +312,18 @@ export interface DragonRuntimeDeps {
   playerDir: string;
   /** The shared reading / bake code (apps/studio/server/dragon-lab: folder.js, bake.js, prep.js). */
   labDir: string;
+  /**
+   * The viewers' paid colours (Core module `dragon`): Studio takes the accepted requests of this channel from the
+   * profile's Core and applies them. Absent: no Core on this profile.
+   */
+  purchases?: {
+    core: <T>(path: string, body?: unknown) => Promise<T>;
+    channelId: string;
+  };
 }
+/** How often Studio asks the Core for an accepted request (a viewer waits at most this long, plus the fade). */
+const PURCHASE_POLL_MS = 2500;
+const PLAYER = 'studio-dragon';
 
 type Layer = 'front' | 'back' | 'preview';
 const PLAYER_FILES: Record<string, string> = {
@@ -370,6 +381,11 @@ export class DragonRuntime {
     r.director.idle = r.settings.idle;
     void r.reload();
     r.armAuto();
+    if (d.purchases)
+      r.purchaseTimer = setInterval(
+        () => void r.takePurchases(),
+        PURCHASE_POLL_MS,
+      );
     return r;
   }
 
@@ -592,7 +608,54 @@ export class DragonRuntime {
     this.autoTimer.unref?.();
   }
 
+  private purchaseTimer: NodeJS.Timeout | null = null;
+  private taking = false;
+  /** The last viewer's combination applied (shown in Studio). */
+  lastPurchase: { by: string; at: number } | null = null;
+
+  /**
+   * Takes the next accepted request and applies it. Only while the dragon is on and its OBS source connected: a request
+   * nobody could see is left to the Core, which refunds it after two minutes. Applying the same colours twice changes
+   * nothing, so a report lost on the way is simply taken again.
+   */
+  async takePurchases() {
+    const p = this.d.purchases;
+    if (!p || this.taking || !this.settings.enabled) return;
+    if (![...this.clients.values()].includes('front')) return;
+    this.taking = true;
+    const base = `/v1/lab/modules/${p.channelId}/dragon`;
+    try {
+      const { items } = await p.core<{
+        items: {
+          activity_id: string;
+          result?: { palette?: unknown; by?: unknown };
+        }[];
+      }>(`${base}/claim`, { player: PLAYER, limit: 1 });
+      for (const it of items) {
+        const palette = cleanPalette(it.result?.palette);
+        if (palette) {
+          await this.applyPalette(palette);
+          this.lastPurchase = {
+            by: typeof it.result?.by === 'string' ? it.result.by : '',
+            at: Date.now(),
+          };
+        }
+        await p.core(`${base}/report`, {
+          activity_id: it.activity_id,
+          status: palette ? 'done' : 'failed',
+          player: PLAYER,
+        });
+      }
+    } catch {
+      /* Core unreachable or the module not there yet: the next tick tries again */
+    } finally {
+      this.taking = false;
+    }
+  }
+
   stop() {
+    if (this.purchaseTimer) clearInterval(this.purchaseTimer);
+    this.purchaseTimer = null;
     this.director.stop();
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.autoTimer = null;
@@ -793,6 +856,7 @@ export class DragonRuntime {
       },
       webcam: this.webcamRect(),
       sources: { front: count('front'), back: count('back') },
+      viewers: { connected: !!this.d.purchases, last: this.lastPurchase },
     };
   }
 

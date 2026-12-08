@@ -301,3 +301,9 @@
   font: inherit;
   font-size: 13px;
 }
+
+.drg-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}

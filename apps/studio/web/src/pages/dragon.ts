@@ -22,6 +22,7 @@ import {
   toast,
 } from '../ds/ds.js';
 import { getJson, postJson } from '../http.js';
+import { mountSettingsPanel } from '../module-settings.js';
 
 interface Look {
   color1: string;
@@ -113,6 +114,7 @@ interface State {
   };
   webcam: { x: number; y: number; w: number; h: number };
   sources: { front: number; back: number };
+  viewers: { connected: boolean; last: { by: string; at: number } | null };
 }
 
 const FAMILIES: [string, string][] = [
@@ -178,13 +180,25 @@ export function mountDragonPage(root: HTMLElement) {
   const p = page(root, { title: 'Dragon', mod: 'dragon', panel: true });
   p.body.innerHTML = `<div class="drg">
     <div class="drg-main">
-      <div class="d-scn drg-scn" data-scn><div class="d-scn__fit" data-fit></div><span class="d-scn__tag">Aperçu · rendu exact des deux sources OBS</span></div>
+      <div class="d-scn drg-scn" data-scn><div class="d-scn__fit" data-fit></div><span class="d-scn__tag">Aperçu · rendu exact de la source OBS</span></div>
       <div class="drg-bar" data-bar></div>
       <div class="drg-status" data-status></div>
       <section class="drg-trig" data-trig></section>
     </div>
-    <aside class="drg-look" data-look></aside>
+    <div class="drg-side">
+      <aside class="drg-look" data-look></aside>
+      <aside class="drg-look drg-viewers">
+        <div data-viewers-panel></div>
+        <small class="d-muted" data-viewers-note></small>
+      </aside>
+    </div>
   </div>`;
+  // The viewers' colours (extension): price, shared cooldown and the opening of the purchases live in the Core.
+  mountSettingsPanel(
+    p.body.querySelector<HTMLElement>('[data-viewers-panel]')!,
+    'Couleurs par les viewers (extension)',
+    ['dragon.enabled', 'dragon.prix', 'dragon.cooldown_s'],
+  );
   const q = (k: string) => p.body.querySelector<HTMLElement>(`[data-${k}]`)!;
   const scn = q('scn');
   const fit = q('fit');
@@ -301,6 +315,11 @@ export function mountDragonPage(root: HTMLElement) {
     ].filter(Boolean);
     morph(q('status'), parts.map((x) => `<span>${x}</span>`).join(''));
 
+    q('viewers-note').textContent = !st.viewers.connected
+      ? 'Pas de Core sur ce profil : les achats des viewers n’arrivent pas ici.'
+      : st.viewers.last
+        ? `Dernière personnalisation : ${st.viewers.last.by || 'un viewer'}, à ${new Date(st.viewers.last.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Appliquée seulement quand le dragon est activé et sa source OBS connectée (sinon remboursée après 2 min).`
+        : 'Une demande payée est appliquée ici en fondu de 2 s, seulement quand le dragon est activé et sa source OBS connectée (sinon remboursée après 2 min).';
     morph(
       q('look'),
       `<h3>Dragon ${sw(s.look.mode === 'gradient', 'data-mode="look"', 'Dégradé animé')}</h3>

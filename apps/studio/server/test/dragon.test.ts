@@ -339,7 +339,13 @@ describe('runtime', () => {
     server = runtime = null;
   });
 
-  async function start(dir: string) {
+  async function start(
+    dir: string,
+    purchases?: {
+      core: <T>(path: string, body?: unknown) => Promise<T>;
+      channelId: string;
+    },
+  ) {
     server = createServer(async (req, res) => {
       const url = new URL(req.url!, 'http://studio');
       if (!(await runtime!.handle(req, res, url))) res.writeHead(404).end();
@@ -351,6 +357,7 @@ describe('runtime', () => {
       dir,
       playerDir: PLAYER_DIR,
       labDir: LAB_DIR,
+      ...(purchases ? { purchases } : {}),
     });
     await runtime.reload();
     const token = runtime.urls().front.split('#')[1]!;
@@ -560,6 +567,52 @@ describe('runtime', () => {
     });
     expect(again.urls().front).toBe(runtime!.urls().front);
     again.stop();
+  }, 120_000);
+
+  it('viewers’ paid colours: taken from the Core only while the OBS source is connected, applied, reported', async () => {
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffeedd',
+      mode: 'gradient',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'solid',
+    };
+    const calls: [string, any][] = [];
+    const queue = [
+      { activity_id: 'a1', result: { palette, by: 'Viewer A' } },
+      { activity_id: 'a2', result: { palette: { color1: 'nope' } } },
+    ];
+    const core = async <T>(path: string, body?: unknown) => {
+      calls.push([path, body]);
+      return (
+        path.endsWith('/claim') ? { items: queue.splice(0, 1) } : {}
+      ) as T;
+    };
+    const dir = await tmp();
+    const { origin, token } = await start(dir, { core, channelId: '42' });
+    // No OBS source: nothing is taken (the Core refunds a request nobody applied).
+    await runtime!.takePurchases();
+    expect(calls).toEqual([]);
+    const ac = new AbortController();
+    await fetch(`${origin}/dragon/events?t=${token}&layer=front`, {
+      signal: ac.signal,
+    });
+    await runtime!.takePurchases();
+    expect(calls.map((c) => c[0])).toEqual([
+      '/v1/lab/modules/42/dragon/claim',
+      '/v1/lab/modules/42/dragon/report',
+    ]);
+    expect(calls[1]![1]).toMatchObject({ activity_id: 'a1', status: 'done' });
+    expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
+    expect(runtime!.settings.frame).toMatchObject({ mode: 'solid' });
+    expect(runtime!.lastPurchase?.by).toBe('Viewer A');
+    // A request Studio cannot read is reported failed: the Core refunds it.
+    await runtime!.takePurchases();
+    expect(calls[3]![1]).toMatchObject({ activity_id: 'a2', status: 'failed' });
+    expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
+    ac.abort();
   }, 120_000);
 
   it('sends the whole state to a page on connection, then every change', async () => {
