@@ -317,7 +317,7 @@ describe('the host on the canonical economy (Production)', () => {
       economy,
       settings,
     });
-    expect(host.ids).toEqual(['mini_games', 'echantillon']); // demos A and B are Lab only; mini-games is Production
+    expect(host.ids).toEqual(['dragon', 'mini_games', 'echantillon']); // demos A and B are Lab only; dragon and mini-games are Production
     // Nothing of a Lab-only module reaches Production: no setting listed in Studio, none settable through the cockpit.
     const keys = (await settings.list(CH)).map((x) => x.key);
     expect(

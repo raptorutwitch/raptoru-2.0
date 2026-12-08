@@ -10,6 +10,10 @@ import { type ModuleDefinition, ModuleError } from './kit.js';
 /** A request Studio has not applied after this delay fails and is refunded once (Studio closed, overlay off). */
 export const DRAGON_APPLY_MS = 120_000;
 
+/** The preview kit comes in base64 parts (each a whole number of bytes), a request body being limited to 64 Ko. */
+export const KIT_PART_CHARS = 40_000;
+const KIT_MAX_PARTS = 32;
+
 const HEX = /^#[0-9a-f]{6}$/;
 const MODES = ['gradient', 'solid'];
 const COLORS = ['color1', 'color2', 'line', 'frame1', 'frame2'] as const;
@@ -39,6 +43,7 @@ export const dragon: ModuleDefinition = {
   category: 'interactions',
   capabilities: [
     'settings',
+    'admin',
     'viewer',
     'wallet',
     'live',
@@ -67,6 +72,62 @@ export const dragon: ModuleDefinition = {
     visible: true,
     refund: 'moderator',
     note: 'Une personnalisation payée peut être remboursée par un modérateur (le débit d’origine, une fois), avec un motif.',
+  },
+  admin: {
+    // Raptoru Studio sends the extension's preview (one frame of the baked dragon, kit.ts in Studio) in parts: a
+    // request body is small. The parts are read back only once the last one is there, under their version.
+    kit: {
+      label: 'Envoyer l’aperçu du dragon',
+      async run(ctx, q, { channelId, input }) {
+        const k = input as Record<string, unknown> | null;
+        const ok =
+          !!k &&
+          typeof k.version === 'string' &&
+          /^[a-f0-9]{8,40}$/.test(k.version) &&
+          Number.isInteger(k.total) &&
+          (k.total as number) >= 1 &&
+          (k.total as number) <= KIT_MAX_PARTS &&
+          Number.isInteger(k.index) &&
+          (k.index as number) >= 0 &&
+          (k.index as number) < (k.total as number) &&
+          typeof k.data === 'string' &&
+          k.data.length <= KIT_PART_CHARS &&
+          /^[A-Za-z0-9+/]*={0,2}$/.test(k.data);
+        if (!ok) throw new ModuleError(400, 'invalid_kit');
+        const { version, total, index, data } = k as {
+          version: string;
+          total: number;
+          index: number;
+          data: string;
+        };
+        // ponytail: the parts of a replaced version stay in module_state (≈ 200 Ko per new export of the dragon);
+        // delete them here if exports ever become frequent.
+        await ctx.state.set(q, channelId, `kit_${version}_${index}`, data);
+        if (index === total - 1)
+          await ctx.state.set(q, channelId, 'kit', { version, total });
+        return { version, index, total };
+      },
+    },
+  },
+  async asset(ctx, channelId, name) {
+    if (name !== 'kit') return null;
+    const k = await ctx.state.get<{ version: string; total: number }>(
+      ctx.db,
+      channelId,
+      'kit',
+    );
+    if (!k) return null;
+    const parts: string[] = [];
+    for (let i = 0; i < k.total; i++) {
+      const p = await ctx.state.get<string>(
+        ctx.db,
+        channelId,
+        `kit_${k.version}_${i}`,
+      );
+      if (typeof p !== 'string') return null;
+      parts.push(p);
+    }
+    return { version: k.version, parts };
   },
   viewer: {
     appliquer: {
@@ -98,7 +159,13 @@ export const dragon: ModuleDefinition = {
       (await ctx.setting(ctx.db, channelId, 'cooldown_s')) * 1000;
     const last = await ctx.state.get<number>(ctx.db, channelId, 'last_at');
     const now = ctx.clock.now().getTime();
+    const kit = await ctx.state.get<{ version: string }>(
+      ctx.db,
+      channelId,
+      'kit',
+    );
     return {
+      kit_version: kit?.version ?? null,
       cooldown_s: cooldown / 1000,
       retry_after_ms: last === null ? 0 : Math.max(0, last + cooldown - now),
     };

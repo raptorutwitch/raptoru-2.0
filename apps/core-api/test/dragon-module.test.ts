@@ -112,6 +112,36 @@ describe('dragon module', () => {
     expect(await tokens(B)).toBe(500);
   });
 
+  it('preview kit: sent in parts by Studio, read back whole by the extension once complete', async () => {
+    const { core } = await lab();
+    const studio = {
+      id: 'studio',
+      role: 'broadcaster',
+      via: 'studio',
+    } as const;
+    const send = (input: unknown) =>
+      core.modules.admin(CH, 'dragon', 'kit', { actor: studio, input });
+    expect(await code(core.modules.asset(CH, 'dragon', 'kit'))).toBe(
+      'asset_not_found',
+    );
+    expect(
+      await code(send({ version: 'abc', index: 0, total: 1, data: 'AAAA' })),
+    ).toBe('invalid_kit');
+    await send({ version: 'abcdef0123', index: 0, total: 2, data: 'AAAA' });
+    expect(await code(core.modules.asset(CH, 'dragon', 'kit'))).toBe(
+      'asset_not_found',
+    );
+    await send({ version: 'abcdef0123', index: 1, total: 2, data: 'BBBB' });
+    expect(await core.modules.asset(CH, 'dragon', 'kit')).toEqual({
+      version: 'abcdef0123',
+      parts: ['AAAA', 'BBBB'],
+    });
+    const state = (await core.modules.viewerState(CH, 'dragon', null)) as {
+      state: { kit_version: string };
+    };
+    expect(state.state.kit_version).toBe('abcdef0123');
+  });
+
   it('two simultaneous requests: exactly one accepted, the other keeps its Jetons', async () => {
     const { tokens, apply } = await lab();
     const out = await Promise.all([

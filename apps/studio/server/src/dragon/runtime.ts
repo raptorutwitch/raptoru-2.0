@@ -1,5 +1,5 @@
 import { buildPreviewKit } from './kit.js';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -324,6 +324,8 @@ export interface DragonRuntimeDeps {
 /** How often Studio asks the Core for an accepted request (a viewer waits at most this long, plus the fade). */
 const PURCHASE_POLL_MS = 2500;
 const PLAYER = 'studio-dragon';
+/** Base64 characters per part of the preview kit (a multiple of 4; the Core accepts 40 000). */
+const KIT_PART_CHARS = 40_000;
 
 type Layer = 'front' | 'back' | 'preview';
 const PLAYER_FILES: Record<string, string> = {
@@ -625,6 +627,8 @@ export class DragonRuntime {
     this.taking = true;
     const base = `/v1/lab/modules/${p.channelId}/dragon`;
     try {
+      // The preview first, on its own: a refusal there never holds a paid request back.
+      await this.syncKit(base).catch(() => {});
       const { items } = await p.core<{
         items: {
           activity_id: string;
@@ -651,6 +655,42 @@ export class DragonRuntime {
     } finally {
       this.taking = false;
     }
+  }
+
+  /** The kit version the Core is known to hold (sent or found there). */
+  private kitSent: string | null = null;
+
+  /** Sends the extension's preview kit to the Core when the bake changed (in parts: a request body is small). */
+  private async syncKit(base: string) {
+    const p = this.d.purchases!;
+    const kit = await this.previewKit();
+    if (!kit) return;
+    const version = createHash('sha256')
+      .update(kit.data)
+      .digest('hex')
+      .slice(0, 16);
+    if (this.kitSent === version) return;
+    const held = await p.core<{ state?: { kit_version?: string | null } }>(
+      `${base}/viewer-state`,
+    );
+    if (held.state?.kit_version !== version) {
+      const b64 = kit.data.toString('base64');
+      const total = Math.ceil(b64.length / KIT_PART_CHARS);
+      for (let index = 0; index < total; index++)
+        await p.core(`${base}/admin/kit`, {
+          actor: { id: 'studio', role: 'broadcaster', via: 'studio' },
+          input: {
+            version,
+            index,
+            total,
+            data: b64.slice(
+              index * KIT_PART_CHARS,
+              (index + 1) * KIT_PART_CHARS,
+            ),
+          },
+        });
+    }
+    this.kitSent = version;
   }
 
   stop() {

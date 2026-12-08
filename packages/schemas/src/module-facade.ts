@@ -150,6 +150,20 @@ export async function moduleFacade(o: {
         },
       };
     }
+    // A module's named read-only data (e.g. the Dragon's preview kit): the same for every viewer.
+    if (
+      o.method === 'GET' &&
+      (m = new RegExp(`^/(${ID})/asset/(${ACTION})$`).exec(sub))
+    )
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          ...(await o.call<Record<string, unknown>>(
+            `${base}/${m[1]}/asset/${m[2]}`,
+          )),
+        },
+      };
     if (
       o.method === 'POST' &&
       (m = new RegExp(`^/(${ID})/(${ACTION})$`).exec(sub))

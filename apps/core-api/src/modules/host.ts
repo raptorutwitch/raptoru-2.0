@@ -589,6 +589,15 @@ export class ModuleHost {
   }
 
   /** The extension's read of a module for one viewer: availability (never a purchase the server cannot honour). */
+  /** A module's named read-only data for the extension (ModuleDefinition.asset). */
+  async asset(channelId: string, id: string, name: string) {
+    const d = this.module(id);
+    const out = d.asset ? await d.asset(this.ctxFor(d), channelId, name) : null;
+    if (out === null || out === undefined)
+      throw new ModuleError(404, 'asset_not_found');
+    return out;
+  }
+
   async viewerState(channelId: string, id: string, viewer: Viewer | null) {
     const d = this.module(id);
     const c = this.ctxFor(d);
