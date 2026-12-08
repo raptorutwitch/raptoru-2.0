@@ -1,3 +1,4 @@
+import { buildPreviewKit } from './kit.js';
 import { randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
@@ -489,6 +490,23 @@ export class DragonRuntime {
       place: s.place,
       now: Date.now(),
     };
+  }
+
+  private kit: { key: string; data: Buffer } | null = null;
+  /** The extension's preview kit (kit.ts): the Idle's first frame of the current bake, built once per bake. */
+  async previewKit() {
+    if (!this.meta) return null;
+    const key = `${this.meta.key}-${this.settings.idle}`;
+    if (this.kit?.key !== key) {
+      const data = await buildPreviewKit(
+        this.meta,
+        join(this.d.dir, 'bake', this.meta.key),
+        this.settings.idle,
+      );
+      if (!data) return null;
+      this.kit = { key, data };
+    }
+    return this.kit;
   }
 
   /** The combination the colours leave, and when: the pages fade from it to the settings' colours. */

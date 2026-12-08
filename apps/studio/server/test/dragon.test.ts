@@ -510,6 +510,38 @@ describe('runtime', () => {
     expect(mid.line[2]).toBeCloseTo((1 + 0xdd / 255) / 2, 2);
     expect(after.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
 
+    // The extension's preview kit: one frame of the bake, every part sized as its shape says.
+    const kit = (await runtime!.previewKit())!;
+    const kb = gunzipSync(kit.data);
+    const hl = kb.readUInt32LE(0);
+    const head = JSON.parse(kb.subarray(4, 4 + hl).toString()) as {
+      meta: {
+        files: Record<
+          string,
+          { fmt: string; w: number; h?: number; n?: number; heights?: number[] }
+        >;
+        clips: { idle: unknown[] };
+        front: unknown[];
+      };
+      parts: { name: string; bytes: number }[];
+    };
+    expect(head.meta.clips.idle).toHaveLength(1);
+    expect(head.meta.front).toHaveLength(1);
+    const bpp: Record<string, number> = { r8: 1, rg8: 2, rgba8: 4 };
+    for (const p of head.parts) {
+      const f = head.meta.files[p.name]!;
+      const px = f.heights
+        ? f.w * f.heights.reduce((a, b) => a + b, 0)
+        : f.w * f.h! * f.n!;
+      expect(p.bytes).toBe(px * bpp[f.fmt]!);
+    }
+    expect(kb.length).toBe(
+      4 + hl + head.parts.reduce((a, p) => a + p.bytes, 0),
+    );
+    expect(head.parts.map((p) => p.name)).toEqual(
+      expect.arrayContaining(['fb', 'fm', 'un']),
+    );
+
     // A restarted Studio finds everything again (same URLs, same settings, the bake from its cache).
     runtime!.stop();
     const again = await DragonRuntime.create({
