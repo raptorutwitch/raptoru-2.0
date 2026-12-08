@@ -84,3 +84,6 @@ inventaire précis).
 - 91839307 2026-11-17 feat(casino): extension, Studio and Lab — the slot machine with the Coffre, the roulette, spectators
 
 <!-- Ligne de validation : à inscrire par Antoni seulement (ou par l'agent sur son autorisation écrite), après lecture. -->
+<!-- Ligne inscrite par l'agent le 08/12/2026 sur autorisation écrite d'Antoni (message du 08/12, pendant le live) : « Prépare immédiatement le ZIP Twitch et donne-moi son chemin exact pour l'upload. » -->
+
+Validé par Antoni : oui
