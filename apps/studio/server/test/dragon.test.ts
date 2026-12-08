@@ -1,0 +1,632 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { crc32, deflateSync, gunzipSync } from 'node:zlib';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  encodePng,
+  writePlaceholders,
+  type Manifest,
+} from '../src/dragon/assets.js';
+import { AUTHORED_CAM, bakeFolder } from '../src/dragon/baked.js';
+import {
+  Director,
+  FACTORY,
+  LEAD_MS,
+  parseColor,
+  type Trigger,
+} from '../src/dragon/director.js';
+import { decodePng } from '../src/dragon/png.js';
+import { DragonRuntime } from '../src/dragon/runtime.js';
+/* eslint-disable @typescript-eslint/no-explicit-any -- the API and SSE bodies are read loosely here */
+// @ts-expect-error -- plain JS module of the OBS page
+import * as model from '../dragon-player/model.js';
+
+// Dragon Overlay (docs/DRAGON_OVERLAY.md § 10): the artist's PNG → the bake both OBS sources draw from, the timeline
+// they follow (queue, priorities, links), the turns asked by Twitch alerts / the button / chance (never piled up),
+// Studio's local API and the page's pure model (same frame from the same clock, common placement).
+
+const PLAYER_DIR = join(import.meta.dirname, '..', 'dragon-player');
+const LAB_DIR = join(import.meta.dirname, '..', 'dragon-lab');
+const dirs: string[] = [];
+const tmp = async () => {
+  const d = await mkdtemp(join(tmpdir(), 'dragon-'));
+  dirs.push(d);
+  return d;
+};
+afterEach(async () => {
+  vi.useRealTimers();
+  await Promise.all(
+    dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })),
+  );
+});
+
+/** The same pixels as encodePng, written Adam7-interlaced (After Effects' composites are). */
+function interlacedPng(w: number, h: number, rgba: Uint8Array) {
+  const rows: number[] = [];
+  for (const [x0, y0, dx, dy] of [
+    [0, 0, 8, 8],
+    [4, 0, 8, 8],
+    [0, 4, 4, 8],
+    [2, 0, 4, 4],
+    [0, 2, 2, 4],
+    [1, 0, 2, 2],
+    [0, 1, 1, 2],
+  ] as const) {
+    if (x0 >= w || y0 >= h) continue;
+    for (let y = y0; y < h; y += dy) {
+      rows.push(0);
+      for (let x = x0; x < w; x += dx)
+        rows.push(...rgba.subarray((y * w + x) * 4, (y * w + x) * 4 + 4));
+    }
+  }
+  const png = Buffer.from(encodePng(w, h, rgba));
+  const ihdr = png.subarray(8, 33);
+  ihdr[20] = 1; // interlace: byte 12 of the IHDR data (after length and type)
+  ihdr.writeUInt32BE(crc32(ihdr.subarray(4, 21)), 21);
+  const idat = deflateSync(Buffer.from(rows));
+  const chunk = Buffer.alloc(12 + idat.length);
+  chunk.writeUInt32BE(idat.length, 0);
+  chunk.write('IDAT', 4, 'latin1');
+  idat.copy(chunk, 8);
+  chunk.writeUInt32BE(
+    crc32(chunk.subarray(4, 8 + idat.length)),
+    8 + idat.length,
+  );
+  return Buffer.concat([
+    png.subarray(0, 33),
+    chunk,
+    png.subarray(png.length - 12),
+  ]);
+}
+
+describe('png', () => {
+  it('decodes plain and Adam7-interlaced RGBA', () => {
+    const w = 13;
+    const h = 11;
+    const px = new Uint8Array(w * h * 4).map(
+      (_, i) => (i * 37 + (i >> 3)) & 255,
+    );
+    for (const png of [encodePng(w, h, px), interlacedPng(w, h, px)]) {
+      const img = decodePng(png)!;
+      expect([img.w, img.h]).toEqual([w, h]);
+      expect(Buffer.from(img.data).equals(Buffer.from(px))).toBe(true);
+    }
+    expect(decodePng(new Uint8Array(40))).toBeNull();
+  });
+});
+
+describe('bake', () => {
+  it('bakes the placeholders once (Idle 4 frames, rotation 6), then reads the cache', async () => {
+    const dir = await tmp();
+    await writePlaceholders(join(dir, 'src'), AUTHORED_CAM);
+    const steps: string[] = [];
+    const meta = await bakeFolder({
+      labDir: LAB_DIR,
+      dir: join(dir, 'src'),
+      cacheDir: join(dir, 'bake'),
+      progress: (s) => steps.push(s),
+    });
+    expect(
+      Object.fromEntries(
+        Object.entries(meta.clips).map(([k, v]) => [k, v.length]),
+      ),
+    ).toEqual({
+      idle: 4,
+      rotation: 6,
+    });
+    expect(meta.cam).toEqual(AUTHORED_CAM);
+    // Every frame draws something in front (head / tail) and behind (body), on a body layer of the grid.
+    for (const f of [...meta.clips.idle!, ...meta.clips.rotation!]) {
+      expect(f.f).toBeGreaterThanOrEqual(0);
+      expect(f.b).toBeGreaterThanOrEqual(0);
+      expect(f.u).toBeGreaterThanOrEqual(0);
+    }
+    expect(Object.keys(meta.files).sort()).toEqual([
+      'bb',
+      'bm',
+      'ey',
+      'fb',
+      'fm',
+      'un',
+    ]);
+    // The arrays are stored gzipped, at the size the description gives.
+    const un = gunzipSync(
+      await readFile(join(dir, 'bake', meta.key, 'un.bin')),
+    );
+    const g = meta.files.un!;
+    expect(un.length).toBe(g.w * g.h! * g.n! * 4);
+    expect(steps.length).toBeGreaterThan(1);
+    const again = await bakeFolder({
+      labDir: LAB_DIR,
+      dir: join(dir, 'src'),
+      cacheDir: join(dir, 'bake'),
+    });
+    expect(again).toEqual(meta);
+  }, 120_000);
+});
+
+const fake = (idleFrames: number, anims: Record<string, number>): Manifest => {
+  const a = (frames: number) => ({
+    frames,
+    fps: 24,
+    durationMs: Math.round((frames * 1000) / 24),
+  });
+  return {
+    version: 'v',
+    animations: {
+      idle: a(idleFrames),
+      ...Object.fromEntries(Object.entries(anims).map(([k, n]) => [k, a(n)])),
+    },
+    warnings: [],
+  };
+};
+
+describe('director', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+  });
+
+  it('plays after a lead time, queues back to back, orders by priority, never cuts', () => {
+    const changes: number[] = [];
+    const d = new Director(() => changes.push(Date.now()));
+    d.reset(fake(1, { a: 48, b: 24, c: 24 }), 'idle');
+    const now = Date.now();
+    expect(d.play('a')).toEqual({ startAt: now + LEAD_MS });
+    const aEnd = now + LEAD_MS + 2000;
+    expect(d.play('b')).toEqual({ startAt: aEnd });
+    // c has a higher priority: it passes before b, after a (which is playing).
+    expect(d.play('c', 5)).toEqual({ startAt: aEnd });
+    expect(d.timeline.map((e) => [e.name, e.startAt])).toEqual([
+      ['a', now + LEAD_MS],
+      ['c', aEnd],
+      ['b', aEnd + 1000],
+    ]);
+    expect(d.play('idle')).toEqual({ error: 'is_idle' });
+    expect(d.play('nope')).toEqual({ error: 'unknown_animation' });
+    vi.advanceTimersByTime(LEAD_MS + 2000 + 1000 + 1000 + 20);
+    expect(d.timeline).toEqual([]);
+    // Back on the idle from the last end.
+    expect(d.idleEpoch).toBe(aEnd + 2000);
+    d.stop();
+  });
+
+  it('starts on the animated idle loop frame 0', () => {
+    const d = new Director(() => {});
+    d.reset(fake(48, { a: 24 }), 'idle');
+    const epoch = d.idleEpoch;
+    vi.advanceTimersByTime(500);
+    const out = d.play('a') as { startAt: number };
+    expect(out.startAt).toBe(epoch + 2000);
+    d.stopAnimations();
+    expect(d.timeline).toEqual([]);
+    expect(d.idleEpoch).toBe(Date.now());
+    d.stop();
+  });
+
+  it('effects of the same family wait their turn; other families mix; all expire', () => {
+    const d = new Director(() => {});
+    d.reset(fake(1, {}), 'idle');
+    expect(d.addEffect({ color: '#ff0000' }, 1000)).toEqual({ queued: false });
+    expect(d.addEffect({ glow: 90 }, 3000)).toEqual({ queued: false });
+    expect(d.addEffect({ rainbow: true }, 1000)).toEqual({ queued: true });
+    expect(d.appearance(FACTORY)).toMatchObject({
+      color: '#ff0000',
+      glow: 90,
+      rainbow: false,
+    });
+    vi.advanceTimersByTime(1010);
+    expect(d.appearance(FACTORY)).toMatchObject({
+      color: FACTORY.color,
+      glow: 90,
+      rainbow: true,
+    });
+    vi.advanceTimersByTime(3000);
+    expect(d.appearance(FACTORY)).toEqual(FACTORY);
+    expect(d.active).toEqual([]);
+    d.stop();
+  });
+
+  it('links: waits for the next entry frame, hands back to the idle on its resume frame, chains, finishes cleanly', () => {
+    const d = new Director(() => {});
+    // The artist's example: a 48-frame idle at 24 i/s, asked while on frame 17, may only start on frame 1.
+    d.reset(fake(48, { a: 24, b: 12, c: 12 }), 'idle', {
+      a: { entries: [1], resume: 10 },
+      b: { entries: [10, 30], resume: 0 },
+      c: { entries: [5], resume: 0 },
+    });
+    const ms = 1000 / 24;
+    const epoch = d.idleEpoch;
+    vi.setSystemTime(epoch + 17 * ms + 5);
+    const a = d.play('a') as { startAt: number };
+    expect(a.startAt).toBeCloseTo(epoch + 49 * ms, 6);
+    const ea = d.timeline[0]!;
+    expect(ea.entryFrame).toBe(1);
+    // b links on a's resume frame (10): it starts the very frame a ends. c waits for frame 5 after b hands back on 0.
+    const b = d.play('b') as { startAt: number };
+    expect(b.startAt).toBeCloseTo(ea.endAt, 6);
+    const c = d.play('c') as { startAt: number };
+    const eb = d.timeline[1]!;
+    expect(eb.resumeEpoch).toBeCloseTo(eb.endAt, 6);
+    expect(c.startAt).toBeCloseTo(eb.endAt + 5 * ms, 6);
+    // The page shows the idle's frame 10 right after a (model.frameAt with the same timeline).
+    const state = {
+      enabled: true,
+      idle: 'idle',
+      idleEpoch: epoch,
+      timeline: [
+        {
+          name: 'a',
+          startAt: ea.startAt,
+          endAt: ea.endAt,
+          resumeEpoch: ea.resumeEpoch,
+        },
+      ],
+    };
+    const anims = { idle: { frames: 48, fps: 24 }, a: { frames: 24, fps: 24 } };
+    expect(model.frameAt(state, anims, ea.startAt + 1)).toEqual({
+      name: 'a',
+      i: 0,
+    });
+    expect(model.frameAt(state, anims, ea.endAt + 1)).toEqual({
+      name: 'idle',
+      i: 10,
+    });
+    expect(model.frameAt(state, anims, ea.endAt - 1)).toEqual({
+      name: 'a',
+      i: 23,
+    });
+    // « Finir proprement » while a plays: a ends normally and hands back on frame 10; b and c (waiting) are dropped.
+    vi.setSystemTime(ea.startAt + 10);
+    d.finishCurrent();
+    expect(d.timeline.map((e) => e.name)).toEqual(['a']);
+    vi.advanceTimersByTime(ea.endAt - Date.now() + 20);
+    expect(d.timeline).toEqual([]);
+    expect(d.idleEpoch).toBeCloseTo(ea.resumeEpoch, 6);
+    d.stop();
+  });
+
+  it('triggers: cooldown, disabled, outside sources only when allowed, viewer colour', () => {
+    const d = new Director(() => {});
+    d.reset(fake(1, { a: 24 }), 'idle');
+    const t: Trigger = {
+      id: 'couleur',
+      label: 'Couleur',
+      kind: 'effect',
+      effect: { patch: {}, durationS: 10, viewerColor: true },
+      priority: 0,
+      cooldownS: 30,
+      enabled: true,
+      origins: [],
+    };
+    expect(d.fire(t, 'channel_points', { color: 'rouge' })).toEqual({
+      error: 'origin_not_allowed',
+    });
+    expect(d.fire(t, 'studio', { color: 'pas une couleur' })).toEqual({
+      error: 'invalid_color',
+    });
+    expect(d.fire(t, 'studio', { color: 'Rouge' })).toEqual({
+      ok: true,
+      queued: false,
+    });
+    expect(d.appearance(FACTORY).color).toBe('#ff3b3b');
+    expect(d.fire(t, 'studio', { color: 'bleu' })).toEqual({
+      error: 'cooldown',
+      retryInS: 30,
+    });
+    const off = { ...t, enabled: false, origins: ['extension' as const] };
+    expect(d.fire(off, 'extension', { color: 'vert' })).toEqual({
+      error: 'trigger_disabled',
+    });
+    expect(d.fire(off, 'studio', { color: 'vert', force: true })).toMatchObject(
+      { ok: true, queued: true },
+    );
+    expect(parseColor('A1B2C3')).toBe('#a1b2c3');
+    d.stop();
+  });
+});
+
+describe('runtime', () => {
+  let server: Server | null = null;
+  let runtime: DragonRuntime | null = null;
+  afterEach(async () => {
+    runtime?.stop();
+    server?.closeAllConnections();
+    await new Promise((r) => (server ? server.close(r) : r(null)));
+    server = runtime = null;
+  });
+
+  async function start(dir: string) {
+    server = createServer(async (req, res) => {
+      const url = new URL(req.url!, 'http://studio');
+      if (!(await runtime!.handle(req, res, url))) res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    const origin = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+    runtime = await DragonRuntime.create({
+      origin,
+      dir,
+      playerDir: PLAYER_DIR,
+      labDir: LAB_DIR,
+    });
+    await runtime.reload();
+    const token = runtime.urls().front.split('#')[1]!;
+    const api = (path: string, body?: unknown) =>
+      fetch(origin + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          'x-raptoru-studio': '1',
+          'content-type': 'application/json',
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }).then(async (r) => ({
+        status: r.status,
+        body: (await r.json()) as Record<string, any>,
+      }));
+    return { origin, token, api };
+  }
+
+  it('bakes the placeholders, serves the pages and the bake behind the token, keeps the settings', async () => {
+    const dir = await tmp();
+    const { origin, token, api } = await start(dir);
+    expect(runtime!.urls().front).toMatch(
+      /^http:\/\/localhost:\d+\/dragon\/player\.html\?layer=front#[a-f0-9]{32}$/,
+    );
+    const st = await api('/api/dragon/state');
+    expect(st.body.bake.state).toBe('ready');
+    expect(st.body.assets.placeholders).toBe(true);
+    expect(
+      st.body.bake.animations.map((a: any) => [a.name, a.frames, a.fps]),
+    ).toEqual([
+      ['idle', 4, 30],
+      ['rotation', 6, 30],
+    ]);
+    expect(st.body.webcam).toEqual({ x: 456, y: 321, w: 1022, h: 575 });
+    const key = st.body.bake.key as string;
+    expect((await fetch(`${origin}/dragon/bake/${key}/meta.json`)).status).toBe(
+      403,
+    );
+    const meta = await (
+      await fetch(`${origin}/dragon/bake/${key}/meta.json?t=${token}`)
+    ).json();
+    expect(meta.key).toBe(key);
+    // fetch inflates the gzip on the fly, like the OBS browser.
+    const un = await fetch(`${origin}/dragon/bake/${key}/un.bin?t=${token}`);
+    expect(un.headers.get('content-encoding')).toBe('gzip');
+    const g = meta.files.un;
+    expect((await un.arrayBuffer()).byteLength).toBe(g.w * g.h * g.n * 4);
+    expect(
+      (await fetch(`${origin}/dragon/bake/0123456789abcdef/un.bin?t=${token}`))
+        .status,
+    ).toBe(404);
+    expect(
+      (await fetch(`${origin}/dragon/bake/${key}/zz.bin?t=${token}`)).status,
+    ).toBe(404);
+    for (const f of ['player.html', 'player.js', 'model.js', 'render.js'])
+      expect((await fetch(`${origin}/dragon/${f}`)).status).toBe(200);
+    expect((await fetch(`${origin}/api/dragon/state`)).status).toBe(403);
+
+    for (const bad of [
+      { look: { color1: 'red' } },
+      { look: { speed: 400 } },
+      { look: { glow: 3 } },
+      { frame: { thickness: 10 } },
+      { frame: { enabled: 'yes' } },
+      { place: { scale: 5 } },
+      { auto: { minS: 600, maxS: 60 } },
+      { auto: { events: ['follow', 'nope'] } },
+      { links: { rotation: { entries: [], resume: 1 } } },
+      { assetsDir: 'relatif' },
+    ])
+      expect(
+        (await api('/api/dragon/settings', bad)).status,
+        JSON.stringify(bad),
+      ).toBe(400);
+    await api('/api/dragon/settings', {
+      look: { color1: '#FF0000', color2: '#ffffff', speed: 150 },
+    });
+    await api('/api/dragon/settings', {
+      frame: { thickness: 2.5, intensity: 120 },
+    });
+    await api('/api/dragon/settings', { place: { x: 100, y: 50, scale: 80 } });
+    const after = await api('/api/dragon/settings', {
+      auto: { events: ['follow', 'raid'] },
+    });
+    expect(after.body.settings.look).toEqual({
+      color1: '#ff0000',
+      color2: '#ffffff',
+      line: '#ffffff',
+      speed: 150,
+    });
+    expect(after.body.settings.frame).toEqual({
+      enabled: true,
+      thickness: 2.5,
+      intensity: 120,
+      speed: 100,
+    });
+    expect(after.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
+
+    // A restarted Studio finds everything again (same URLs, same settings, the bake from its cache).
+    runtime!.stop();
+    const again = await DragonRuntime.create({
+      origin,
+      dir,
+      playerDir: PLAYER_DIR,
+      labDir: LAB_DIR,
+    });
+    await again.reload();
+    expect(again.settings.place).toEqual({ x: 100, y: 50, scale: 80 });
+    expect(again.settings.auto.events).toEqual(['follow', 'raid']);
+    expect(again.pageState()).toMatchObject({
+      look: again.settings.look,
+      frame: again.settings.frame,
+      bake: { key },
+    });
+    expect(again.urls().front).toBe(runtime!.urls().front);
+    again.stop();
+  }, 120_000);
+
+  it('sends the whole state to a page on connection, then every change', async () => {
+    const dir = await tmp();
+    const { origin, token, api } = await start(dir);
+    const ac = new AbortController();
+    const res = await fetch(`${origin}/dragon/events?t=${token}&layer=back`, {
+      signal: ac.signal,
+    });
+    const reader = res.body!.getReader();
+    const states: any[] = [];
+    let buf = '';
+    const next = async () => {
+      while (!/\n\n/.test(buf))
+        buf += new TextDecoder().decode((await reader.read()).value);
+      const [msg, ...rest] = buf.split('\n\n');
+      buf = rest.join('\n\n');
+      const data = /data: (.*)/.exec(msg!)?.[1];
+      if (data) states.push(JSON.parse(data));
+    };
+    await next();
+    expect(states[0]).toMatchObject({
+      enabled: true,
+      idle: 'idle',
+      fps: { idle: 30, rotation: 30 },
+    });
+    expect(states[0].bake.key).toMatch(/^[a-f0-9]{16}$/);
+    expect((await api('/api/dragon/state')).body.sources).toEqual({
+      front: 0,
+      back: 1,
+    });
+    expect((await api('/api/dragon/rotate', {})).status).toBe(200);
+    await next();
+    expect(states.at(-1).timeline).toHaveLength(1);
+    await api('/api/dragon/settings', { enabled: false });
+    await next();
+    expect(states.at(-1).enabled).toBe(false);
+    expect((await api('/api/dragon/rotate', {})).status).toBe(409);
+    ac.abort();
+  }, 120_000);
+
+  it('turns on chosen alerts, never piles up, events before chance', async () => {
+    const dir = await tmp();
+    await start(dir);
+    const r = runtime!;
+    const by = () => r.director.timeline.map((e) => e.by);
+    r.onAlert('bits'); // every family by default
+    expect(by()).toEqual(['twitch:bits']);
+    r.director.stopAnimations();
+    r.settings = {
+      ...r.settings,
+      auto: { ...r.settings.auto, events: ['follow'] },
+    };
+    r.onAlert('raid');
+    r.onAlert('unknown');
+    expect(by()).toEqual([]);
+    // A burst of follows: one turn, plus at most one waiting once it plays.
+    for (let i = 0; i < 10; i++) r.onAlert('follow');
+    expect(by()).toEqual(['twitch:follow']);
+    const first = r.director.timeline[0]!;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(first.startAt + 1);
+    for (let i = 0; i < 10; i++) r.onAlert('follow');
+    expect(by()).toEqual(['twitch:follow', 'twitch:follow']);
+    vi.useRealTimers();
+    r.director.stopAnimations();
+    // Chance only when nothing plays; an event takes the place of a chance turn not started yet.
+    expect(r.rotate('spontane', 0)).not.toHaveProperty('skipped');
+    expect(r.rotate('spontane', 0)).toEqual({ skipped: true });
+    r.onAlert('follow');
+    expect(by()).toEqual(['twitch:follow']);
+    r.director.stopAnimations();
+    // Disabled: nothing.
+    r.settings = { ...r.settings, enabled: false };
+    r.onAlert('follow');
+    expect(by()).toEqual([]);
+  }, 120_000);
+});
+
+describe('page model', () => {
+  const anims = { idle: { frames: 4, fps: 4 }, a: { frames: 2, fps: 4 } };
+  const state = {
+    enabled: true,
+    idle: 'idle',
+    idleEpoch: 0,
+    timeline: [{ name: 'a', startAt: 5000, endAt: 5500 }],
+  };
+
+  it('derives the same frame from the time: idle loop, animation, idle again from its end', () => {
+    expect(model.frameAt(state, anims, 250)).toEqual({ name: 'idle', i: 1 });
+    expect(model.frameAt(state, anims, 1100)).toEqual({ name: 'idle', i: 0 });
+    expect(model.frameAt(state, anims, 5260)).toEqual({ name: 'a', i: 1 });
+    expect(model.frameAt(state, anims, 5500)).toEqual({ name: 'idle', i: 0 });
+    expect(model.frameAt(state, anims, 5760)).toEqual({ name: 'idle', i: 1 });
+    expect(model.frameAt({ ...state, enabled: false }, anims, 0)).toBeNull();
+    // Both sources quantise the clock to the same 30 i/s tick.
+    expect(model.tickOf(1000)).toBe(30);
+    expect(model.tickOf(1000 - 1)).toBe(29);
+  });
+
+  it('placement: dragon, frame and webcam move and scale together', () => {
+    const cam = [456, 321, 1022, 575];
+    expect(model.placement({ x: 456, y: 321, scale: 100 }, cam)).toEqual({
+      k: 1,
+      tx: 0,
+      ty: 0,
+      cam,
+    });
+    const p = model.placement({ x: 100, y: 50, scale: 50 }, cam);
+    expect(p).toEqual({
+      k: 0.5,
+      tx: 100 - 228,
+      ty: 50 - 160.5,
+      cam: [100, 50, 511, 287.5],
+    });
+    // The webcam's corner in the drawing lands on the OBS webcam's corner.
+    expect(cam[0]! * p.k + p.tx).toBe(100);
+  });
+
+  it('frame state: the record of the frame, the colours, the waves sped up, the passes of each source', () => {
+    const meta = {
+      cam: [456, 321, 1022, 575],
+      clips: { idle: [{ f: 0, b: 0, u: 0 }], rotation: [{ f: 1, b: 1, u: 1 }] },
+    };
+    const s = {
+      enabled: true,
+      idle: 'idle',
+      idleEpoch: 0,
+      timeline: [],
+      fps: { idle: 30 },
+      look: {
+        color1: '#ffffff',
+        color2: '#000000',
+        line: '#ffffff',
+        speed: 200,
+      },
+      frame: { enabled: false, thickness: 2, intensity: 50, speed: 100 },
+      place: { x: 456, y: 321, scale: 100 },
+    };
+    const t = Date.UTC(2026, 11, 8, 10, 0, 5);
+    const f = model.frameState(s, meta, t, 'back');
+    expect(f.rec).toEqual({ f: 0, b: 0, u: 0 });
+    expect(f.time).toBeCloseTo(5, 6);
+    expect(f.itime).toBeCloseTo(10, 6);
+    expect(f.c1[0]).toBeCloseTo(1, 3);
+    expect(f.c2[0]).toBeCloseTo(0, 3);
+    expect(f.frame).toEqual({
+      on: false,
+      thickness: 2,
+      intensity: 0.5,
+      speed: 1,
+    });
+    expect(f.passes).toEqual(['back']);
+    expect(model.frameState(s, meta, t, 'preview').passes).toEqual([
+      'back',
+      'cam',
+      'front',
+    ]);
+    expect(
+      model.frameState({ ...s, enabled: false }, meta, t, 'front'),
+    ).toBeNull();
+  });
+});

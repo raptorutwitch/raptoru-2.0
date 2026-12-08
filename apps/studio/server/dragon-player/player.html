@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dragon Overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #note {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        color: #fff;
+        font:
+          600 16px system-ui,
+          sans-serif;
+        text-shadow: 0 1px 3px #000;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="note"></div>
+    <script type="module" src="player.js"></script>
+  </body>
+</html>

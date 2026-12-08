@@ -263,6 +263,7 @@ async function setup(
     mediaImport?: boolean;
     mediaOrigins?: { folders?: readonly string[]; config?: string };
     environment?: 'lab' | 'production';
+    onAlertStarted?: (family: string) => void;
   } = {},
 ) {
   const store = await AlertMediaStore.open(join(await tmp(), 'media'));
@@ -545,6 +546,37 @@ describe('AlertsRuntime', () => {
       (await post('/alerts/ack', { ...ack, token: 'nope', event: 'started' }))
         .status,
     ).toBe(403);
+  });
+
+  it('tells the Dragon an alert started on stream (its family), only once Core accepted the report', async () => {
+    const seen: string[] = [];
+    const { token, post } = await setup(
+      (path, body) => {
+        if ((body as { attempt_id?: string }).attempt_id === 'refused')
+          throw Object.assign(new Error('alert_ended'), {
+            status: 409,
+            body: { error: 'alert_ended' },
+          });
+        return { status: 'playing' };
+      },
+      undefined,
+      { onAlertStarted: (family: string) => void seen.push(family) },
+    );
+    const ack = {
+      token,
+      consumer_id: 'obs-1',
+      alert_id: CLAIMED.alert_id,
+      attempt_id: CLAIMED.attempt_id,
+    };
+    await post('/alerts/ack', { ...ack, family: 'follow', event: 'started' });
+    await post('/alerts/ack', { ...ack, family: 'follow', event: 'completed' });
+    await post('/alerts/ack', {
+      ...ack,
+      attempt_id: 'refused',
+      family: 'raid',
+      event: 'started',
+    });
+    expect(seen).toEqual(['follow']);
   });
 
   it('tab API: Studio header required; state adds media + URLs; catalogue flags missing media', async () => {

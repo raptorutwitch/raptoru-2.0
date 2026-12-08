@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dragon Visual Lab</title>
+    <style>
+      :root {
+        --bg: #0d0e11;
+        --panel: #15171c;
+        --line: #262a33;
+        --ink: #e8eaf0;
+        --ink2: #9aa1af;
+        --acc: #7dede3;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          13px/1.35 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto auto 1fr;
+        grid-template-columns: 1fr 330px;
+      }
+      header {
+        grid-column: 1 / 3;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      header h1 {
+        margin: 0 8px 0 0;
+        font-size: 15px;
+        letter-spacing: 0.02em;
+      }
+      .grp {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      button,
+      select {
+        padding: 5px 10px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: #1c1f26;
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      button.on {
+        border-color: var(--acc);
+        color: var(--acc);
+      }
+      button:hover {
+        background: #232731;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: progress;
+      }
+      .sw {
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid #0008;
+      }
+      input[type='color'] {
+        width: 32px;
+        height: 26px;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: none;
+      }
+      #scrub {
+        width: 180px;
+      }
+      #frameno {
+        min-width: 44px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink2);
+      }
+      #bar {
+        grid-column: 1 / 3;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 14px;
+        border-bottom: 1px solid var(--line);
+        color: var(--ink2);
+        font-size: 12px;
+      }
+      #stage {
+        position: relative;
+        overflow: hidden;
+        min-height: 0;
+      }
+      #gl {
+        position: absolute;
+        inset: 0;
+        cursor: zoom-in;
+      }
+      #labels {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .lbl {
+        position: absolute;
+        height: 38px;
+        padding: 3px 2px;
+        overflow: hidden;
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      .lbl b {
+        display: block;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lbl span {
+        display: block;
+        color: var(--ink2);
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lbl.on b {
+        color: var(--acc);
+      }
+      #side {
+        overflow: auto;
+        padding: 12px 14px 30px;
+        border-left: 1px solid var(--line);
+        background: var(--panel);
+      }
+      #side h3 {
+        margin: 0 0 6px;
+        font-size: 14px;
+      }
+      #side h4 {
+        margin: 14px 0 4px;
+        color: var(--ink2);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .idea {
+        margin: 4px 0 8px;
+        color: var(--ink2);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 6px 0;
+      }
+      .sl {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 2px;
+        margin: 6px 0;
+        color: var(--ink2);
+      }
+      .sl span {
+        display: flex;
+        justify-content: space-between;
+      }
+      .sl.used span {
+        color: var(--ink);
+      }
+      .sl i,
+      .legend i {
+        padding: 0 5px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        font-style: normal;
+        font-size: 10px;
+        color: var(--ink2);
+      }
+      .sl input {
+        width: 100%;
+        accent-color: var(--acc);
+      }
+      .sl b {
+        justify-self: end;
+        margin-top: -20px;
+        font-weight: 500;
+        font-size: 11px;
+        color: var(--ink);
+        pointer-events: none;
+      }
+      .legend {
+        margin-top: 14px;
+        color: var(--ink2);
+        font-size: 11px;
+      }
+      #side details {
+        margin: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      #side summary {
+        padding: 8px 0 4px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #side small {
+        color: var(--ink2);
+        font-size: 10px;
+      }
+      #side .grp {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      #side .row button {
+        padding: 4px 8px;
+      }
+      i.tier {
+        padding: 0 5px;
+        border: 1px solid var(--acc);
+        border-radius: 4px;
+        font-style: normal;
+        font-size: 10px;
+        color: var(--acc);
+      }
+      .bad {
+        color: #ff7a6b;
+      }
+      .warn {
+        color: #ffb35c;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Dragon Visual Lab</h1>
+      <button
+        id="reload"
+        title="Relit les PNG du dossier après un export (environ 25 s). Garde tes réglages, l’animation et la frame affichées ; ne touche pas à tes presets."
+      >
+        ⟳ Recharger les assets
+      </button>
+      <span class="grp"
+        ><button data-tab="atelier">Atelier</button
+        ><button data-tab="couleurs">Couleurs</button
+        ><button data-tab="frame">Cadre webcam</button
+        ><button data-tab="rot">Rotation</button
+        ><button data-tab="fin">DA finale</button
+        ><button data-tab="sel">Sélection</button
+        ><button data-tab="variants">Variantes</button
+        ><button data-tab="v78">V7 × V8</button
+        ><button data-tab="alpha">Transparence</button></span
+      >
+      <span class="grp"
+        ><select id="clip" aria-label="Animation jouée"></select
+        ><button id="prev" title="Image précédente (←)">◀︎</button
+        ><button id="play" title="Lecture / pause (Espace)">❚❚</button
+        ><button id="next" title="Image suivante (→)">▶︎</button
+        ><input
+          id="scrub"
+          type="range"
+          min="0"
+          max="47"
+          value="0"
+          aria-label="Frame"
+        /><span id="frameno">–</span
+        ><span
+          class="grp"
+          title="Cadence de lecture. Ta composition After Effects est à 24 i/s et y lit tes PNG à 30 i/s : 30 i/s = la durée de ta référence."
+          ><button data-fps="12" title="Dessins en deux à 24 i/s">12</button
+          ><button data-fps="15" title="Dessins en deux à 30 i/s">15</button
+          ><button
+            data-fps="24"
+            title="Cadence de ta composition After Effects"
+          >
+            24</button
+          ><button
+            data-fps="30"
+            title="Durée de ta référence After Effects (PNG lus à 30 i/s)"
+          >
+            30</button
+          ><span>i/s</span></span
+        ></span
+      >
+      <span class="grp" id="swatches"></span>
+      <span class="grp"
+        ><input
+          type="color"
+          id="pick"
+          value="#7dede3"
+          title="Couleur personnalisée"
+        /><button id="rainbow">Arc-en-ciel</button></span
+      >
+      <span class="grp"
+        ><button data-bg="0">Sombre</button><button data-bg="1">Clair</button
+        ><button data-bg="2">Damier</button><button data-bg="3">Jeu</button
+        ><button data-bg="4">Rayures</button></span
+      >
+      <span class="grp"
+        ><button id="cam">Webcam fictive</button
+        ><button id="scene">Scène entière</button
+        ><button id="back">← Grille</button></span
+      >
+    </header>
+    <div id="bar">
+      <span id="status">Chargement…</span><span id="perf"></span>
+    </div>
+    <main id="stage">
+      <canvas id="gl"></canvas>
+      <div id="labels"></div>
+    </main>
+    <aside id="side"></aside>
+    <script type="module" src="lab.js"></script>
+  </body>
+</html>

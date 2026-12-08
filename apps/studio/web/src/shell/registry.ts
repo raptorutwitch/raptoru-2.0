@@ -36,6 +36,7 @@ export const VIEW_IDS = [
   'sub-wheel',
   'chaos',
   'chatbox',
+  'dragon',
 ] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
@@ -269,6 +270,17 @@ export const PAGES: Page[] = [
     desc: 'Les trois chatbox OBS : apparence, emplacements, visibilité, démonstration.',
     keywords:
       'chat chatbox overlay obs streamelements emotes 7tv croupier filtre',
+  },
+  {
+    id: 'dragon',
+    label: 'Dragon',
+    section: 'modules',
+    group: 'Effets & mise en scène',
+    icon: 'sparkle',
+    view: 'dragon',
+    desc: 'Le dragon fantôme autour de la webcam : couleur, effets, animations, sources OBS.',
+    keywords:
+      'dragon webcam overlay fantome couleur glow arc-en-ciel animation idle',
   },
   {
     id: 'bonk',

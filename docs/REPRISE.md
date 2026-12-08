@@ -8,6 +8,14 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **08/12/2026 — Dragon Overlay en service local** (module **Studio seul** : ni Core, ni migration, ni récompense
+> Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10 : DA finale à deux couleurs et cadre webcam (néon fin +
+> dégradé tournant) portés dans les deux sources OBS (WebGL, précalcul une fois par export, 30 i/s, 2–6 % GPU mesurés
+> sur ses vrais assets) ; rotation sur les alertes choisies, bouton de test, rotation spontanée, sans empilement.
+> Installation OBS : § 10.1. **Pas encore vu dans le vrai OBS** ; Studio installable construit localement (non
+> publié : release sur demande d'Antoni). Ensuite : son retour en OBS, puis personnalisation viewers (point de chaîne,
+> extension) sur GO. Le Dragon Visual Lab (§ 7) reste l'outil d'exploration.
+>
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
 >
 > - **Core `8312a535` DÉPLOYÉ** le 27/11 à 18:54 UTC (Chaos dans le Dock OBS, PR #139 ; aucune migration ; retour

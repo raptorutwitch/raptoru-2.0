@@ -100,6 +100,7 @@ import { HalloweenRuntime } from './halloween/runtime.js';
 import { CosmeticsRelay } from './cosmetics/relay.js';
 import { ChallengesRelay } from './challenges/relay.js';
 import { LevelUpRuntime } from './level-up/runtime.js';
+import { DragonRuntime } from './dragon/runtime.js';
 import { ChaosRuntime } from './chaos/runtime.js';
 import { ChaosCoreLoop } from './chaos/core-loop.js';
 import { createChatboxHost, type ChatboxHost } from './chatbox/host.js';
@@ -523,6 +524,8 @@ export interface StudioServerOptions {
   labPanel?: CoreLabPanel | null;
   /** Level Up V2 (docs/LEVEL_UP_V2.md): its own OBS source (the viewers' level-ups), apart from every other overlay. */
   levelUp?: LevelUpRuntime | null;
+  /** Dragon Overlay (docs/DRAGON_OVERLAY.md): the webcam dragon's two OBS sources and Studio's screen (local only). */
+  dragon?: DragonRuntime | null;
   /** Chaos V2 (docs/chaos/ARCHITECTURE_MOTEUR.md): the native engine's local API (Studio › Chaos). */
   chaos?: ChaosRuntime | null;
   /** Chatbox Raptoru (docs/CHATBOX.md): the OBS chat pages, their editor and the simulator. */
@@ -558,6 +561,7 @@ export function createStudioServer(o: StudioServerOptions) {
     labFrontier = null,
     labPanel = null,
     levelUp = null,
+    dragon = null,
     chaos = null,
     chatbox = null,
   } = o;
@@ -669,6 +673,7 @@ export function createStudioServer(o: StudioServerOptions) {
       if (cosmetics && (await cosmetics.handle(req, res, url))) return;
       if (challenges && (await challenges.handle(req, res, url))) return;
       if (levelUp && (await levelUp.handle(req, res, url))) return;
+      if (dragon && (await dragon.handle(req, res, url))) return;
       if (chaos && (await chaos.handle(req, res, url))) return;
       // Chatbox Raptoru: its OBS pages (token) and its editor's API (same host + Studio header, checked by the host).
       if (chatbox && (await chatbox.handle(req, res, url))) return;
@@ -999,6 +1004,7 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
   let dockRef: DockRuntime | null = null;
   let halloweenRef: HalloweenRuntime | null = null;
   let levelUpRef: LevelUpRuntime | null = null;
+  let dragonRef: DragonRuntime | null = null;
   let chaosRef: ChaosRuntime | null = null;
   let chaosCoreRef: ChaosCoreLoop | null = null;
   let chatboxRef: ChatboxHost | null = null;
@@ -1032,6 +1038,7 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
     // Before the engine stops: nothing claimed while Studio leaves (the journal keeps the reports to send).
     chaosCoreRef?.stop();
     levelUpRef?.stop();
+    dragonRef?.stop();
     chatboxRef?.stop();
     pointsRef?.stop();
     lab.logs.add(
@@ -1207,6 +1214,8 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
           origin: `http://${host}:${port}`,
           dir: join(paths.runtimeDir, 'alerts'),
           se: se ?? undefined,
+          // Dragon Overlay: an alert that starts on stream may turn the dragon around the webcam (its own settings).
+          onAlertStarted: (family) => dragonRef?.onAlert(family),
           // Real Twitch events ride on the Lab chat adapter (created below): its state, and a restart on a new mode.
           // Production profile (lot 9): the production bot's reception, reported to the main Core (read only).
           twitch:
@@ -1641,6 +1650,13 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
               : {}),
           })
         : null),
+    // Dragon Overlay: local only (no Core, no Twitch); its settings and OBS URLs are shared by every profile.
+    dragon: (dragonRef = await DragonRuntime.create({
+      origin: `http://${host}:${port}`,
+      dir: join(paths.runtimeDir, 'dragon'),
+      playerDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-player'),
+      labDir: join(REPO_ROOT, 'apps', 'studio', 'server', 'dragon-lab'),
+    })),
     // Chaos V2: the native engine (separate process, started on the page's first call). Absent from a package that
     // does not ship it (the page says so); its configuration and presets live per profile (labModuleDir).
     chaos: (chaosRef = new ChaosRuntime({
