@@ -18,7 +18,10 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > (§ 10.1 ter) ; puis **une seule source OBS** au-dessus de la webcam (§ 10.1 quater, décision d'Antoni : fissure
 > d'une image entre les deux sources) ; **vérifiés dans son OBS** ; installateur local 0.1.48-dragon.5 (non
 > publié : release sur demande d'Antoni). Ensuite : son retour, puis personnalisation viewers (point de chaîne,
-> extension) sur GO. Le Dragon
+> extension) sur GO.
+> **Personnalisation (08/12, § 11)** : couleurs dissociées, uni / dégradé, presets, fondu 2 s dans Studio ; module
+> extension `dragon` (aperçu par le vrai moteur, 500 Jetons, cooldown commun 5 min) ; Core : module du socle, fermé
+> (`dragon.enabled` = 0), sans migration. Reste sur GO : déploiement Core, ZIP extension, ouverture des achats. Le Dragon
 > Visual Lab (§ 7) reste l'outil d'exploration.
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :

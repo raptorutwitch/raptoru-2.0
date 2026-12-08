@@ -539,6 +539,8 @@ export function createClient({
     // viewer, an action with the intent's key (purchase.js keeps it until the server decided).
     moduleCatalog: () => call('GET', '/modules/v3'),
     moduleState: (id) => call('GET', `/modules/v3/${encodeURIComponent(id)}/state`),
+    /** A module's named read-only data (e.g. the Dragon's preview kit). */
+    moduleAsset: (id, name) => call('GET', `/modules/v3/${encodeURIComponent(id)}/asset/${encodeURIComponent(name)}`),
     /** `expectedPrice`: the price the viewer confirmed (the Core refuses `price_changed` before any debit). */
     moduleAct: (id, action, input, idempotencyKey, expectedPrice) =>
       call('POST', `/modules/v3/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, {
@@ -762,6 +764,8 @@ export const ERROR_LABELS = {
   message_blocked: 'Ce message contient un mot interdit : rien n’a été débité.',
   raffle_paused: 'La tombola est en pause.',
   module_disabled: 'Ce module est désactivé pour le moment.',
+  global_cooldown: 'Un changement vient d’avoir lieu : réessaie dans quelques minutes.',
+  invalid_palette: 'Ces couleurs ne sont pas valides.',
   too_many_waiting: 'Tu as déjà des achats en attente : patiente un peu.',
   price_changed: 'Le prix vient de changer : vérifie-le avant de confirmer.',
   self_refund: 'Tu ne peux pas rembourser ton propre achat.',

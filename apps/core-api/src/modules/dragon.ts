@@ -147,6 +147,8 @@ export const dragon: ModuleDefinition = {
             retry_after_ms: wait,
           });
         await ctx.state.set(q, channelId, 'last_at', now.getTime());
+        // The last combination bought: where the extension's preview starts from.
+        await ctx.state.set(q, channelId, 'palette', palette);
         return {
           status: 'queued',
           result: { palette, by: viewer.display_name },
@@ -166,6 +168,11 @@ export const dragon: ModuleDefinition = {
     );
     return {
       kit_version: kit?.version ?? null,
+      palette: await ctx.state.get<Record<string, string>>(
+        ctx.db,
+        channelId,
+        'palette',
+      ),
       cooldown_s: cooldown / 1000,
       retry_after_ms: last === null ? 0 : Math.max(0, last + cooldown - now),
     };

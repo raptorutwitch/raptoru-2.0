@@ -509,3 +509,45 @@ Texture légère, aspect fantomatique, trait blanc lumineux par défaut et halo 
 ombrage localisé sur le haut du dragon, plus sombre dans la couleur locale du dégradé ; yeux dans leur couleur
 d'origine. Transparence d'un seul objet entre les deux sources (§ 7.3). **Cadre** : néon fin diffus (K02) et dégradé
 tournant des deux couleurs (K11), 16:9, coins légèrement arrondis, sous le dragon dans la source avant.
+
+## 11. Personnalisation : Studio, extension, points de chaîne (08/12)
+
+État : **développé, tests automatisés verts, non validé par Antoni**. Rien n'est ouvert aux viewers tant que
+l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique de dragon.5 (§ 10.1 quater) est inchangé.
+
+### 11.1 Studio (page Dragon)
+
+- **Palette** = sept valeurs : dragon couleur 1 et 2, trait (son halo en découle), cadre couleur 1 et 2, mode du
+  dragon et mode du cadre (`gradient` = dégradé animé, `solid` = couleur unie, la couleur 1 seule). Le cadre a ses
+  propres couleurs (un ancien réglage sans couleurs de cadre reprend celles du dragon).
+- **Cadre corrigé** : les couleurs ne sont plus blanchies (le cœur du néon reste teinté), l'épaisseur et l'intensité
+  agissent sur le trait et sur le halo ; le néon reste fin et diffus.
+- **Presets** : enregistrer la combinaison courante sous un nom, appliquer, supprimer (40 au plus, noms uniques),
+  dans les réglages du Dragon.
+- **Transition** : tout changement de palette (Studio, preset, viewer) est un fondu de 2 s interpolé en OKLab dans
+  `frameState` (`state.fade`), sans toucher à l'horloge : Idle, rotation et raccords continuent.
+
+### 11.2 Extension (module `dragon`)
+
+- Vue `extension/shared/dragon.js` (enregistrée dans les deux coques), feuille `modules/dragon/dragon.css`. Aperçu :
+  la première image de l'Idle, dessinée par **le moteur de la source OBS** (`shared/dragon/model.js` et `render.js`,
+  copies de ceux de Studio ; un test échoue si elles divergent) autour d'une webcam fictive. Aucune rotation chargée.
+- **Kit d'aperçu** : Studio découpe cette image dans son précalcul (`dragon/kit.ts`, ≈ 150 Ko compressé), l'envoie au
+  Core par morceaux de 40 000 caractères (action d'administration `kit`, quand la version change), l'extension le lit
+  par `GET /modules/v3/dragon/asset/kit`. L'art de l'artiste n'entre donc ni dans le dépôt public ni dans le ZIP.
+- Réglage par curseurs (teinte, saturation, luminosité) : `<input type="color">` n'ouvre pas toujours la palette du
+  système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles montrent les couleurs.
+- « Réinitialiser » revient à la dernière combinaison appliquée sur le stream ; « Appliquer au dragon » est le bouton
+  d'achat de la maison (deux appuis, clé d'intention).
+
+### 11.3 Économie (Core, module `dragon` du socle)
+
+- Réglages dans Studio › Dragon : `dragon.enabled` (0), `dragon.prix` (500 Jetons), `dragon.cooldown_s` (300).
+- **Un cooldown pour toute la chaîne** : vérifié sous verrou dans la transaction du débit ; refus `global_cooldown`
+  avec le temps restant, **avant** tout débit. Deux achats simultanés : un seul accepté (test PostgreSQL réel).
+- L'achat est une action en attente : Studio la prend (seulement si la source OBS est connectée), applique la palette
+  et la déclare faite ; non prise en 2 min → remboursée par le socle. Aucune migration.
+
+### 11.4 Points de chaîne (préparé, rien de créé sur Twitch)
+
+Branchement livré dans le lot suivant ; la création et l'activation de la récompense attendent le GO d'Antoni.
