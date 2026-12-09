@@ -442,7 +442,11 @@ export const dragonModerationActions: Record<string, AdminAction> = {
       } else if (typeof i.redemption_id === 'string') {
         const row = (
           await q.query<{
-            actions: { interaction?: string; dragon?: string }[];
+            actions: {
+              interaction?: string;
+              dragon?: string;
+              palette?: Record<string, string>;
+            }[];
             user_id: string;
             user_name: string;
           }>(
@@ -451,13 +455,14 @@ export const dragonModerationActions: Record<string, AdminAction> = {
             [channelId, i.redemption_id],
           )
         )[0];
-        const name = row?.actions.find(
-          (a) => a.interaction === 'dragon_color',
-        )?.dragon;
-        if (!row || !name) throw new ModuleError(404, 'redemption_not_found');
-        const id = DragonColorId.safeParse(name);
-        if (!id.success) throw new ModuleError(409, 'unknown_palette');
-        palette = { ...dragonColorPalette(id.data) };
+        const act = row?.actions.find((a) => a.interaction === 'dragon_color');
+        if (!row || !act?.dragon)
+          throw new ModuleError(404, 'redemption_not_found');
+        // The palette as the Core held it at reception (edited in Studio); an older redemption has only its name.
+        const id = DragonColorId.safeParse(act.dragon);
+        if (!act.palette && !id.success)
+          throw new ModuleError(409, 'unknown_palette');
+        palette = { ...(act.palette ?? dragonColorPalette(id.data!)) };
         viewer = { id: row.user_id, name: row.user_name };
       }
       if (!palette) throw new ModuleError(409, 'nothing_to_replay');

@@ -278,7 +278,8 @@ describe('Dragon moderation actions', () => {
     const again = (
       await admin('rejouer', { redemption_id: red.redemption_id, reason: 'r' })
     ).result as { palette: { color1: string } };
-    expect(again.palette.color1).toBe('#00b9e8');
+    // « Océan » is the Turquoise palette since the ten official ones (09/12): the palette frozen at reception.
+    expect(again.palette.color1).toBe('#43f0e2');
     // The replay took no turn: the cooldown is the redemption's own.
     expect((await state(A)).retry_after_ms).toBeGreaterThan(290_000);
   });
