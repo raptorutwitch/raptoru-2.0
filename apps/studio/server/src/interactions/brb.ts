@@ -7,6 +7,8 @@ import {
   EffectError,
   type EffectsPlayer,
 } from '../effects/player.js';
+import { sceneAllows } from '@raptoru/schemas';
+import { defaultSceneLookup, type SceneLookup } from '../scenes/store.js';
 import { InteractionError } from './creepy.js';
 
 // Native interaction BRB (P0.2, docs/EFFECTS_PLAYER.md § 10) — the SAMMI « We'll Be Right back » button (deck « Points
@@ -18,14 +20,13 @@ import { InteractionError } from './creepy.js';
 //   t+7.2 s « Musique Isolée » and « Micro » unmuted.
 // The captures stay in memory (never a file) and leave with the effect. The mutes go through Studio's one revert
 // mechanism (obs-reverts.json): unmuted at their end, after an error, or after a Studio restart — only if still muted (a
-// manual change is kept; an input muted before BRB stays muted). Start condition: the program scene is one of BRB.from;
+// manual change is kept; an input muted before BRB stays muted). Start condition: the program scene allows « brb » (scene capabilities);
 // otherwise nothing happens (SAMMI refunded the reward and wrote « Pas la bonne scène pour ça ! » in the chat — Raptoru
 // cannot refund a reward SAMMI created: the history says so). Effects player absent: nothing is done (no mute without
 // the animation). One BRB at a time (SAMMI's button is neither queueable nor overlappable): a BRB asked while one runs is
 // refused.
 
 export const BRB = {
-  from: ['Scène Dessin', 'Scène Fullscreen', 'Scène PS5'],
   screen: 'Écran',
   cam: 'overlay cam shushu',
   camAt: 600,
@@ -37,6 +38,8 @@ export const BRB = {
 export interface BrbDeps {
   obs: ObsActions;
   effects: EffectsPlayer | null;
+  /** The scene capabilities (docs/OBS_SCENES.md); absent: the built-in registry. */
+  scenes?: SceneLookup;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -78,7 +81,7 @@ export class Brb {
     });
     try {
       const from = await obs.currentScene();
-      if (!(BRB.from as readonly string[]).includes(from))
+      if (!sceneAllows((this.d.scenes ?? defaultSceneLookup)(from), 'brb'))
         return failed(
           `BRB refusé : scène « ${from} » non prévue (aucun remboursement possible : récompense créée par SAMMI)`,
         );

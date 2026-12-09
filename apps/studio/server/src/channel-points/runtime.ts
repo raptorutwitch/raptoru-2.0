@@ -15,6 +15,7 @@ import { FxCam } from '../interactions/fx-cam.js';
 import { SOUND_MAX_BYTES } from '../raffle-lab/runtime.js';
 import { RandomBanRuntime } from '../random-ban/runtime.js';
 import { SpotifyRuntime } from '../spotify/runtime.js';
+import type { SceneLookup } from '../scenes/store.js';
 import { SubWheelRuntime } from '../sub-wheel/runtime.js';
 import {
   MuteController,
@@ -45,6 +46,8 @@ export interface ChannelPointsRuntimeDeps {
   obs: () => ObsLike | null;
   /** Studio's effects player (effect sounds); absent → those actions fail with a readable reason. */
   effects?: EffectsPlayer | null;
+  /** The scene capabilities (docs/OBS_SCENES.md) the native interactions ask; absent: the built-in registry. */
+  scenes?: SceneLookup;
   /**
    * Dragon Overlay: applies a colour of « Changer la couleur du dragon » (2 s fade); false: no Dragon in this Studio,
    * or its OBS source is not connected — the action fails with a readable reason.
@@ -94,10 +97,15 @@ export class ChannelPointsRuntime {
     /** Spotify V2: Studio is the only Spotify caller (docs/SPOTIFY_V2.md). */
     readonly spotify: SpotifyRuntime | null = null,
   ) {
-    this.interactions = new Interactions({ obs, effects: d.effects ?? null });
-    this.brb = new Brb({ obs, effects: d.effects ?? null });
-    this.fxCam = new FxCam({ obs });
-    this.colorCam = new ColorCam({ obs });
+    const scenes = d.scenes;
+    this.interactions = new Interactions({
+      obs,
+      effects: d.effects ?? null,
+      scenes,
+    });
+    this.brb = new Brb({ obs, effects: d.effects ?? null, scenes });
+    this.fxCam = new FxCam({ obs, scenes });
+    this.colorCam = new ColorCam({ obs, scenes });
     this.subWheel = new SubWheelRuntime({
       core: d.core,
       environment: d.environment,

@@ -13,7 +13,7 @@ import { createPgliteDb } from '../../../core-api/test/helpers.js';
 import { ObsActions, type ObsLike } from '../src/channel-points/obs-actions.js';
 import { ChannelPointsRuntime } from '../src/channel-points/runtime.js';
 import type { EffectsPlayer } from '../src/effects/player.js';
-import { CREEPY, Interactions } from '../src/interactions/creepy.js';
+import { Interactions } from '../src/interactions/creepy.js';
 import { localLabCoreClient } from '../src/lab-moderation/proxy.js';
 
 // Creepy (P0.2, docs/EFFECTS_PLAYER.md § 9) on a SIMULATED OBS (the real OBS is never touched by a test) with a virtual
@@ -159,7 +159,13 @@ describe('Creepy — SAMMI timeline on OBS', () => {
   });
 
   it('start condition: only from Fullscreen, Just Chatting, PS5 or Dessin — elsewhere nothing happens (readable reason)', async () => {
-    for (const scene of CREEPY.from) {
+    // The pre-registry list (CREEPY.from), now given by the built-in scene capabilities.
+    for (const scene of [
+      'Scène Fullscreen',
+      'Just Chatting',
+      'Scène PS5',
+      'Scène Dessin',
+    ]) {
       const { obs, creepy } = await setup();
       obs.program = scene;
       expect(await creepy.start('creepy').end).toEqual({ event: 'completed' });

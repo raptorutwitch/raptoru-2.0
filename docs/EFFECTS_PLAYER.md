@@ -213,7 +213,7 @@ Interaction native » → « Creepy » ; rien d'autre à régler). Code : `apps/
   rejoué ; OBS déconnecté → le retour attend OBS (et vérifie la scène), abandonné après une heure. Correctif du même
   mécanisme : un retour ajouté pendant une vérification n'est plus perdu.
 - **Condition de départ** : programme sur « Scène Fullscreen », « Just Chatting », « Scène PS5 » ou « Scène Dessin » ;
-  sinon rien n'est fait (comme SAMMI) et l'historique l'indique (« Creepy ignoré : scène … non prévue »).
+  sinon rien n'est fait (comme SAMMI) et l'historique l'indique (« Creepy ignoré : scène … non prévue »). Depuis le 09/12/2026, ces listes sont les valeurs d'origine des [capacités des scènes](OBS_SCENES.md), réglables dans Studio › Scènes OBS.
 - **Déclenchements rapprochés** : comme le bouton SAMMI (file, 6 s) — les Creepy se suivent, chacun revient à sa scène
   de départ ; 1 en cours + 4 en attente au maximum (au-delà : refus lisible).
 - **Lecteur d'effets absent** : l'effet visuel a lieu quand même (comme SAMMI), l'historique indique « Creepy exécuté
@@ -256,7 +256,7 @@ Code : `apps/studio/server/src/interactions/brb.ts`.
   démarrer, les coupures sont annulées aussitôt.
 - **Condition de départ** : « Scène Dessin », « Scène Fullscreen » ou « Scène PS5 » ; sinon rien (aucune capture, aucune
   coupure) et l'historique indique « BRB refusé : scène … non prévue (aucun remboursement possible : récompense créée
-  par SAMMI) ».
+  par SAMMI) ». Depuis le 09/12/2026, ces listes sont les valeurs d'origine des [capacités des scènes](OBS_SCENES.md), réglables dans Studio › Scènes OBS.
 - **Un seul BRB à la fois** (bouton SAMMI ni en file ni superposable) : un BRB demandé pendant un autre est refusé
   (« BRB déjà en cours »).
 - **Lecteur d'effets absent** : rien n'est fait (pas de coupure sans l'animation), raison lisible.
@@ -359,7 +359,7 @@ Interaction native **« FX Cam »** (règle `{ type: 'interaction', interaction:
 - **Concurrence** : comme SAMMI — même effet en cours refusé tout de suite (« FX « rage » déjà actif ») ; effet déjà
   actif dans OBS (allumé à la main, ou resté actif pendant un redémarrage de Studio) refusé sans le toucher ; effets
   différents cumulés, chacun s'arrête à sa propre fin.
-- **Scène** : « Scène Dessin » ou « Scène Fullscreen » ; sinon rien (« FX Cam refusé : pas de caméra sur la scène … »).
+- **Scène** : « Scène Dessin » ou « Scène Fullscreen » ; sinon rien (« FX Cam refusé : pas de caméra sur la scène … »). Depuis le 09/12/2026, ces listes sont les valeurs d'origine des [capacités des scènes](OBS_SCENES.md), réglables dans Studio › Scènes OBS. Couleur Cam : même règle.
 - **Erreurs lisibles** : OBS non connecté, filtre introuvable (« le filtre « rage » de « overlay cam shushu » introuvable
   dans OBS »), OBS perdu pendant l'effet (« joué ; filtre désactivé au retour d'OBS »).
 - **Ajouter un effet** : créer le filtre dans OBS sur « overlay cam shushu », puis ajouter son nom à `FX_CAM.effects`.

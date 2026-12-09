@@ -31,3 +31,4 @@ export * from './cosmetics.js';
 export * from './challenges.js';
 export * from './module-facade.js';
 export * from './chaos.js';
+export * from './scene-capabilities.js';

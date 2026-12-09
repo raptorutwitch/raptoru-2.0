@@ -37,6 +37,7 @@ export const VIEW_IDS = [
   'chaos',
   'chatbox',
   'dragon',
+  'scenes',
 ] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
@@ -283,6 +284,18 @@ export const PAGES: Page[] = [
     desc: 'Le dragon fantôme autour de la webcam : couleur, effets, animations, sources OBS.',
     keywords:
       'dragon webcam overlay fantome couleur glow arc-en-ciel animation idle',
+  },
+  {
+    // Capacités des scènes OBS (docs/OBS_SCENES.md): what each scene allows (webcam, game, effects), asked by the effects.
+    id: 'scenes',
+    label: 'Scènes OBS',
+    section: 'modules',
+    group: 'Effets & mise en scène',
+    icon: 'grid',
+    view: 'scenes',
+    desc: 'Ce que chaque scène OBS permet : webcam, jeu, alertes, effets webcam et écran.',
+    keywords:
+      'scène scènes obs capacités webcam jeu dofus fullscreen dessin ps5 effets',
   },
   {
     id: 'bonk',

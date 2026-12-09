@@ -11,8 +11,7 @@ export const FX_CAM = {
   source: 'overlay cam shushu',
   /** SAMMI: a 100 counter decremented by a 100 ms timer (« FX JANITOR ») → about 10 s; every shader ends before. */
   durationMs: 10_000,
-  /** SAMMI only accepts the scenes with the camera (« Y'a pas de cam là... » elsewhere). */
-  from: ['Scène Dessin', 'Scène Fullscreen'],
+  // Allowed scenes: the scene capabilities (scene-capabilities.ts, use « webcam effects »), no longer a name list.
   /** The filters SAMMI accepts (its order: the list shown to viewers). */
   effects: ['prison', 'bighead', 'pixel', 'drunk', 'glitch', 'rage'],
 } as const;
