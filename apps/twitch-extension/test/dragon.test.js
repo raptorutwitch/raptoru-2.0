@@ -173,3 +173,12 @@ describe('dragon (extension) — cooldown modes and presets', () => {
     );
   });
 });
+
+describe('dragon (extension) — inside « Interactions »', () => {
+  it('Interactions groups Dragon with Bonk: its Hub card leaves only while Interactions is offered', async () => {
+    const { sessionModule } =
+      await import('../extension/shared/module-registry.js');
+    await import('../extension/modules/interactions/module.js');
+    expect(sessionModule('interactions').groups).toEqual(['bonk', 'dragon']);
+  });
+});

@@ -21,11 +21,11 @@ registerSessionModule({
   }),
   available: ({ state }) => state?.chaos?.enabled === true || (hasLabBackend() && Boolean(state)),
   hubFirst: true,
-  // Bonk vit dans ce module (sous-module) : sa carte quitte le Hub tant que ce module est proposé.
-  groups: ['bonk'],
+  // Bonk et Dragon vivent dans ce module (sous-modules) : leurs cartes quittent le Hub tant que ce module est proposé.
+  groups: ['bonk', 'dragon'],
   intro: false,
   bodyData: { ix: '1' },
-  // Le sélecteur Chaos · Bonk prend la place du titre dans l'en-tête de l'extension.
+  // Le sélecteur Chaos · Bonk · Dragon prend la place du titre dans l'en-tête de l'extension.
   headClass: 'ix-head',
   headAfter: (view) => view.headbar(),
   rendered: (view, ctx) => view.rendered?.(ctx),

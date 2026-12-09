@@ -15,6 +15,7 @@ const P = {
   color: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/>',
   vhs: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/><path d="M10.2 12h3.6"/>',
   bonk: '<path d="M4 20 13 11"/><path d="m11 6 5-3 5 5-3 5z"/>',
+  dragon: '<path d="M4 19c5 0 8-3 9-8 1 3 4 5 8 5-2 3-5 4-9 4"/><path d="m13 11-1-6 4 3"/>',
   chaos: '<path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5L10 13l-6.5-2L10 9Z"/>',
   interactions: '<path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5L10 13l-6.5-2L10 9Z"/><path d="M19 3v3M17.5 4.5h3"/>',
   shield: '<path d="M12 3.5 19 6v5.5c0 4.2-3 7.5-7 9-4-1.5-7-4.8-7-9V6Z"/><path d="m9 12 2 2 4-4"/>',

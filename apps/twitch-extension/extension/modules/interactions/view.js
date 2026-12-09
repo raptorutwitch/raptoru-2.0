@@ -8,7 +8,7 @@
 // contrôles, durée, paiement en Jetons ou avec un crédit). Tout est décrit par catalog.js : aucun cas par effet ici.
 // Données : faux Core partagé (store.js → model.js) ; aucun appel réseau, aucun Jeton réel ; préférences : prefs.js.
 import { loadLazyView } from '../../app/lazy-views.js';
-import { moduleVariant } from '../../shared/module-registry.js';
+import { hostModules, moduleVariant, viewerModuleView } from '../../shared/module-registry.js';
 import { EFFECTS, ENGINE, GROUPS, PLANNED, usePriceGrid, controlsFor, defaultChoice, durationRange, effectById, engineRequest, hueHex, normalizeChoice } from './catalog.js';
 import { conditionsFor, creditTerms, mmss } from './rules.js';
 import { createBackend } from './backend.js';
@@ -25,6 +25,7 @@ const hueName = (h) => HUES.find(([max]) => h < max)?.[1] ?? 'Rouge';
 const TABS = [
   ['chaos', 'Chaos', 'chaos'],
   ['bonk', 'Bonk', 'bonk'],
+  ['dragon', 'Dragon', 'dragon'],
 ];
 const SOURCE = { streamer: 'offert par le streamer', moderator: 'offert par la modération', reward: 'récompense' };
 
@@ -169,14 +170,15 @@ export function view(ctx) {
   const panes = el('div', 'ix-panes');
   const chaosPane = el('section', 'ix-pane ix-pane--chaos');
   const bonkPane = el('section', 'ix-pane ix-pane--bonk');
-  for (const [id, pane] of [['chaos', chaosPane], ['bonk', bonkPane]]) {
+  const dragonPane = el('section', 'ix-pane ix-pane--dragon');
+  for (const [id, pane] of [['chaos', chaosPane], ['bonk', bonkPane], ['dragon', dragonPane]]) {
     pane.id = panelIds[id];
     pane.setAttribute('role', 'tabpanel');
     pane.setAttribute('aria-labelledby', tabButtons[id].id);
   }
   const sheetLayer = el('div', 'ix-sheet');
   sheetLayer.hidden = true;
-  panes.append(chaosPane, bonkPane, sheetLayer);
+  panes.append(chaosPane, bonkPane, dragonPane, sheetLayer);
   root.append(panes);
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1440,6 +1442,25 @@ export function view(ctx) {
     if (help && tab === 'bonk') headExtra.append(help);
   }
 
+  // Dragon : le vrai écran Dragon (shared/dragon.js, module de l'hôte listé par le Core), embarqué tel quel avec sa
+  // propre feuille ; il lit son état et son délai lui-même. Créé à l'ouverture de l'onglet, détruit en le quittant
+  // (aperçu WebGL et minuterie arrêtés).
+  let dragon = null;
+  const dragonModule = () => hostModules().find((m) => m.id === 'dragon') ?? null;
+  function showDragon() {
+    if (dragon) return;
+    const mod = dragonModule();
+    const make = viewerModuleView('dragon');
+    if (!mod || !make) return void dragonPane.replaceChildren(el('p', 'ix-empty', 'Dragon n’est pas proposé pendant ce live.'));
+    dragon = make({ document, client: ctx.client, module: mod.server });
+    dragonPane.replaceChildren(dragon.node);
+    dragon.start?.();
+  }
+  function dropDragon() {
+    dragon?.destroy?.();
+    dragon = null;
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
   function tileState(info) {
     const b = info.block;
@@ -1455,6 +1476,7 @@ export function view(ctx) {
     const t = now();
     const snap = mock.snapshot(t);
     tabButtons.bonk.hidden = !bonkModule(latest);
+    tabButtons.dragon.hidden = !dragonModule();
     if (tabButtons[tab].hidden) tab = 'chaos';
     root.dataset.tab = tab;
     headbar.dataset.tab = tab;
@@ -1466,7 +1488,10 @@ export function view(ctx) {
     placeThumb();
     chaosPane.hidden = tab !== 'chaos';
     bonkPane.hidden = tab !== 'bonk';
-    if (tab === 'chaos') headExtra.replaceChildren();
+    dragonPane.hidden = tab !== 'dragon';
+    if (tab !== 'bonk') headExtra.replaceChildren();
+    if (tab === 'dragon') showDragon();
+    else if (dragon) dropDragon();
 
     // Bandeau d'état : ce qui concerne tout le module, en une phrase.
     const bannerText =
@@ -1578,6 +1603,7 @@ export function view(ctx) {
       document.removeEventListener('keydown', onKey);
       bonk?.view.destroy?.();
       bonk = null;
+      dropDragon();
     },
   };
 }
