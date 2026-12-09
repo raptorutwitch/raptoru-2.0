@@ -469,6 +469,14 @@ le bord net ne se voit pas ; les contours extérieurs gardent leur anticrénelag
 cadre est dessinée par la source arrière, sous le corps (la source avant la dessine partout ailleurs) ; le trait du
 cadre reste devant le corps. Le résultat ne dépend plus de l'espace de mélange d'OBS.
 
+**Lueur du cadre coupée (corrigée le 09/12).** La source avant ne calculait le cadre que jusqu'à 68 px autour de la
+webcam (`render.js`, quad `front`), alors que sa lueur porte jusqu'à 0,3 × rayon + 15 × diffusion + épaisseur
+(≈ 145 px avec ses réglages, 6 px et 200 %) : sur un fond sombre, un léger rectangle à angles droits se voyait à 68 px.
+Le quad suit maintenant la portée de la lueur ; rien d'autre ne change dans le moteur (même copie dans l'extension, test
+de copie). Preuve (rendu réel, même runtime, même horloge figée, l'ancien `render.js` servi aux pages « avant ») : la
+source arrière est identique au pixel ; dans l'ancien quad, écarts ≤ 1 niveau, comme entre deux pages identiques (bruit
+de mesure) ; seule la bande de 68 à 146 px change (la lueur restituée, jusqu'à 8 niveaux) ; au-delà, rien.
+
 **Vérification dans son vrai OBS** (ses deux sources pointées le temps de la capture sur un serveur de test avec ses
 réglages et ses assets, URL d'origine restaurées et vérifiées ; captures obs-websocket) : à la jonction, avant
 (dragon.2) médiane 23 / max 39 niveaux sur 255 ; après, médiane 1 / max 2–3 (Idle), rotation sans ligne visible.
@@ -551,13 +559,19 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   webcam** (`cam`, le rectangle que Studio donne pour OBS), à chaque frame, Idle et rotation par le même chemin ; le
   cadre l'entoure. Une source, une horloge, mêmes règles de jonction (§ 10.1 bis/quater). Le retrait de 3 px du masque
   suit l'échelle du dragon (petit écart si l'échelle du dragon diffère beaucoup de celle de la webcam).
-- **Avertissement** (`revealOf`) : une fois par précalcul, Studio relève dans le corps (`bb`, cellules de 4 px) ce qui
-  est dessiné **derrière la webcam d'origine** ; pour un placement dissocié, il compte par animation les frames où plus
-  de 600 px² de ce corps caché tombe hors de la vraie webcam (mesure de cohérence du Lab, § 7.7). Studio l'affiche sous
-  l'aperçu, dans Réglages › Placement et en zones rouges sur l'aperçu (une par côté de la webcam). C'est un « peut
-  montrer » : la mesure compte aussi le corps qui continue simplement un peu avant de passer derrière. Sur ses assets
-  (rendu réel, 09/12) : même rectangle ou dragon plus petit / décalé à droite → rien ; webcam 87 % → Idle 48/48,
-  rotation 50/62 (rendu propre à l'œil sur les frames regardées, le corps coupé net au bord de la vraie webcam).
+- **Avertissement « bouts du corps »** (`buildCutMap` / `revealOf`, recalibré le 09/12) : une fois par précalcul,
+  Studio relève pour chaque frame les **bords coupés** du corps : là où le corps dessiné derrière la webcam d'origine
+  s'arrête **sans contour** (ni le sien, ni celui de la tête ou de la queue à 2 px près), hors des pixels que la tête et
+  la queue couvrent dans cette frame. Une frame est signalée quand au moins 6 de ces pixels tombent hors du masque de
+  la vraie webcam, à plus de 1 px de son bord. Le corps qui continue simplement avant de passer derrière a son contour :
+  il n'est plus compté (l'ancienne mesure, 600 px² de corps caché à découvert, signalait presque tout). Studio
+  l'affiche sous l'aperçu, dans Réglages › Placement et en zones rouges sur l'aperçu (une par côté de la webcam). Sur
+  ses assets (bake réel, 09/12) : son placement actuel (456, 321, 100 %), lié ou dissocié à l'identique → rien ;
+  dragon 85 %, décalé de +60 ou +300 px à droite → rien ; webcam 87 % ou 60 %, dragon 125 %, dragon décalé de
+  −200 / +120 px → rotation 12/62 (frames 15–23, 38–39, 50 : 21 à 115 px de bord coupé, jusqu'à 63 px hors du masque,
+  vérifiés à l'œil sur le rendu). L'Idle n'a aucun bord coupé (corps dessiné entier). Testé sur un précalcul minimal
+  (`dragon.test.ts`) : placement d'origine → 0, dragon éloigné ou webcam trop petite → signalé, bord couvert par la tête
+  → non signalé.
 - Kit d'aperçu de l'extension : champ facultatif `meta.rel` (seulement quand le dragon est dissocié) = décalage du
   dragon depuis le coin de la webcam et son échelle, en unités de webcam, plus le rapport hauteur/largeur de la webcam.
   L'aperçu de l'extension place le dragon de la même façon autour de sa webcam fictive ; lié, rien ne change (§ 11.2).

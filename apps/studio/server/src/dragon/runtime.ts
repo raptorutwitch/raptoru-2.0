@@ -437,7 +437,7 @@ export class DragonRuntime {
     return { x, y, w: round(w), h: round(h) };
   }
 
-  /** Per bake: where each body drawing continues behind the webcam (its cut ends), for the placement warning. */
+  /** Per bake: the body's cut ends per frame (layout.ts buildCutMap), for the placement warning. */
   private cuts: { key: string; map: CutMap } | null = null;
   private async loadCuts(meta: BakeMeta) {
     try {
