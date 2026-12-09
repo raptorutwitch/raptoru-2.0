@@ -1,6 +1,11 @@
 /* Dragon — the viewers' colours (shared/dragon.js). Its own classes only (rp-dragon…); the payment button is the
-   house's (rl-pay). One column, sized by its container: the same sheet for the video overlay, the panel and mobile. */
+   house's (rl-pay). Sized by its container: the same sheet for the video overlay, the panel and mobile. One column
+   (panel, mobile); from 500 px wide (the Twitch player, 563 × 376 by default) the preview on the left and the controls
+   on the right, so the wheel and the price are seen without scrolling. */
 .rp-dragon {
+  container-type: inline-size;
+}
+.rp-dragon__body {
   display: grid;
   gap: 10px;
 }
@@ -55,26 +60,86 @@
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
-.rp-dragon__sliders {
+.rp-dragon__picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 8px 14px;
+}
+/* The wheel (shared/dragon-wheel.js): hue around, saturation from the white centre; brightness dims the disc. */
+.rp-dragon__wheel {
+  position: relative;
+  grid-row: span 2;
+  width: 124px;
+  aspect-ratio: 1;
+  touch-action: none; /* a finger drags the colour, the page does not scroll */
+  cursor: crosshair;
+}
+.rp-dragon__disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
+    conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.rp-dragon__thumb {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.rp-dragon__thumb:focus-visible {
+  box-shadow:
+    0 0 0 2px #d49bff,
+    0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.rp-dragon__bright {
   display: grid;
   gap: 6px;
-}
-.rp-dragon__sliders label {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
+  align-self: end;
   font-size: 12px;
 }
-.rp-dragon__sliders input {
+.rp-dragon__bright input {
   width: 100%;
-  min-height: 28px;
-  accent-color: #8b5cf6;
+  height: 14px;
+  margin: 6px 0;
+  border-radius: 999px;
+  background: var(--rp-dragon-bright, linear-gradient(90deg, #000, #fff));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.rp-dragon__bright input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  -webkit-appearance: none;
+}
+.rp-dragon__bright input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
 }
 .rp-dragon__modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
+  display: grid;
+  align-self: start;
+  gap: 2px;
   font-size: 12px;
 }
 .rp-dragon__modes label {
@@ -119,4 +184,29 @@
 }
 .rp-dragon .rp-feedback:empty {
   display: none;
+}
+/* Wide surfaces (see the header): last, so it wins over the one-column rules above. */
+@container (min-width: 500px) {
+  .rp-dragon__body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-auto-flow: dense;
+    align-items: start;
+    column-gap: 14px;
+  }
+  .rp-dragon__body > * {
+    grid-column: 2;
+  }
+  .rp-dragon__body > .rp-dragon__stage {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+  }
+  .rp-dragon__slot {
+    min-height: 32px;
+  }
+  .rp-dragon__wheel {
+    width: 104px;
+  }
+  .rp-dragon__actions > [data-slot='buy'] {
+    flex-basis: 130px;
+  }
 }

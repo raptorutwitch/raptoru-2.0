@@ -6,9 +6,8 @@ import {
   DEFAULT_PALETTE,
   cleanPalette,
   cooldownText,
-  hexHsl,
-  hslHex,
 } from '../extension/shared/dragon.js';
+import { hexHsv, hsvHex, wheelHs } from '../extension/shared/dragon-wheel.js';
 import { parseKit } from '../extension/shared/dragon-preview.js';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -22,14 +21,16 @@ describe('dragon (extension)', () => {
       );
   });
 
-  it('colour sliders: hue, saturation, lightness ↔ hex', () => {
-    expect(hslHex(0, 100, 50)).toBe('#ff0000');
-    expect(hslHex(120, 100, 50)).toBe('#00ff00');
-    expect(hslHex(0, 0, 100)).toBe('#ffffff');
-    expect(hexHsl('#ff0000')).toEqual([0, 100, 50]);
-    expect(hexHsl('#ffffff')).toEqual([0, 0, 100]);
-    for (const c of ['#7dede3', '#db93ff', '#123456']) {
-      const back = hslHex(...hexHsl(c));
+  it('colour wheel: hue, saturation, brightness ↔ hex', () => {
+    expect(hsvHex(0, 100, 100)).toBe('#ff0000');
+    expect(hsvHex(120, 100, 100)).toBe('#00ff00');
+    expect(hsvHex(240, 100, 50)).toBe('#000080');
+    expect(hsvHex(200, 0, 100)).toBe('#ffffff');
+    expect(hexHsv('#ff0000')).toEqual([0, 100, 100]);
+    expect(hexHsv('#ffffff')).toEqual([0, 0, 100]);
+    expect(hexHsv('#000000')).toEqual([0, 0, 0]);
+    for (const c of ['#7dede3', '#db93ff', '#123456', '#3bafff']) {
+      const back = hsvHex(...hexHsv(c));
       for (const i of [1, 3, 5])
         expect(
           Math.abs(
@@ -38,6 +39,16 @@ describe('dragon (extension)', () => {
           ),
         ).toBeLessThanOrEqual(4);
     }
+  });
+
+  it('colour wheel: a point → hue clockwise from the right (as the CSS conic gradient), saturation by distance', () => {
+    expect(wheelHs(0, 0, 50)).toEqual([0, 0]);
+    expect(wheelHs(50, 0, 50)).toEqual([0, 100]);
+    expect(wheelHs(0, 25, 50)).toEqual([90, 50]); // below the centre (y down)
+    expect(wheelHs(-50, 0, 50)).toEqual([180, 100]);
+    expect(wheelHs(0, -50, 50)).toEqual([270, 100]);
+    expect(wheelHs(0, -80, 50)).toEqual([270, 100]); // beyond the edge: the edge
+    expect(wheelHs(50, -0.001, 50)[0]).toBe(0); // never 360
   });
 
   it('the shared cooldown reads as minutes and seconds; a palette from the server falls back field by field', () => {

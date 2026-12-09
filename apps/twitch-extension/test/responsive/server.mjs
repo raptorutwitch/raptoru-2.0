@@ -119,6 +119,23 @@ export function startServer(
           ),
         );
       }
+      // The Dragon preview's local data (kit.json, state.json), built outside the repository by
+      // apps/studio/server/scripts/dragon-ext-kit.ts (the kit is the artist's art: never versioned).
+      const dragon = /^\/bench\/dragon\/(kit|state)\.json$/.exec(url.pathname);
+      if (dragon) {
+        if (!process.env.DRAGON_PREVIEW_DIR) {
+          res.writeHead(404);
+          return res.end();
+        }
+        const json = await readFile(
+          join(process.env.DRAGON_PREVIEW_DIR, `${dragon[1]}.json`),
+        );
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        return res.end(json);
+      }
       const m = /^\/(calib|demo|live|casino)(?:-(legacy|v2))?(\/.*)$/.exec(
         decodeURIComponent(url.pathname),
       );
