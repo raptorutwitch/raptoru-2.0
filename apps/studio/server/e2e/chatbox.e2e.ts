@@ -316,6 +316,34 @@ test('Chatbox: the real chain — the Lab chat reaches the live OBS page through
   await expect(live.locator('.msg', { hasText: '!roue' })).toHaveCount(1);
   rules.commands.rules = {};
   await api(admin, '/rules', { rules });
+
+  // « Vider la Chatbox »: the page empties; reloaded (an OBS source shown again), it stays empty; new messages show.
+  await api(admin, '/live/clear', {});
+  await expect(live.locator('.msg')).toHaveCount(0);
+  await live.reload();
+  await expect
+    .poll(
+      async () =>
+        (await api<{ live: { connected: boolean } }>(admin, '')).live.connected,
+    )
+    .toBe(true);
+  await chat('Après le vidage');
+  await expect(
+    live.locator('.msg', { hasText: 'Après le vidage' }),
+  ).toHaveCount(1);
+  await expect(
+    live.locator('.msg', { hasText: 'Bonjour la chaîne' }),
+  ).toHaveCount(0);
+  // « Rafraîchir »: the page reloads by itself, the Core stream starts again; the cleared messages stay away.
+  const reloaded = live.waitForEvent('load');
+  await api(admin, '/live/refresh', {});
+  await reloaded;
+  await expect(
+    live.locator('.msg', { hasText: 'Après le vidage' }),
+  ).toHaveCount(1);
+  await expect(
+    live.locator('.msg', { hasText: 'Bonjour la chaîne' }),
+  ).toHaveCount(0);
 });
 
 test('Chatbox: React and Dessin — a new message pushes the stack, never overlaps it (arrival, burst, deletion)', async ({

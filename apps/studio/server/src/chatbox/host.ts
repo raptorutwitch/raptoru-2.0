@@ -19,6 +19,7 @@ import {
   type CatalogCommand,
   ChatboxUpstream,
   type CoreLink,
+  type LiveSession,
 } from './upstream.js';
 import {
   type ChatboxMessage,
@@ -37,6 +38,11 @@ import {
 type Feed = 'live' | 'demo';
 const HISTORY_MAX = 150;
 const HEARTBEAT_MS = 25_000;
+/**
+ * « Vider la Chatbox » marks at least « now minus this »: a message's time is the bot's clock (VPS), the click is the PC's.
+ * ponytail: tolerates a PC clock up to 5 s ahead (a message in those seconds would stay hidden); NTP keeps it far below.
+ */
+export const CLEAR_SKEW_MS = 5_000;
 
 export type PageMessage = ChatboxMessage & { role: Role; decision: Decision };
 
@@ -87,6 +93,8 @@ export class ChatboxHost {
   private byWord = new Map<string, CatalogCommand>();
   readonly demo: DemoRunner;
   readonly upstream: ChatboxUpstream | null;
+  /** The live on air as the Core last said it; undefined: never said (no page yet, or a Core without it). */
+  private liveSession: LiveSession | null | undefined = undefined;
 
   constructor(
     private readonly d: {
@@ -110,6 +118,7 @@ export class ChatboxHost {
           core: d.core,
           emit: (e) => this.ingest('live', e),
           reset: (messages) => this.resetLive(messages),
+          live: (session) => void this.onLive(session),
           wanted: () => [...this.clients].some((c) => c.feed === 'live'),
         })
       : null;
@@ -176,6 +185,7 @@ export class ChatboxHost {
         if (m.croupier?.family)
           void this.d.store.noteFamily(m.croupier.family).catch(() => {});
       }
+      if (feed === 'live' && !this.shownLive(m)) return;
       const pm = this.page(m);
       for (const c of this.clients)
         if (c.feed === feed && (c.explain || pm.decision.mode !== 'hide'))
@@ -229,8 +239,48 @@ export class ChatboxHost {
         this.send(c, 'history', { messages: this.historyFor(c) });
   }
 
+  /** A real message after the last « Vider la Chatbox » (manual or at a new live). */
+  private shownLive(m: ChatboxMessage) {
+    return m.at > this.d.store.state.display.clearedAt;
+  }
+
+  /** « Vider la Chatbox »: every live page empties now, and nothing already sent comes back (reload, restart). */
+  async clearLive() {
+    const latest = Math.max(0, ...this.history.live.map((m) => m.at));
+    const now = (this.d.now ?? Date.now)();
+    await this.d.store.clearDisplay(Math.max(latest, now - CLEAR_SKEW_MS));
+    for (const c of this.clients)
+      if (c.feed === 'live') this.send(c, 'clear', {});
+  }
+
+  /** « Rafraîchir »: the Core's stream from scratch, the catalogue read again, every live page reloaded. */
+  async refreshLive() {
+    this.upstream?.restart();
+    for (const c of this.clients)
+      if (c.feed === 'live') this.send(c, 'reload', {});
+    await this.refreshCatalog(true).catch(() => {});
+  }
+
+  async setAutoClear(on: boolean) {
+    await this.d.store.setAutoClear(on);
+  }
+
+  /** The Core says which live is on air: a new one clears the display once (if the option is on). */
+  private async onLive(session: LiveSession | null) {
+    this.liveSession = session;
+    if (!session) return;
+    const cleared = await this.d.store
+      .liveStarted(session.streamId, Date.parse(session.startedAt))
+      .catch(() => false);
+    if (!cleared) return;
+    for (const c of this.clients)
+      if (c.feed === 'live')
+        this.send(c, 'history', { messages: this.historyFor(c) });
+  }
+
   private historyFor(c: Client) {
     return this.history[c.feed]
+      .filter((m) => c.feed !== 'live' || this.shownLive(m))
       .map((m) => this.page(m))
       .filter((m) => c.explain || m.decision.mode !== 'hide');
   }
@@ -433,6 +483,10 @@ export class ChatboxHost {
         lastEventAt: this.upstream?.lastEventAt ?? null,
         catalogError: this.upstream?.catalogError ?? null,
         pages: [...this.clients].filter((c) => c.feed === 'live').length,
+        clearedAt: s.display.clearedAt || null,
+        autoClear: s.display.autoClear,
+        /** The live on air (null: offline; undefined: the Core has not said, e.g. an older Core). */
+        session: this.liveSession,
       },
       commands: this.upstream?.commands ?? [],
     };
@@ -483,6 +537,17 @@ export class ChatboxHost {
         case '/placement/reset':
           await st.resetPlacement(str('scene'));
           this.pushSettings(undefined, str('scene') as SceneId);
+          break;
+        case '/live/clear':
+          await this.clearLive();
+          break;
+        case '/live/refresh':
+          await this.refreshLive();
+          break;
+        case '/live/auto-clear':
+          if (typeof b.on !== 'boolean')
+            throw new ChatboxError('invalid_option');
+          await this.setAutoClear(b.on);
           break;
         case '/rules':
           await st.setRules(b.rules);

@@ -20,6 +20,12 @@ export interface CatalogCommand {
   enabled: boolean;
 }
 
+export interface LiveSession {
+  streamId: string;
+  /** ISO time Twitch gave at stream.online. */
+  startedAt: string;
+}
+
 export interface CoreLink {
   call: LabCoreCall;
   events: LabCoreEvents;
@@ -46,6 +52,8 @@ export class ChatboxUpstream {
       /** The live feed's events (Studio decides what each page shows). */
       emit: (e: BusEvent) => void;
       reset: (messages: ChatboxMessage[]) => void;
+      /** The live on air, as the Core says it (a recent Core only; null: offline). */
+      live?: (session: LiveSession | null) => void;
       /** True while at least one live page listens. */
       wanted: () => boolean;
       idleMs?: number;
@@ -55,6 +63,15 @@ export class ChatboxUpstream {
   /** A live page connected: the stream opens if it is not. */
   ensure() {
     if (!this.ac && !this.retry) void this.connect();
+  }
+
+  /** « Rafraîchir »: a new stream from scratch (the Core's chat as it stands), if a live page listens. */
+  restart() {
+    this.stop();
+    this.boot = '';
+    this.cursor = -1;
+    this.attempt = 0;
+    if (this.d.wanted()) this.ensure();
   }
 
   stop() {
@@ -157,6 +174,15 @@ export class ChatboxUpstream {
     this.lastEventAt = Date.now();
     if (event === 'hello') {
       this.boot = String(data.boot ?? '');
+      return;
+    }
+    if (event === 'live') {
+      const s = data as Partial<LiveSession> | null;
+      this.d.live?.(
+        s && typeof s.streamId === 'string' && typeof s.startedAt === 'string'
+          ? { streamId: s.streamId, startedAt: s.startedAt }
+          : null,
+      );
       return;
     }
     if (event === 'reset') {

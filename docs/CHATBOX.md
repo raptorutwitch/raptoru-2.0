@@ -91,7 +91,7 @@ Twitch EventSub ── connexion existante du bot (jeton LeCroupier_)
   même routeur). Badges : catalogue Helix (globaux et chaîne) avec le jeton d'application que le Core sait déjà
   obtenir (modèle : `raffle-lab/avatars.ts`), en cache.
 - **Studio** : un module `chatbox` qui n'écoute le Core que si une page est ouverte (modèle : `level-up/runtime.ts`),
-  applique les règles de visibilité (§ 6), garde un tampon local (historique pour une page rechargée) et pousse aux
+  applique les règles de visibilité (§ 6), garde un tampon local (historique pour une page rechargée, sauf ce qui a été vidé : § 6.6) et pousse aux
   pages par un flux local. Catalogues 7TV, BTTV et FFZ chargés **une seule fois** par Studio (toutes les 10 min, cache
   disque) et servis aux pages.
 - **Deux flux séparés** : `live` (le vrai chat, pour OBS) et `demo` (le simulateur, pour la prévisualisation et la
@@ -209,6 +209,35 @@ persistantes, éditées dans Studio ; aucune IA, aucune liste de phrases.
   badge Twitch. Aucune exception par pseudo. À confirmer sur un vrai message d'Aouh au jalon 2.
 - Les badges coexistent et s'affichent tous ; la couleur du pseudo reste celle de Twitch (palette de secours si
   absente ; lisibilité des pseudos très sombres réglable, éteinte dans Origine).
+
+### 6.6 Vider, rafraîchir, nouveau live (09/12)
+
+- **Cause des messages du live précédent revus** : le relais du Core garde en mémoire les ~200 derniers messages **sans
+  limite de temps** (le Core tourne des jours) ; tout Studio qui démarre les reçoit (`reset`), et Studio rejoue sa copie
+  à chaque source OBS qui se (re)charge (« arrêter la source quand elle n'est pas visible » : à chaque affichage). Just
+  Chatting et Waiting screen (présence permanente) les montraient aussitôt ; React et Dessin au premier nouveau message
+  (toute la pile se réveille).
+- **« Vider la Chatbox »** (en-tête de l'écran Chatbox) : vide toutes les sources OBS ouvertes et pose une marque
+  persistante (`display.clearedAt` dans `chatbox.json`) : aucun message envoyé avant ne revient, quel que soit le chemin
+  (source rechargée, Studio redémarré, `reset` du Core). Les nouveaux messages s'affichent normalement. Marque = heure
+  du dernier message reçu (horloge du bot), au moins « maintenant − 5 s » (horloge du PC : tolère un PC en avance de
+  5 s).
+- **« Rafraîchir »** : recharge toutes les sources OBS ouvertes de la Chatbox (événement `reload` sur leur flux local,
+  aucune connexion OBS), reprend le flux du Core depuis zéro et relit le catalogue. Une source masquée est arrêtée : elle
+  se recharge d'elle-même à son affichage.
+- **« Vider automatiquement au démarrage d'un nouveau live »** (onglet « Ce qui s'affiche », carte « Nouveau live »,
+  **activé par défaut**) : le Core dit sur le flux Chatbox quel live est en cours (événement `live` : la session que le
+  bot ouvre à `stream.online`, table `stream_sessions`, vérifiée toutes les 5 s). Un live jamais vu retire ce qui a été
+  envoyé **avant son début**, une seule fois par live (son identifiant est noté dans `chatbox.json` : un Studio
+  redémarré en plein live ne revide pas). Option éteinte : le live est noté sans rien vider (la rallumer en plein live
+  attend le live suivant).
+- **Affichage seulement** : rien n'est effacé ailleurs (relais du Core, journaux, jeux du chat, statistiques,
+  modération) ; la démonstration n'est pas concernée.
+- **Compatibilité** : Studio 0.1.49 ignore l'événement `live` (Core nouveau sans risque) ; un nouveau Studio devant un
+  ancien Core garde « Vider » et « Rafraîchir », sans vidage automatique (la carte dit que le Core n'a pas indiqué de
+  live).
+- **Lab** : le simulateur de live du Lab (`/v1/lab/stream`) n'ouvre pas de session `stream_sessions` : le vidage
+  automatique se vérifie par les tests, pas dans le Lab ; « Vider » et « Rafraîchir » s'essaient dans le Lab.
 
 ## 7. Parité historique : aucun downgrade
 

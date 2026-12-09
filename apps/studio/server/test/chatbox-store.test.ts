@@ -173,6 +173,37 @@ describe('chatbox store', () => {
     expect(fresh.repaired).toEqual(['fichier illisible (mis de côté)']);
     expect(fresh.state.profiles.react.base).toBe('modernisee');
   });
+
+  it('the live display mark: on by default, kept after a restart, never goes back, one automatic clear per live; damaged → defaults', async () => {
+    const s = await ChatboxStore.open(dir);
+    expect(s.state.display).toEqual({
+      clearedAt: 0,
+      autoClear: true,
+      stream: null,
+    });
+    await s.clearDisplay(5000);
+    await s.clearDisplay(1000);
+    expect(s.state.display.clearedAt).toBe(5000);
+    expect(await s.liveStarted('live-1', 9000)).toBe(true);
+    expect(await s.liveStarted('live-1', 9500)).toBe(false);
+    expect(s.state.display.clearedAt).toBe(9000);
+    // A live that started before the last manual clear never moves the mark back.
+    await s.clearDisplay(20_000);
+    expect(await s.liveStarted('live-2', 15_000)).toBe(true);
+    expect(s.state.display.clearedAt).toBe(20_000);
+    const again = await ChatboxStore.open(dir);
+    expect(again.state.display).toEqual({
+      clearedAt: 20_000,
+      autoClear: true,
+      stream: 'live-2',
+    });
+    const raw = JSON.parse(await readFile(join(dir, 'chatbox.json'), 'utf8'));
+    raw.display = { clearedAt: 'yesterday' };
+    await writeFile(join(dir, 'chatbox.json'), JSON.stringify(raw));
+    const repaired = await ChatboxStore.open(dir);
+    expect(repaired.repaired).toEqual(['affichage du chat réel']);
+    expect(repaired.state.display.autoClear).toBe(true);
+  });
 });
 
 describe('« Origine » = the StreamElements widgets on stream (parity § 7)', () => {
