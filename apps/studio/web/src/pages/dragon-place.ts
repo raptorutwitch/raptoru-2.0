@@ -61,7 +61,7 @@ export function revealText(reveal: Reveal | null, idle: string) {
         `${c.name === idle ? 'Idle' : c.name} ${c.frames}/${c.total} frames`,
     )
     .join(', ');
-  return `Bouts du corps possibles : ce placement peut montrer la fin du corps dessinée derrière la webcam (${where}). Pour l’éviter : dragon pas plus grand que la webcam (« Recaler le dragon sur le cadre »).`;
+  return `Bouts du corps visibles : avec ce placement, l’endroit où le corps est coupé derrière la webcam se voit hors de la webcam (${where}). Pour l’éviter : « Recaler le dragon sur le cadre », ou rapprocher le dragon de sa place d’origine.`;
 }
 const revealNote = (reveal: Reveal | null, idle: string) =>
   reveal?.zones.length
@@ -75,7 +75,7 @@ export const revealZone = (reveal: Reveal | null) =>
   (reveal?.zones ?? [])
     .map(
       ([x, y, w, h], i) =>
-        `<div class="drg-ov-box" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${i ? '' : `<span>${ic('warn')}Bouts du corps possibles</span>`}</div>`,
+        `<div class="drg-ov-box" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${i ? '' : `<span>${ic('warn')}Bout du corps visible</span>`}</div>`,
     )
     .join('');
 

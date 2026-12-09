@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crc32, deflateSync, gunzipSync } from 'node:zlib';
+import { crc32, deflateSync, gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   encodePng,
@@ -19,7 +19,7 @@ import {
   type Trigger,
 } from '../src/dragon/director.js';
 import { decodePng } from '../src/dragon/png.js';
-import { layoutOf } from '../src/dragon/layout.js';
+import { buildCutMap, layoutOf, revealOf } from '../src/dragon/layout.js';
 import { DragonRuntime } from '../src/dragon/runtime.js';
 /* eslint-disable @typescript-eslint/no-explicit-any -- the API and SSE bodies are read loosely here */
 // @ts-expect-error -- plain JS module of the OBS page
@@ -753,6 +753,93 @@ describe('runtime', () => {
     again.stop();
   }, 120_000);
 
+  it('« bouts du corps »: only a cut end the webcam no longer hides, outside the mask, uncovered by the head', async () => {
+    // A tiny bake: a body bar from the left into the drawn-for webcam, outlined on top, bottom and left, cut (no outline)
+    // at its right end, inside the webcam. In the rotation, the head covers that end.
+    const dir = await mkdtemp(join(tmpdir(), 'dragon-cut-'));
+    try {
+      const [bw, bh] = [400, 60];
+      const bb = new Uint8Array(bw * bh * 2);
+      for (let y = 0; y < bh; y++)
+        for (let x = 0; x < bw; x++) {
+          const i = (y * bw + x) * 2;
+          bb[i + 1] = 255; // fill
+          if (y < 2 || y >= bh - 2 || x < 2) bb[i] = 255; // outline, not on the cut end
+        }
+      const fb = new Uint8Array(30 * 80 * 2).map((_, i) => (i % 2 ? 255 : 0));
+      await writeFile(join(dir, 'bb.bin'), gzipSync(bb));
+      await writeFile(join(dir, 'fb.bin'), gzipSync(fb));
+      const meta = {
+        cam: AUTHORED_CAM,
+        files: {
+          bb: { fmt: 'rg8', w: bw, heights: [bh] },
+          fb: { fmt: 'rg8', w: 30, heights: [80] },
+        },
+        back: [{ box: [300, 500, bw, bh], page: 0, at: [0, 0], eye: null }],
+        front: [{ box: [690, 490, 30, 80], page: 0, at: [0, 0], eye: null }],
+        clips: {
+          idle: [{ f: -1, b: 0, u: 0, len: 0, win: 0 }],
+          rotation: [{ f: 0, b: 0, u: 0, len: 0, win: 0 }],
+        },
+      } as unknown as Parameters<typeof buildCutMap>[0];
+      const cuts = await buildCutMap(meta, dir);
+      // The cut end only: the column x = 699, less the 2 px near the outlined corners; the head covers it in the rotation.
+      expect(cuts.get('-1:0')!.length / 2).toBe(52);
+      expect(cuts.get('0:0')!.length).toBe(0);
+      const place = {
+        x: 456,
+        y: 321,
+        scale: 100,
+        linked: false,
+        w: 1022,
+        h: 575,
+        lock: true,
+        dx: 0,
+        dy: 0,
+        dscale: 100,
+      };
+      const at = (p: Partial<typeof place>) =>
+        revealOf(meta, cuts, layoutOf({ ...place, ...p }, AUTHORED_CAM));
+      const frames = (r: ReturnType<typeof revealOf>) =>
+        r.clips.map((c) => [c.name, c.frames, c.total]);
+      // Antoni's placement (456, 321, 100 %), linked or dissociated as drawn: nothing.
+      for (const r of [
+        at({}),
+        at({ linked: true }),
+        at({ dx: -10 }), // the end moves, still behind the webcam
+      ]) {
+        expect(frames(r)).toEqual([
+          ['idle', 0, 1],
+          ['rotation', 0, 1],
+        ]);
+        expect(r.zones).toEqual([]);
+      }
+      // The dragon shifted far from its frame, or a webcam too small: the cut end shows (not where the head covers it).
+      for (const [r, side] of [
+        [at({ dx: -400 }), 'left'],
+        [at({ w: 200, h: 112.5 }), 'right'],
+      ] as const) {
+        expect(frames(r)).toEqual([
+          ['idle', 1, 1],
+          ['rotation', 0, 1],
+        ]);
+        expect(r.zones).toHaveLength(1);
+        const [zx, , zw] = r.zones[0]!;
+        const cam = layoutOf({ ...place }, AUTHORED_CAM).cam;
+        if (side === 'left') expect(zx + zw).toBeLessThan(cam[0]);
+        else expect(zx).toBeGreaterThan(456 + 200 - 3);
+      }
+      // Right at the edge of the mask (within its anti-aliased pixel): not counted.
+      expect(frames(at({ w: 699.5 + 3 - 456 + 0.5 }))[0]).toEqual([
+        'idle',
+        0,
+        1,
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('placement: older settings stay linked and draw as before; dissociated, the mask follows the real webcam', async () => {
     const dir = await tmp();
     // Settings saved before the dissociation existed (Studio 0.1.49).
@@ -820,10 +907,10 @@ describe('runtime', () => {
     const fs = { ...model.frameState(page, meta, t, 'front'), ...lay };
     expect(fs.cam).toEqual([100, 50, 800, 450]);
 
-    // Warnings, from the bake: the placeholder body continues behind the webcam near its corners.
+    // Warnings, from the bake. The placeholder body continues behind the webcam near its corners, outlined all round:
+    // no cut end, so no warning whatever the placement (the cut ends themselves: the test below).
     const reveal = async (place: Record<string, unknown>) =>
       (await api('/api/dragon/settings', { place })).body.reveal;
-    // The dragon drawn for exactly this webcam: nothing cut shows.
     st = await api('/api/dragon/settings', {
       place: { w: 1022, h: 575, dx: 0, dy: 0, dscale: 100 },
     });
@@ -834,23 +921,12 @@ describe('runtime', () => {
       ['rotation', 0, 6],
     ]);
     expect(st.body.reveal.zones).toEqual([]);
-    // A smaller dragon: its body passes behind the webcam earlier, nothing cut shows.
-    expect((await reveal({ dscale: 85, dx: 77, dy: 43 })).zones).toEqual([]);
-    // A larger dragon, or a smaller webcam: the ends drawn behind it show, outside the real webcam.
     for (const place of [
+      { dscale: 85, dx: 77, dy: 43 },
       { dscale: 125, dx: -128, dy: -72 },
       { dscale: 100, dx: 0, dy: 0, w: 800, h: 450 },
-    ]) {
-      const v = await reveal(place);
-      expect(v.clips.every((c: any) => c.frames > 0)).toBe(true);
-      expect(v.zones.length).toBeGreaterThan(0);
-      // Every zone lies (at least partly) outside the real webcam.
-      const [cx, cy, cw, ch] = r.pageState().layout.cam;
-      for (const [bx, by, bw, bh] of v.zones as number[][])
-        expect(
-          bx! < cx || by! < cy || bx! + bw! > cx + cw || by! + bh! > cy + ch,
-        ).toBe(true);
-    }
+    ])
+      expect((await reveal(place)).zones).toEqual([]);
     // Linked again: the placement before the dissociation, nothing to warn about.
     st = await api('/api/dragon/settings', { place: { linked: true } });
     expect(st.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
