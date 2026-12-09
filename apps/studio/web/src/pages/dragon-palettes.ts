@@ -60,8 +60,8 @@ export function mountDragonPalettes(el: HTMLElement) {
     el.innerHTML = `<h3>Palettes « Couleur Dragon » <small>récompense de points de chaîne</small></h3>
       ${list.map(row).join('')}
       <div class="drg-line">
-        <button type="button" class="d-btn pri" data-save>Enregistrer</button>
-        <button type="button" class="d-btn ghost" data-reset>Tout par défaut</button>
+        <button type="button" class="d-btn pri" data-pal-save>Enregistrer</button>
+        <button type="button" class="d-btn ghost" data-pal-reset>Tout par défaut</button>
       </div>
       <small class="d-muted">Gardées par le Core : un changement vaut dès le rachat suivant. Les couleurs simples (rouge, bleu…) et « aléatoire » restent réservées.</small>`;
   };
@@ -105,9 +105,9 @@ export function mountDragonPalettes(el: HTMLElement) {
       if (d && i >= 0) list[i] = { ...d, aliases: [...d.aliases] };
       draw();
       toast('Valeurs par défaut remises : pense à enregistrer.');
-    } else if (b.hasAttribute('data-save'))
+    } else if (b.hasAttribute('data-pal-save'))
       void run(b, () => load({ palettes: list }), 'Palettes enregistrées.');
-    else if (b.hasAttribute('data-reset'))
+    else if (b.hasAttribute('data-pal-reset'))
       void confirmBox({
         title: 'Tout remettre par défaut ?',
         body: 'Les dix palettes reprennent leurs noms, autres noms et couleurs d’origine.',
