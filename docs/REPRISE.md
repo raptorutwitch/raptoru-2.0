@@ -8,6 +8,37 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (17:15 UTC) — LIVRÉ avant le live : lot « Dragon, modération, Blackjack »** (mandat d'Antoni, GO donnés
+> d'avance pour ce lot ; prime sur le bloc suivant). PR #162 + #163 fusionnées (main `bc11fc93`, CI verte). **Core
+> `bc11fc93` DÉPLOYÉ** (17:04 UTC, hors live, aucune migration, bot `df3adb5e` inchangé ; retour `deploy core
+64d45299031779003ebf6f7b86b854c84ceb0f5e --rollback --go`) ; **Studio 0.1.51 PUBLIÉE** (workflow `48356545042`) —
+> Antoni met à jour depuis Studio ; consigne Twitch de « Couleur Dragon » mise à jour (180 caractères, nouveaux noms) ;
+> **ZIP `raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip`** (SHA-256
+> `38446ff20f4c9ba31a572d5d0be0cf9103bacd6f202612bfbd18140867f56ead`, inventaire `2d3816a8bac5` validé sur le GO écrit
+> du mandat) **à téléverser par Antoni**.
+>
+> - **Palettes** : dix palettes officielles (Émeraude, Turquoise, Pourpre, Ivoire, Ébène, Ocre, Cosmos, Aurore,
+>   Fantôme, Glace), combinaison complète dragon / trait et halo / cadre. **Le Core est la source de vérité**
+>   (`module_state` du module dragon, clé `palettes`) ; éditeur dans Studio › Dragon, un changement vaut dès le rachat
+>   suivant, sans release. Anciens noms en alias (Enfer → Pourpre, Poison → Émeraude, Or → Ocre, Océan → Turquoise,
+>   Spectre → Aurore, Sakura → rose) : `DRAGON_OVERLAY.md` § 11.4.0. **Studio 0.1.50 ne connaît pas les nouveaux
+>   noms** (échec propre, remboursé) : 0.1.51 doit être installée avant un live. Planche :
+>   `Worktrees\_recherches\dragon-palettes-2026-12-09\planche-palettes-v2.png`.
+> - **Modération Dragon** (Studio › Modération › Autres modules › Dragon ; `DRAGON_OVERLAY.md` § 12) : historique des
+>   deux sources, rejouer sans débit, annuler une demande en attente, remboursement unique, délai global / par viewer /
+>   aucun (`dragon.cooldown_mode`, défaut global 300 s), remise à zéro, prix. Reste : section dans la modération de
+>   l'extension, panneau dans la fiche viewer.
+> - **Extension** (dans le ZIP) : Dragon = 3e onglet d'« Interactions » (carte du Hub quand Interactions n'est pas
+>   proposé), écran réorganisé (trois groupes, roue agrandie, achat compact), « Mes presets » liés au compte viewer
+>   (Core, `module_state` `presets_<viewer_id>`, 60 au plus, gratuits).
+> - **Blackjack** (`CASINO.md` § 12 et § 18.10) : Tirer après un Split d'As (As + 10 = 21 ordinaire payé 1:1 ; RTP
+>   ≈ +0,18 point, avantage de la banque ≈ 0,2 %), fin de manche sans tirage inutile de la banque (elle tire encore si
+>   un pari banque est posé), émotes des spectateurs (`casino.bj_watch_reactions`, défaut 1). Avec l'ancienne
+>   extension, après un Split d'As il faut cliquer Rester sur chaque main (Tirer y reste grisé).
+> - **Rien n'est validé par Antoni** : tests automatiques et captures sans fenêtre seulement. Non vus : éditeur de
+>   palettes et modération Dragon dans Studio, palettes dans le vrai OBS, presets et émotes dans le vrai Twitch. CI :
+>   `commands-v21.e2e.ts` a échoué une fois sur #162 (4e son non joué) puis réussi sur #163 et sur main : instable.
+>
 > **09/12/2026 (15:10 UTC) — LIVRÉ** (GO d'Antoni ; prime sur le bloc suivant) : **Core `64d45299` DÉPLOYÉ** (hors
 > live, aucune migration, bot `df3adb5e` inchangé ; retour `deploy core 1e472647ebbad5b3d184f40aa8d55be96efb353a
 --rollback --go`) ; **Studio 0.1.50 PUBLIÉE** (workflow `48330500574`, mise à jour 0.1.49 → 0.1.50 testée à l'octet) —
