@@ -3,19 +3,40 @@ import { z } from 'zod';
 // Dragon Overlay — the colours of the channel-points reward « Changer la couleur du dragon » (docs/DRAGON_OVERLAY.md
 // § 11.4): the viewer writes a name, the dragon and the webcam frame take its two colours (animated gradient, white
 // line). The extension offers the free choice (Jetons); the reward stays this short list.
+
+// The named palettes (Antoni, 09/12): what the reward's prompt offers. « Aléatoire » picks among them only.
+export const DRAGON_PALETTES = [
+  { name: 'glace', label: 'Glace', color1: '#ffffff', color2: '#3bafff' },
+  { name: 'enfer', label: 'Enfer', color1: '#ffad32', color2: '#d91b32' },
+  { name: 'spectre', label: 'Spectre', color1: '#73ffe4', color2: '#a27aff' },
+  { name: 'poison', label: 'Poison', color1: '#b2f53b', color2: '#7425b5' },
+  { name: 'cosmos', label: 'Cosmos', color1: '#3168f4', color2: '#e83bc4' },
+  { name: 'or', label: 'Or', color1: '#fff0ae', color2: '#e3a32f' },
+  { name: 'sakura', label: 'Sakura', color1: '#ffffff', color2: '#ff69b4' },
+  { name: 'aurore', label: 'Aurore', color1: '#39d4ae', color2: '#854dff' },
+  { name: 'ocean', label: 'Océan', color1: '#00b9e8', color2: '#173e9c' },
+  { name: 'fantome', label: 'Fantôme', color1: '#ffffff', color2: '#a9b7d4' },
+] as const;
+
+// The simple colours recognised since 08/12, kept (« or » is now the palette above).
 export const DRAGON_COLORS = [
-  { name: 'rouge', color1: '#ff3b3b', color2: '#ff9a5c' },
-  { name: 'orange', color1: '#ff8a1f', color2: '#ffd166' },
-  { name: 'jaune', color1: '#ffe14a', color2: '#fff3b0' },
-  { name: 'vert', color1: '#3ddc84', color2: '#b8f5a0' },
-  { name: 'turquoise', color1: '#7dede3', color2: '#3fa9f5' },
-  { name: 'bleu', color1: '#3f7bff', color2: '#7dd3ff' },
-  { name: 'violet', color1: '#8b5cf6', color2: '#db93ff' },
-  { name: 'rose', color1: '#ff5fa8', color2: '#ffc1e3' },
-  { name: 'blanc', color1: '#ffffff', color2: '#cfe8ff' },
-  { name: 'or', color1: '#ffc83d', color2: '#fff0a8' },
+  ...DRAGON_PALETTES,
+  { name: 'rouge', label: 'Rouge', color1: '#ff3b3b', color2: '#ff9a5c' },
+  { name: 'orange', label: 'Orange', color1: '#ff8a1f', color2: '#ffd166' },
+  { name: 'jaune', label: 'Jaune', color1: '#ffe14a', color2: '#fff3b0' },
+  { name: 'vert', label: 'Vert', color1: '#3ddc84', color2: '#b8f5a0' },
+  {
+    name: 'turquoise',
+    label: 'Turquoise',
+    color1: '#7dede3',
+    color2: '#3fa9f5',
+  },
+  { name: 'bleu', label: 'Bleu', color1: '#3f7bff', color2: '#7dd3ff' },
+  { name: 'violet', label: 'Violet', color1: '#8b5cf6', color2: '#db93ff' },
+  { name: 'rose', label: 'Rose', color1: '#ff5fa8', color2: '#ffc1e3' },
+  { name: 'blanc', label: 'Blanc', color1: '#ffffff', color2: '#cfe8ff' },
   // The stream's own look (Studio's default): turquoise to mauve.
-  { name: 'raptoru', color1: '#7dede3', color2: '#db93ff' },
+  { name: 'raptoru', label: 'Raptoru', color1: '#7dede3', color2: '#db93ff' },
 ] as const;
 
 const RANDOM: readonly string[] = ['aleatoire', 'random'];
@@ -25,7 +46,7 @@ export const DragonColorId = z.enum(
 );
 export type DragonColorId = z.infer<typeof DragonColorId>;
 
-/** The viewer's text → a colour, or null (case, accents and extra spaces ignored; « aléatoire »: one at random). */
+/** The viewer's text → a colour, or null (case, accents, punctuation and extra spaces ignored; « aléatoire »: a palette at random). */
 export function resolveDragonColor(
   text: string | null | undefined,
   random: () => number = Math.random,
@@ -34,13 +55,13 @@ export function resolveDragonColor(
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .trim()
-    .replace(/\s+/g, ' ');
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
   if (RANDOM.includes(name))
-    return DRAGON_COLORS[
+    return DRAGON_PALETTES[
       Math.min(
-        DRAGON_COLORS.length - 1,
-        Math.floor(random() * DRAGON_COLORS.length),
+        DRAGON_PALETTES.length - 1,
+        Math.floor(random() * DRAGON_PALETTES.length),
       )
     ]!.name;
   return DragonColorId.safeParse(name).data ?? null;

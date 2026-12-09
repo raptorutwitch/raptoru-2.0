@@ -1,4 +1,4 @@
-import { dragonColorPalette } from '@raptoru/schemas';
+import { dragonColorPalette, resolveDragonColor } from '@raptoru/schemas';
 import { describe, expect, it } from 'vitest';
 import { editWallet } from '../src/lab-moderation/store.js';
 import {
@@ -141,6 +141,26 @@ describe('dragon module', () => {
       state: { kit_version: string };
     };
     expect(state.state.kit_version).toBe('abcdef0123');
+  });
+
+  it('the reward names: the palettes, the simple colours, « aléatoire » among the palettes only', () => {
+    expect(resolveDragonColor('  GLACE ')).toBe('glace');
+    expect(resolveDragonColor('Océan')).toBe('ocean');
+    expect(resolveDragonColor('fantôme !')).toBe('fantome');
+    expect(resolveDragonColor('Bleu')).toBe('bleu');
+    expect(resolveDragonColor('raptoru')).toBe('raptoru');
+    expect(resolveDragonColor('gl ace')).toBeNull();
+    expect(dragonColorPalette('or')).toMatchObject({
+      color1: '#fff0ae',
+      color2: '#e3a32f',
+      frame2: '#e3a32f',
+    });
+    expect(dragonColorPalette('enfer')).toMatchObject({
+      color1: '#ffad32',
+      color2: '#d91b32',
+    });
+    expect(resolveDragonColor('Aléatoire', () => 0)).toBe('glace');
+    expect(resolveDragonColor('aleatoire', () => 0.9999)).toBe('fantome');
   });
 
   it('channel points « Changer la couleur du dragon »: a named colour, the SAME cooldown as the extension', async () => {

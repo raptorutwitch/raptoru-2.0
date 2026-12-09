@@ -4,6 +4,7 @@ import {
   COLOR_CAM,
   COLOR_CAM_PRESETS,
   DRAGON_COLORS,
+  DRAGON_PALETTES,
   FX_CAM,
 } from '@raptoru/schemas';
 import { esc, fmt, ic, stateChip, type IcName } from '../ds/ds.js';
@@ -89,7 +90,13 @@ export const INTERACTIONS: Record<
     label: 'Couleur du dragon',
     page: 'dragon',
     icon: 'sparkle',
-    description: `Le viewer écrit une couleur (${DRAGON_COLORS.map((c) => c.name).join(', ')} ou « aléatoire ») ; le dragon et le cadre de la webcam y passent en fondu de 2 s et la gardent. Un changement à la fois pour toute la chaîne : le délai est partagé avec les achats de l’extension, et un rachat refusé pour ce délai est remboursé.`,
+    description: `Le viewer écrit une palette (${DRAGON_PALETTES.map((c) => c.label).join(', ')} ou « Aléatoire » : une palette au hasard) ou une couleur simple (${DRAGON_COLORS.slice(
+      DRAGON_PALETTES.length,
+    )
+      .map((c) => c.name)
+      .join(
+        ', ',
+      )}) ; majuscules, accents et espaces ignorés, un nom inconnu est remboursé. Le dragon et le cadre de la webcam y passent en fondu de 2 s et la gardent. Un changement à la fois pour toute la chaîne : le délai est partagé avec les achats de l’extension, et un rachat refusé pour ce délai est remboursé.`,
   },
   random_ban: {
     label: 'Random Ban',
@@ -539,7 +546,7 @@ export function textChoices(r: CpReward) {
   return a.interaction === 'fx_cam'
     ? [...FX_CAM.effects]
     : a.interaction === 'dragon_color'
-      ? [...DRAGON_COLORS.map((c) => c.name), 'aléatoire']
+      ? [...DRAGON_COLORS.map((c) => c.label), 'Aléatoire']
       : [...COLOR_CAM_PRESETS.map((p) => p.name), 'aléatoire'];
 }
 
