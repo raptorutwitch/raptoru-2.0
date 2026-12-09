@@ -35,11 +35,13 @@ export function createDragonWheel({ document, onInput }) {
   const node = document.createElement('div');
   node.className = 'rp-dragon__picker';
   node.innerHTML = `<div class="rp-dragon__wheel"><span class="rp-dragon__disc"></span><span class="rp-dragon__thumb" role="slider" tabindex="0" aria-label="Roue des couleurs : teinte (gauche, droite) et saturation (haut, bas)" aria-valuemin="0" aria-valuemax="359"></span></div>
-    <label class="rp-dragon__bright"><span>Luminosité</span><input type="range" min="8" max="100" step="1" aria-label="Luminosité"></label>`;
+    <div class="rp-dragon__tune"><label class="rp-dragon__bright"><span>Saturation</span><input type="range" min="0" max="100" step="1" data-k="1" aria-label="Saturation"></label>
+    <label class="rp-dragon__bright"><span>Luminosité</span><input type="range" min="8" max="100" step="1" data-k="2" aria-label="Luminosité"></label></div>`;
   const wheel = node.querySelector('.rp-dragon__wheel');
   const disc = node.querySelector('.rp-dragon__disc');
   const thumb = node.querySelector('.rp-dragon__thumb');
-  const bright = node.querySelector('input');
+  const sat = node.querySelector('input[data-k="1"]');
+  const bright = node.querySelector('input[data-k="2"]');
   let hsv = [0, 0, 100];
 
   const show = () => {
@@ -53,6 +55,8 @@ export function createDragonWheel({ document, onInput }) {
     disc.style.filter = `brightness(${v / 100})`;
     bright.value = String(v);
     bright.style.setProperty('--rp-dragon-bright', `linear-gradient(90deg, #000, ${hsvHex(h, s, 100)})`);
+    sat.value = String(s);
+    sat.style.setProperty('--rp-dragon-bright', `linear-gradient(90deg, ${hsvHex(h, 0, v)}, ${hsvHex(h, 100, v)})`);
   };
   const change = (next) => {
     hsv = next;
@@ -86,10 +90,13 @@ export function createDragonWheel({ document, onInput }) {
     e.preventDefault();
     change([...keys[e.key], v]);
   });
-  bright.addEventListener('input', (e) => {
-    e.stopPropagation();
-    change([hsv[0], hsv[1], Number(bright.value)]);
-  });
+  for (const input of [sat, bright])
+    input.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const next = [...hsv];
+      next[Number(input.dataset.k)] = Number(input.value);
+      change(next);
+    });
   show();
   return {
     node,

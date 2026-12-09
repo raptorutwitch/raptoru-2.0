@@ -9,6 +9,7 @@ import {
 } from './dragon-moderation.js';
 import { dragonPalettesAction } from './dragon-palettes.js';
 import { type ModuleDefinition, ModuleError } from './kit.js';
+import { dragonPresetActions, dragonPresets } from './dragon-presets.js';
 
 // Dragon Overlay — the viewers' colours (docs/DRAGON_OVERLAY.md § 11). A viewer pays Jetons in the extension to apply a
 // whole combination of colours (dragon, line, webcam frame) to the real overlay; Raptoru Studio, on the streamer's PC,
@@ -208,6 +209,8 @@ export const dragon: ModuleDefinition = {
         };
       },
     },
+    // « Mes presets » (dragon-presets.ts): free, outside the cooldown, the verified viewer's own.
+    ...dragonPresetActions(cleanDragonPalette),
   },
   async viewerState(ctx, channelId, viewer) {
     const cooldown = await ctx.setting(ctx.db, channelId, 'cooldown_s');
@@ -234,6 +237,7 @@ export const dragon: ModuleDefinition = {
       cooldown_s: cooldown,
       cooldown_mode: mode,
       retry_after_ms: wait,
+      presets: await dragonPresets(ctx, channelId, viewer),
     };
   },
   async status(ctx, channelId) {

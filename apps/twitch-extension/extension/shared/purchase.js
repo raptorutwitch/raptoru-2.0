@@ -69,9 +69,10 @@ export function withRetryKey(keys, id, task) {
 
 /**
  * Two-tap purchase button. `run(key)` performs the request; the button never sends twice in parallel.
- * `update({ label, price, available, reason })` redraws it from the server's state.
+ * `update({ label, price, available, reason })` redraws it from the server's state. `coin`: the price is followed by the
+ * Jeton icon (◆) instead of the word « Jetons » (a compact button).
  */
-export function createPurchaseButton({ document, onResult, run }) {
+export function createPurchaseButton({ document, onResult, run, coin = false }) {
   const intent = createIntent();
   // The house payment look (rl-pay of ui-primitives / base.css): no style of its own to load.
   const node = document.createElement('div');
@@ -91,10 +92,22 @@ export function createPurchaseButton({ document, onResult, run }) {
     button.textContent = busy
       ? 'Envoi…'
       : armed
-        ? `Confirmer (${view.price} Jetons) ?`
+        ? coin
+          ? `Confirmer · ${view.price}`
+          : `Confirmer (${view.price} Jetons) ?`
         : view.price
-          ? `${view.label} · ${view.price} Jetons`
+          ? `${view.label} · ${view.price}${coin ? '' : ' Jetons'}`
           : view.label;
+    if (coin) button.removeAttribute('aria-label');
+    if (coin && !busy && view.price) {
+      button.setAttribute('aria-label', `${button.textContent} Jetons${armed ? ' ?' : ''}`);
+      const icon = document.createElement('span');
+      icon.className = 'rl-pay__coin';
+      icon.textContent = '◆';
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(icon);
+      if (armed) button.append(' ?');
+    }
     note.textContent = view.available ? '' : errorLabel(view.reason ?? 'unavailable');
   };
   button.addEventListener('click', async () => {

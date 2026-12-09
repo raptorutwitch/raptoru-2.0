@@ -16,7 +16,19 @@ const FRAMES = {
     ['iPhone (simulé)', 'sous la vidéo, 390 × 460', MOBILE, 390, 460],
   ],
 };
-const state = { dgLive: '1', dgKit: '1' };
+const state = { dgLive: '1', dgKit: '1', dgCool: 'global', dgAnon: '0' };
+// Exemples de presets (le faux Core les lit dans ce même enregistrement, module.js).
+const P = (id, name, c1, c2, line, f1, f2, mode = 'gradient') => ({ id, name, palette: { color1: c1, color2: c2, line, mode, frame1: f1, frame2: f2, frameMode: 'gradient' } });
+const EXAMPLES = [
+  P('demo-glace', 'Glace', '#e8fbff', '#3bafff', '#ffffff', '#ffffff', '#3bafff'),
+  P('demo-enfer', 'Enfer', '#ff3b1f', '#ffb000', '#fff1d6', '#ff3b1f', '#7a0a00'),
+  P('demo-poison', 'Poison', '#7dff4a', '#1f8f3a', '#eaffd6', '#7dff4a', '#0b4d1c'),
+  P('demo-cosmos', 'Cosmos', '#7b2fff', '#ff4fd8', '#ffffff', '#3b1f8f', '#ff4fd8'),
+  P('demo-sakura', 'Sakura', '#ffd1e8', '#ff7ab8', '#ffffff', '#ffd1e8', '#ff7ab8'),
+  P('demo-or', 'Or', '#ffe9a6', '#e0a83a', '#fff7e0', '#ffe9a6', '#9a6512', 'solid'),
+  P('demo-ocean', 'Océan profond', '#00c2d1', '#003f88', '#d6fbff', '#00c2d1', '#003f88'),
+  P('demo-fantome', 'Fantôme', '#ffffff', '#9aa5b1', '#ffffff', '#ffffff', '#9aa5b1'),
+];
 const base = new URL('../../', import.meta.url); // racine de l'extension servie
 
 function draw() {
@@ -44,7 +56,9 @@ function draw() {
 document.addEventListener('click', (event) => {
   const b = event.target.closest('.seg button');
   const cool = event.target.closest('[data-cool]');
+  const demo = event.target.closest('[data-demo]')?.dataset.demo;
   if (b) state[b.closest('.seg').dataset.k] = b.dataset.v;
+  else if (demo) localStorage.setItem('lab-dragon-presets', JSON.stringify(demo === 'presets' ? EXAMPLES : []));
   else if (cool) {
     // Le faux Core lit ce même enregistrement (module.js) : le délai restant = 300 s depuis `last_at`.
     const s = JSON.parse(localStorage.getItem('lab-dragon') ?? '{}');
@@ -55,4 +69,5 @@ document.addEventListener('click', (event) => {
   } else return;
   draw();
 });
+if (localStorage.getItem('lab-dragon-presets') === null) localStorage.setItem('lab-dragon-presets', JSON.stringify(EXAMPLES));
 draw();

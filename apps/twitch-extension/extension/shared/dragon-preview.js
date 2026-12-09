@@ -29,7 +29,8 @@ export async function inflateKit(parts) {
 
 // The scene is 1920 × 1080; the preview frames the dragon and the top-left of the webcam (the whole drawing's scale
 // and the webcam's top-left corner).
-const VIEW = { x: 470, y: 300, scale: 128 };
+// Re-centred on 09/12 (dragon + frame + halos in the middle of the 16:9 preview, margins tightened).
+const VIEW = { x: 374, y: 278, scale: 128 };
 
 /**
  * What the preview draws, from the kit and the colours: Studio's frame and pulse when the kit carries them
