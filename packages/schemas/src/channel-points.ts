@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { EffectSoundId, EffectVideoId, EffectVolume } from './effects.js';
 import { ColorCamId } from './color-cam.js';
-import { DragonColorId } from './dragon-colors.js';
+import { DragonColorId, DragonPaletteValues } from './dragon-colors.js';
 import { FxCamEffectId } from './fx-cam.js';
 import { SoundLabSoundId } from './sound-lab.js';
 
@@ -90,6 +90,11 @@ export const CpAction = z.discriminatedUnion('type', [
     color: ColorCamId.optional(),
     /** dragon_color only (« Couleur Dragon »): set by Core from the viewer's text at reception. */
     dragon: DragonColorId.optional(),
+    /**
+     * dragon_color only (since 09/12): the whole palette for `dragon` as the Core held it at reception (palettes edited
+     * in Studio). Studio applies it; absent (older rows), Studio applies `dragon` by name.
+     */
+    palette: DragonPaletteValues.optional(),
   }),
   /**
    * Crédits TTS or Soundboard granted to the viewer who redeemed (phase 2 lot 4, docs/ECONOMY_MIGRATION.md § 14): the

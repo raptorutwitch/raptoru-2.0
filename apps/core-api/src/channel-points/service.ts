@@ -12,8 +12,9 @@ import {
   type CpRewardsSync,
   type CpRuleInput,
   resolveColorCam,
-  resolveDragonColor,
+  resolveDragonPalette,
   dragonColorPalette,
+  type DragonPaletteDef,
   type FxCamEffectId,
   resolveFxCam,
 } from '@raptoru/schemas';
@@ -22,6 +23,7 @@ import type { Db, Queryable } from '../db/db.js';
 import { type EconomyPort, labEconomy } from '../economy/economy.js';
 import { insertWordGameSteps } from '../commands/steps.js';
 import { releaseDragonTurn } from '../modules/dragon.js';
+import { readDragonPalettes } from '../modules/dragon-palettes.js';
 import { tellDragon } from './dragon-chat.js';
 import {
   refusalText,
@@ -200,7 +202,11 @@ function overall(results: Result[]): CpRedemptionStatus {
  * FX Cam (docs/EFFECTS_PLAYER.md § 11): the effect the viewer typed, resolved against the allowed list at reception
  * (none: the action fails here, nothing reaches Studio). Only the resolved id travels: never the viewer's text.
  */
-function withViewerText(a: CpAction, text: string | undefined): CpAction {
+function withViewerText(
+  a: CpAction,
+  text: string | undefined,
+  palettes?: readonly DragonPaletteDef[],
+): CpAction {
   if (a.type !== 'interaction') return a;
   if (a.interaction === 'fx_cam') {
     const effect = resolveFxCam(text);
@@ -220,12 +226,13 @@ function withViewerText(a: CpAction, text: string | undefined): CpAction {
     };
   }
   // « Couleur Dragon » (docs/DRAGON_OVERLAY.md § 11.4): same rule, a short list of colours and their aliases.
+  // The channel's CURRENT palettes (edited in Studio, kept by the Core): the job carries the whole palette.
   if (a.interaction === 'dragon_color') {
-    const dragon = resolveDragonColor(text);
+    const found = resolveDragonPalette(text, palettes);
     return {
       type: a.type,
       interaction: a.interaction,
-      ...(dragon ? { dragon } : {}),
+      ...(found ? { dragon: found.id, palette: found.palette } : {}),
     };
   }
   return a;
@@ -674,11 +681,18 @@ export class ChannelPointsService {
                 : null;
       // Actions frozen at reception (a later edit of the rule never changes this redemption). Late or outside the live
       // (refonte H1): only its credits (the points are spent; credits are not a stream effect).
+      const palettes = rule?.actions.some(
+        (a) => (a as { interaction?: unknown }).interaction === 'dragon_color',
+      )
+        ? await readDragonPalettes(q, e.channel_id)
+        : undefined;
       const actions =
         reason && reason !== 'late' && reason !== STREAM_OFFLINE
           ? []
           : rule!.actions
-              .map((a) => withViewerText(CpActionSchema.parse(a), e.user_input))
+              .map((a) =>
+                withViewerText(CpActionSchema.parse(a), e.user_input, palettes),
+              )
               .filter((a) => !reason || a.type === 'credits');
       const results: Result[] = [];
       for (const [index, a] of actions.entries()) {
@@ -701,7 +715,7 @@ export class ChannelPointsService {
                     q,
                     e.channel_id,
                     now,
-                    dragonColorPalette(a.dragon!),
+                    a.palette ?? dragonColorPalette(a.dragon!),
                     { id: e.user.id, name: e.user.display_name },
                   )) > 0
                 ? DRAGON_COOLDOWN

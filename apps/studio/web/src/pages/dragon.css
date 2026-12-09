@@ -356,3 +356,30 @@
   gap: 12px;
   align-content: start;
 }
+
+/* « Couleur Dragon » palettes (dragon-palettes.ts): one folding row per palette. */
+.drg-pal {
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  padding: 6px 0;
+}
+.drg-pal > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.drg-pal > summary::-webkit-details-marker {
+  display: none;
+}
+.drg-pal > summary small {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50%;
+}
+.drg-pal input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}

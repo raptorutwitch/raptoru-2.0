@@ -642,6 +642,47 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   plus ancien échoue proprement (points rendus). Récompense créée le 09/12 (1 000 points), rendue visible le 09/12 après l'installation de Studio 0.1.49.
 - Limite connue : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace).
 
+#### 11.4.0 Palettes v2 : dix palettes officielles, le Core source de vérité (09/12, branche feat/dragon-palettes-admin, non validé par Antoni)
+
+- **Dix palettes officielles**, chacune une combinaison complète `{color1, color2, mode, line, frame1, frame2,
+frameMode}` (valeurs par défaut : `DRAGON_PALETTES`, `packages/schemas/src/dragon-colors.ts`) : **Émeraude,
+  Turquoise, Pourpre, Ivoire, Ébène, Ocre** (les six Dofus primordiaux et leurs dragons : Aerafal, Aguabrial, Ignemikal,
+  Dardondakal, Grougalorasalar, Terrakourial), **Cosmos, Aurore, Fantôme** (gardées) et **Glace** (bleu ciel froid,
+  sans blanc dominant). Trait/halo et cadre varient : trait coloré, cadre uni ou d'une autre teinte selon la palette.
+- **Source de vérité = le Core** : état `palettes` du module `dragon` (`module_state`, pas de migration ; absent ou
+  illisible → valeurs par défaut). Logique : `apps/core-api/src/modules/dragon-palettes.ts`, action admin `palettes`
+  (entrée `null` = lecture, `{ palettes }` = enregistrement validé, `{ reset: true }` = valeurs par défaut).
+  Validation : les dix identifiants, nom de 1 à 24 caractères, 8 autres noms au plus, noms et autres noms uniques après
+  normalisation, jamais une couleur simple (ni ses alias) ni « aléatoire », couleurs hex.
+- **À la réception**, le Core résout le texte du viewer contre les noms et autres noms **actuels** des palettes, puis les
+  alias fixes (`DRAGON_ALIASES`, anciens noms compris), puis les couleurs simples ; « aléatoire » tire parmi les dix.
+  L'action garde `dragon` (identifiant) et ajoute `palette` (valeurs complètes) ; le tour partagé enregistre cette même
+  palette (`viewer-state.palette`, vue par l'extension).
+- **Studio** applique `action.palette` s'il est présent, sinon la palette par défaut du nom (anciens rachats).
+  Éditeur : page Dragon › « Palettes « Couleur Dragon » » (`apps/studio/web/src/pages/dragon-palettes.ts`), lecture et
+  écriture par le relais des modules ; une modification vaut dès le rachat suivant, sans release.
+- **Anciens noms** : toujours acceptés (rachats, règles et historique continuent de passer le parse ; les identifiants
+  restent dans `DragonColorId`) et reliés à une palette v2 :
+
+  | Ancien nom (v1)            | Devient                          |
+  | -------------------------- | -------------------------------- |
+  | Enfer (feu, hell…)         | Pourpre                          |
+  | Spectre (spectral…)        | Aurore                           |
+  | Poison (toxique…)          | Émeraude                         |
+  | Or (gold, doré…)           | Ocre                             |
+  | Sakura (cerisier, cherry)  | Rose (couleur simple)            |
+  | Océan (mer, sea)           | Turquoise                        |
+  | Turquoise (couleur simple) | Turquoise (la palette, même id)  |
+  | Glace (blanc → bleu)       | Glace (bleu ciel, même id)       |
+  | Cyan                       | Turquoise ; Noir / black → Ébène |
+
+- **Compatibilité** : Studio 0.1.50 ignore `palette` (le job n'est pas re-validé côté Studio) et applique par nom : les
+  ids qu'il connaît (glace, turquoise, cosmos, aurore, fantome, couleurs simples) donnent ses anciennes couleurs ; les
+  nouveaux (emeraude, pourpre, ivoire, ebene, ocre) échouent proprement (Studio déclare l'échec → tour et points rendus).
+  Le nouveau Studio est donc à installer avant d'annoncer les nouvelles palettes. L'extension publiée n'est pas touchée.
+- **Texte proposé pour la récompense** : « Choisis : Émeraude, Turquoise, Pourpre, Ivoire, Ébène, Ocre, Cosmos,
+  Aurore, Fantôme, Glace ou Aléatoire. Pour personnaliser librement le dragon et son cadre, utilise l'extension ! »
+
 #### 11.4.1 « Couleur Dragon » : noms, chat, cooldown (09/12, PR feat/dragon-reward)
 
 La récompense s'appelle **« Couleur Dragon »** sur Twitch (renommée le 09/12, id `4a90b730-…`, 1 000 points, règle =
