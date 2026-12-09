@@ -22,14 +22,18 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 > **Personnalisation (08/12, § 11)** : couleurs dissociées, uni / dégradé, presets, fondu 2 s dans Studio ; module
 > extension `dragon` (aperçu par le vrai moteur, 500 Jetons, cooldown commun 5 min) ; Core : module du socle, fermé
 > (`dragon.enabled` = 0), sans migration ; récompense « Changer la couleur du dragon » préparée (interaction
-> `dragon_color`, cooldown partagé), **rien créé sur Twitch**. PR #145 ; installateur local 0.1.48-dragon.6 (non
-> publié, à installer par Antoni) ; inventaire extension `47634d23be48` à valider par Antoni. Reste sur GO :
-> déploiement Core, ZIP extension, ouverture des achats, création de la récompense. Le Dragon
+> `dragon_color`, cooldown partagé), **rien créé sur Twitch**. PR #145 ; inventaire extension `47634d23be48` validé
+> (PR #146), ZIP Production `388143f86d52` écrit (téléversement Twitch : Antoni). **Core `d4db9d0f` DÉPLOYÉ le 09/12 à
+> 00:59 UTC** (hors live, aucune migration, bot `df3adb5e` inchangé ; santé et journaux propres, module `dragon` listé,
+> fermé ; retour arrière `node scripts/coolify-deploy.mjs deploy core 8312a5355877e155bab0310ddb06541463c0cda0 --rollback --go`).
+> Studio installé = 0.1.48-dragon.5 : **installer dragon.6 (Antoni)** avant la suite, GO déjà donné le 08/12 :
+> contrôle du parcours d'achat, puis `dragon.enabled` = 1 (500 Jetons, 300 s), puis création et activation de la
+> récompense Twitch (coût non fixé par Antoni). Le Dragon
 > Visual Lab (§ 7) reste l'outil d'exploration.
 >
 > **Livraison du 27/11/2026 (soir)** — prime sur le bloc ci-dessous pour ces points :
 >
-> - **Core `8312a535` DÉPLOYÉ** le 27/11 à 18:54 UTC (Chaos dans le Dock OBS, PR #139 ; aucune migration ; retour
+> - **Core `8312a535` déployé** (remplacé le 09/12 par `d4db9d0f`, voir ci-dessus) le 27/11 à 18:54 UTC (Chaos dans le Dock OBS, PR #139 ; aucune migration ; retour
 >   arrière `node scripts/coolify-deploy.mjs deploy core 35cd4bd937936a0725658ee8c8cfebf1bd9847e6 --rollback --go`) ; bot
 >   `df3adb5e` inchangé. Vérifié après coup : santé, journaux propres, frontière des viewers (Tombola, Casino, Chaos),
 >   réglages Chaos inchangés.
