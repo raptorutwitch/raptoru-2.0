@@ -526,8 +526,9 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   agissent sur le trait et sur le halo ; le néon reste fin et diffus.
 - **Presets** (refaits le 09/12, `web/src/pages/dragon-presets.ts`) : un bouton par preset avec son aperçu (anneau =
   dégradé du cadre, intérieur = dégradé du dragon, liseré = couleur du trait), celui des couleurs actuelles encadré ; un
-  clic l'applique (fondu de 2 s). « Enregistrer les couleurs actuelles » demande un nom dans une fenêtre de Studio (pas
-  de `window.prompt`, absent d'Electron) qui refuse un nom vide ou déjà pris ; le menu « ⋯ » d'un preset : Renommer,
+  clic l'applique (fondu de 2 s). « Enregistrer les couleurs actuelles » demande un nom dans la fenêtre partagée de Studio
+  (`textBox` de `ds.ts`, pas de `window.prompt`, absent d'Electron) ; un nom vide est refusé, un nom déjà pris est
+  signalé et la fenêtre se rouvre avec ce qui a été tapé ; le menu « ⋯ » d'un preset : Renommer,
   Mettre à jour avec les couleurs actuelles (annulable), Supprimer (confirmé). 40 au plus, noms uniques sans tenir
   compte de la casse, gardés dans les réglages du Dragon (testé après redémarrage). Un preset garde la palette (sept
   valeurs), pas l'épaisseur, l'intensité ni les vitesses.

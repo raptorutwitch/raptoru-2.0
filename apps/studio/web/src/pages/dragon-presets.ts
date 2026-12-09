@@ -3,7 +3,7 @@
 // click with the 2 s fade; renamed, updated with the current colours or deleted from its menu. The list lives in the
 // dragon's settings (Studio's runtime folder): it survives a restart.
 
-import { confirmBox, esc, ic, menu, run, toast } from '../ds/ds.js';
+import { confirmBox, esc, ic, menu, run, textBox, toast } from '../ds/ds.js';
 
 export type ColorMode = 'gradient' | 'solid';
 export interface Palette {
@@ -68,49 +68,24 @@ export function presetsHtml(s: Colours) {
   return `${list}<button type="button" class="d-btn ghost drg-preset-save" data-preset-save ${full ? `disabled title="${MAX} presets au plus"` : ''}>${swatch(cur)}Enregistrer les couleurs actuelles</button>`;
 }
 
-/** A name to type, checked as it is typed (Electron has no window.prompt): the trimmed name, or null. */
-export const askName = (o: {
+/**
+ * A name to type, in Studio's shared dialog (Electron has no window.prompt): the trimmed name, or null. A name already
+ * taken is said and the dialog opens again with what was typed.
+ */
+export async function askName(o: {
   title: string;
   body: string;
   value?: string;
   yes: string;
   taken: (name: string) => boolean;
-}) =>
-  new Promise<string | null>((res) => {
-    const d = document.createElement('dialog');
-    d.className = 'd-dlg';
-    d.innerHTML = `<div class="d-dlg__b"><h2>${esc(o.title)}</h2><p>${esc(o.body)}</p><label class="d-dlg__r drg-ask"><span>Nom</span><input class="d-in" type="text" data-name maxlength="${MAX}" spellcheck="false" value="${esc(o.value ?? '')}"></label><small class="drg-ask-err" data-err></small></div><div class="d-dlg__a"><button type="button" class="d-btn ghost" data-no>Annuler</button><button type="button" class="d-btn pri" data-yes>${esc(o.yes)}</button></div>`;
-    (document.querySelector('dialog[open]') ?? document.body).append(d);
-    d.showModal();
-    const input = d.querySelector<HTMLInputElement>('[data-name]')!;
-    const err = d.querySelector<HTMLElement>('[data-err]')!;
-    const yes = d.querySelector<HTMLButtonElement>('[data-yes]')!;
-    const why = () => {
-      const n = input.value.trim();
-      return !n ? 'Donne un nom.' : o.taken(n) ? 'Ce nom est déjà pris.' : '';
-    };
-    const check = () => {
-      err.textContent = input.value.trim() ? why() : '';
-      yes.disabled = !!why();
-    };
-    const end = (v: string | null) => {
-      d.close();
-      setTimeout(() => d.remove(), 240);
-      res(v);
-    };
-    d.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      end(null);
-    });
-    input.addEventListener('input', check);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !why()) end(input.value.trim());
-    });
-    yes.onclick = () => end(input.value.trim());
-    d.querySelector<HTMLElement>('[data-no]')!.onclick = () => end(null);
-    check();
-    input.select();
-  });
+}): Promise<string | null> {
+  for (let value = o.value; ;) {
+    const name = await textBox({ ...o, label: 'Nom', value, maxLength: MAX });
+    if (!name || !o.taken(name)) return name;
+    toast(`« ${name} » est déjà pris : choisis un autre nom.`, { bad: true });
+    value = name;
+  }
+}
 
 const REFUS = {
   invalid_presets:
