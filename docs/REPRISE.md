@@ -8,6 +8,22 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 — Studio officielle 0.1.48 et correctif Dragon** (prime sur les blocs Dragon ci-dessous) :
+>
+> - **Studio 0.1.48 PUBLIÉE** (Latest, workflow officiel `48212184821`, étiquette `studio-v0.1.48` sur `7d51c0c8`) :
+>   0.1.47 + tout le Dragon (rendu dragon.5 validé, personnalisation § 11). Mise à jour 0.1.47 → 0.1.48 testée par le
+>   workflow (8 fichiers utilisateur identiques à l'octet). Les versions de test `0.1.48-dragon.N` n'interrogent pas
+>   GitHub (`updateBlockReason`) : **Antoni installe 0.1.48 une fois à la main** depuis la release ; ensuite
+>   « Rechercher une mise à jour » fonctionne de nouveau. Données (`.env`, jetons, `.runtime`, presets, jeton des
+>   URL OBS du Dragon) dans le dossier de données : conservées.
+> - **PR #148 fusionnée (`7d51c0c8`)** : une couleur de dragon non appliquée ne garde jamais les points ni le tour de
+>   la chaîne (DRAGON_OVERLAY § 11.3–11.4 : Studio absent → refus immédiat, échec Studio / expiration / jamais démarrée
+>   → points rendus une fois et cooldown rendu ; démarrée sans compte rendu → jamais remboursée). **Core à déployer
+>   (`plan` PRÊT, aucune migration) : attend le GO d'Antoni.** Extension inchangée : ZIP `388143f86d52` toujours
+>   valable.
+> - Toujours fermés : achats Dragon (`dragon.enabled` = 0), récompense Twitch non créée ; à faire après
+>   l'installation de 0.1.48 et le déploiement du Core.
+
 > **08/12/2026 — Dragon Overlay en service local** (module **Studio seul** : ni Core, ni migration, ni récompense
 > Twitch), [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10 : DA finale à deux couleurs et cadre webcam (néon fin +
 > dégradé tournant) portés dans les deux sources OBS (WebGL, précalcul une fois par export, 30 i/s, 2–6 % GPU mesurés
