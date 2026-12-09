@@ -1,3 +1,4 @@
+import { dragonColorPalette } from '@raptoru/schemas';
 import { describe, expect, it } from 'vitest';
 import { editWallet } from '../src/lab-moderation/store.js';
 import {
@@ -145,6 +146,9 @@ describe('dragon module', () => {
   it('channel points « Changer la couleur du dragon »: a named colour, the SAME cooldown as the extension', async () => {
     const { core, apply, tokens } = await lab();
     const cp = core.channelPoints;
+    // Studio is there (it asks for work every second): a redemption is accepted.
+    const studioThere = () => cp.claim(CH, 'studio-test');
+    await studioThere();
     await cp.syncRewards({
       channel_id: CH,
       rewards: [
@@ -220,6 +224,7 @@ describe('dragon module', () => {
     // And the other way round: after an extension purchase, a redemption waits.
     core.clock.advance(301_000);
     await apply(B, 'dragon-cp-000002');
+    await studioThere();
     expect((await redeem('vert')).results[0]).toMatchObject({
       error: 'dragon_cooldown',
     });
@@ -235,11 +240,172 @@ describe('dragon module', () => {
     expect((await tokens(A)) + (await tokens(B))).toBe(1_500);
   });
 
-  it('a request Studio never applied is refunded once', async () => {
+  it('a request Studio never applied is refunded once, and the channel gets its turn back', async () => {
     const { core, tokens, apply } = await lab();
     await apply(A, 'dragon-key-a1');
     core.clock.advance(DRAGON_APPLY_MS + 1_000);
     await core.modules.expireQueued(dragon);
     expect(await tokens(A)).toBe(1_000);
+    const s = await viewerState(core);
+    expect(s.retry_after_ms).toBe(0);
+    expect(s.palette).toBeNull();
+    expect(await code(apply(B, 'dragon-key-b1'))).toBe('ok');
+  });
+
+  it('a purchase Studio reports failed: Jetons back once, the previous colours and cooldown restored', async () => {
+    const { core, tokens, apply } = await lab();
+    await apply(A, 'dragon-key-a1');
+    const [first] = (await core.modules.claim(CH, 'dragon', 'studio')).items;
+    await core.modules.report(CH, 'dragon', {
+      activity_id: first!.activity_id,
+      status: 'done',
+      player: 'studio',
+    });
+    core.clock.advance(301_000);
+    await apply(B, 'dragon-key-b1', { ...PALETTE, color1: '#abcdef' });
+    const [second] = (await core.modules.claim(CH, 'dragon', 'studio')).items;
+    const fail = () =>
+      core.modules.report(CH, 'dragon', {
+        activity_id: second!.activity_id,
+        status: 'failed',
+        player: 'studio',
+      });
+    await fail();
+    await fail();
+    expect(await tokens(B)).toBe(1_000);
+    const s = await viewerState(core);
+    // A's applied change stays the current one, and its cooldown (long over) is back.
+    expect(s.palette?.color1).toBe('#112233');
+    expect(s.retry_after_ms).toBe(0);
+    expect(await code(apply(B, 'dragon-key-b2'))).toBe('ok');
+  });
+
+  it('channel points: Studio absent, Studio unable, or Studio gone — points back once, never a change kept', async () => {
+    const { core, apply } = await lab();
+    const { cp, redeem, refunds } = await reward(core);
+    // 1. Studio absent at reception: refused at once, refunded, the turn untouched.
+    expect((await redeem('rouge')).results[0]).toMatchObject({
+      status: 'failed',
+      error: 'dragon_studio_absent',
+    });
+    expect(await refunds()).toBe(1);
+    expect((await viewerState(core)).retry_after_ms).toBe(0);
+    // 2. Studio there but the overlay is not connected: it reports the failure → refunded once, turn released.
+    await cp.claim(CH, 'studio-test');
+    const r2 = await redeem('vert');
+    expect(r2.results[0]).toMatchObject({ status: 'pending' });
+    expect((await viewerState(core)).retry_after_ms).toBeGreaterThan(0);
+    const job = (await cp.claim(CH, 'studio-test'))!;
+    const ack = (event: string, extra: object = {}) =>
+      cp.ack(job.job_id, {
+        consumer_id: 'studio-test',
+        attempt_id: job.attempt_id,
+        event,
+        ...extra,
+      } as never);
+    await ack('started');
+    const failed = {
+      results: [
+        {
+          index: 0,
+          ok: false,
+          error: 'Dragon indisponible (source OBS non connectée)',
+        },
+      ],
+    };
+    await ack('completed', failed);
+    expect(await code(ack('completed', failed))).toBe('not_current_attempt');
+    expect(await refunds()).toBe(2);
+    expect((await viewerState(core)).retry_after_ms).toBe(0);
+    // 3. Studio gone after reception: the job expires → refunded once, turn released (an extension purchase passes).
+    await cp.claim(CH, 'studio-test');
+    expect((await redeem('bleu')).results[0]).toMatchObject({
+      status: 'pending',
+    });
+    core.clock.advance(121_000);
+    await cp.state(CH);
+    expect(await refunds()).toBe(3);
+    expect(await code(apply(B, 'dragon-key-b1'))).toBe('ok');
+    // 4. Applied: never refunded, the cooldown holds.
+    core.clock.advance(301_000);
+    await cp.claim(CH, 'studio-test');
+    await redeem('jaune');
+    const ok = (await cp.claim(CH, 'studio-test'))!;
+    await cp.ack(ok.job_id, {
+      consumer_id: 'studio-test',
+      attempt_id: ok.attempt_id,
+      event: 'started',
+    } as never);
+    await cp.ack(ok.job_id, {
+      consumer_id: 'studio-test',
+      attempt_id: ok.attempt_id,
+      event: 'completed',
+      results: [{ index: 0, ok: true }],
+    } as never);
+    expect(await refunds()).toBe(3);
+    expect((await viewerState(core)).retry_after_ms).toBeGreaterThan(290_000);
+    expect((await viewerState(core)).palette?.color1).toBe(
+      dragonColorPalette('jaune').color1,
+    );
   });
 });
+
+async function viewerState(core: Awaited<ReturnType<typeof setup>>) {
+  return (
+    (await core.modules.viewerState(CH, 'dragon', null)) as {
+      state: { palette: { color1: string } | null; retry_after_ms: number };
+    }
+  ).state;
+}
+
+/** Raptoru's reward « Changer la couleur du dragon », its rule ON, and a real redemption by viewer A. */
+async function reward(core: Awaited<ReturnType<typeof setup>>) {
+  const cp = core.channelPoints;
+  await cp.syncRewards({
+    channel_id: CH,
+    rewards: [
+      {
+        id: 'reward-dragon',
+        title: 'Changer la couleur du dragon',
+        cost: 1000,
+        is_enabled: true,
+        user_input_required: true,
+      },
+    ],
+  });
+  await core.db.query(
+    'update cp_rewards set managed_by_raptoru = true where channel_id = $1',
+    [CH],
+  );
+  await cp.saveRule(CH, 'reward-dragon', {
+    enabled: true,
+    actions: [{ type: 'interaction', interaction: 'dragon_color' }],
+  });
+  await cp.setEnabled(CH, true, 'test');
+  let n = 0;
+  const redeem = async (text: string) =>
+    (
+      await cp.receive({
+        channel_id: CH,
+        source: 'twitch' as const,
+        redemption_id: `00000000-0000-4000-9000-00000000000${++n}`,
+        reward: {
+          id: 'reward-dragon',
+          title: 'Changer la couleur du dragon',
+          cost: 1000,
+        },
+        user: { id: A.id, login: 'viewera', display_name: A.display_name },
+        user_input: text,
+        twitch_status: 'unfulfilled' as const,
+        redeemed_at: core.clock.now().toISOString(),
+      })
+    ).redemption;
+  const refunds = async () =>
+    (
+      await core.db.query<{ payload: { status?: string } }>(
+        'select payload from cp_twitch_actions where channel_id = $1',
+        [CH],
+      )
+    ).filter((r) => r.payload.status === 'CANCELED').length;
+  return { cp, redeem, refunds };
+}

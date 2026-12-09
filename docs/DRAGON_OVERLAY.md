@@ -546,7 +546,9 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
 - **Un cooldown pour toute la chaîne** : vérifié sous verrou dans la transaction du débit ; refus `global_cooldown`
   avec le temps restant, **avant** tout débit. Deux achats simultanés : un seul accepté (test PostgreSQL réel).
 - L'achat est une action en attente : Studio la prend (seulement si la source OBS est connectée), applique la palette
-  et la déclare faite ; non prise en 2 min → remboursée par le socle. Aucune migration.
+  et la déclare faite ; non prise en 2 min ou déclarée en échec → remboursée une fois par le socle, **et la chaîne
+  récupère son tour** (09/12, `releaseDragonTurn` via le crochet `onFailed` du socle : cooldown et « couleurs
+  actuelles » d'avant, seulement si aucun autre tour n'a été pris depuis). Aucune migration.
 
 ### 11.4 Points de chaîne (préparé, rien de créé sur Twitch)
 
@@ -565,6 +567,18 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   récompense » crée une récompense détenue par Raptoru (jeton du diffuseur, portée `channel:manage:redemptions`,
   exécutée par le bot, `CP_TWITCH_ACTIONS`), avec titre, coût, consigne, texte obligatoire, et l'option « créer
   masquée ». Il reste ensuite à relier sa règle à l'interaction « Couleur du dragon » et à l'activer.
-- Limites connues : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace) ; si
-  Studio est fermé au moment du rachat, le tour est pris mais la couleur n'est pas appliquée (action en échec dans
-  l'historique, remboursement manuel depuis Studio).
+- **Studio indisponible (corrigé le 09/12)** — jamais de points gardés pour rien, jamais de double application :
+  - Studio n'a pas demandé de travail depuis 15 s à la réception → refus immédiat `dragon_studio_absent`, tour non
+    pris, points rendus ;
+  - Studio présent mais source OBS non connectée (ou un Studio trop ancien qui ne connaît pas l'action) → Studio
+    déclare l'échec → tour rendu, points rendus une fois ;
+  - Studio parti après la réception → l'action expire à 2 min (règle H2, jamais rejouée plus tard) → tour et points
+    rendus ; prise mais jamais démarrée → idem ;
+  - démarrée sans compte rendu (Studio coupé pendant l'application) → « exécution inconnue », **ni remboursée ni
+    rendue** (la couleur a pu changer) ;
+  - nom de couleur inconnu → points rendus aussi.
+
+  Les points ne sont rendus que pour une récompense créée par Raptoru (Twitch l'impose) ; une demande de
+  remboursement est unique par rachat.
+
+- Limite connue : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace).

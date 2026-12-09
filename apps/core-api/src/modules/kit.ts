@@ -191,6 +191,13 @@ export interface ModuleDefinition {
    * H2 for every module that hands work to a player). Absent: never expired automatically.
    */
   expireQueuedMs?: number;
+  /** A `queued` action that failed (its player's report, or expired): told in the transaction of its refund. */
+  onFailed?(
+    ctx: ModuleContext,
+    q: Queryable,
+    channelId: string,
+    activity: { activityId: string; createdAt: Date },
+  ): Promise<void>;
   chat?(ctx: ModuleContext): LabChatModule;
   /**
    * The chat words (without « ! ») this module answers: reserved, so Commands V2 refuses them (never two answers to one

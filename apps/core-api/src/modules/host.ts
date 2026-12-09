@@ -753,6 +753,12 @@ export class ModuleHost {
       const now = this.ctx.clock.now();
       if (outcome.status === 'failed' && Number(row.amount) > 0)
         await this.ctx.economy.refund(q, now, activityId, actor, 'échec');
+      const d = this.modules.get(row.module_id);
+      if (outcome.status === 'failed' && d?.onFailed)
+        await d.onFailed(this.ctxFor(d), q, row.channel_id, {
+          activityId,
+          createdAt: new Date(row.created_at),
+        });
       const updated = (
         await q.query<ActivityRow>(
           `update module_activity set status = $2, result = coalesce($3, result), updated_at = $4, ended_by = $5,

@@ -560,6 +560,16 @@ describe('runtime', () => {
     await again.reload();
     expect(again.settings.place).toEqual({ x: 100, y: 50, scale: 80 });
     expect(again.settings.auto.events).toEqual(['follow', 'raid']);
+    // The presets and the last colours applied (by Studio or a viewer) survive too.
+    expect(again.settings.presets).toEqual([{ name: 'Nuit', palette }]);
+    expect(again.settings.look).toMatchObject({
+      color1: '#112233',
+      mode: 'solid',
+    });
+    expect(again.settings.frame).toMatchObject({
+      color1: '#00ff00',
+      color2: '#0000ff',
+    });
     expect(again.pageState()).toMatchObject({
       look: again.settings.look,
       frame: again.settings.frame,
