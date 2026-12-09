@@ -681,7 +681,7 @@ une action `dragon_color`).
   - couleur appliquée → aucun message ;
   - couleur inconnue → « @pseudo, couleur invalide. Tes points ont été remboursés. » **seulement après** que Twitch a
     accepté le remboursement (CANCELED) ;
-  - cooldown partagé → « @pseudo, la couleur du dragon vient de changer, prochain changement possible dans 3 min 20 s.
+  - cooldown partagé → « @pseudo, délai du dragon en cours, prochain changement possible dans 3 min 20 s.
     … » ; Studio absent ou action expirée → « … (Studio du streamer absent). … » ; overlay non connecté dans OBS ou
     échec de Studio → « … (overlay du dragon non connecté dans OBS). … » ;
   - la fin dit le vrai résultat : « Tes points ont été remboursés. » (Twitch a accepté), « Le remboursement automatique
@@ -699,3 +699,41 @@ une action `dragon_color`).
   l'extension l'affiche à sa prochaine lecture, sans redémarrage.
 - **Cooldown natif de Twitch : laissé coupé.** Le délai partagé du Core le remplace (un rachat refusé pour ce délai est
   remboursé) ; régler aussi celui de Twitch bloquerait les viewers sans tenir compte des achats de l'extension.
+
+## 12. Modération et délais (09/12, développé, non validé par Antoni)
+
+Code : `apps/core-api/src/modules/dragon-moderation.ts` (Core), `apps/studio/web/src/pages/moderation-dragon.ts`
+(Studio › Modération › Autres modules › Dragon). Aucune migration : `module_state`, `module_activity`, `cp_*`.
+
+**Un seul point de décision.** `takeDragonTurn` (un verrou `module:<ch>:dragon:lock:cooldown`) décide pour l'achat
+de l'extension (`appliquer`) ET la récompense « Couleur Dragon ». Réglage `dragon.cooldown_mode` :
+
+| Valeur                  | Mode            | Effet                                                                                 |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------- |
+| 0 (défaut, comme avant) | toute la chaîne | un changement à la fois, `dragon.cooldown_s` (300 s) pour tout le monde               |
+| 1                       | par viewer      | chacun attend après son propre changement (clé `cd_<viewer_id>`) ; les autres passent |
+| 2                       | aucun           | aucune attente                                                                        |
+
+Prix (`dragon.prix`, 500 Jetons) et durée inchangés par défaut. Une demande refusée, en échec, expirée ou annulée rend
+son tour (le délai de la chaîne et/ou celui du viewer) si aucun autre n'a été pris depuis. `viewer-state` ajoute
+`cooldown_mode` (absent = global pour l'ancienne extension) ; `retry_after_ms` est celui du viewer qui lit. Le code
+d'erreur reste `global_cooldown` dans tous les modes (l'extension publiée ne lit que `retry_after_ms`). La phrase de
+chat de la récompense dit « délai du dragon en cours, prochain changement possible dans … » (vraie dans chaque mode).
+
+**Actions des modérateurs** (`POST /v1/lab/modules/<ch>/dragon/admin/<action>`, motif obligatoire, opérateur et motif
+dans le journal `module_activity` + audit ; les lectures ne sont pas journalisées) :
+
+| Action                                           | Permission        | Rôle minimal | Effet                                                                                                                                                                           |
+| ------------------------------------------------ | ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `historique` {viewer_id?, limit?}                | `viewer.read`     | modérateur   | les deux sources, du plus récent : viewer, date, palette ou couleur nommée, origine (extension / points / rejeu), montant et monnaie, statut, refus/échec, remboursement Twitch |
+| `delais`                                         | `viewer.read`     | modérateur   | mode, durée, prix, délai de la chaîne restant, viewers en attente (mode par viewer)                                                                                             |
+| `reset_delai` {viewer_id?, reason}               | `viewer.cooldown` | modérateur   | tous les délais, ou celui d'un viewer                                                                                                                                           |
+| `annuler` {activity_id, reason}                  | `queue.cancel`    | modérateur   | demande en attente non prise par Studio : échec → Jetons rendus une fois, tour rendu ; `being_applied` si Studio la tient (30 s)                                                |
+| `rejouer` {activity_id \| redemption_id, reason} | `refund`          | modérateur   | nouvelle demande gratuite (0 Jeton, aucun délai pris) que Studio applique comme un achat                                                                                        |
+
+Remboursement : celui du socle (`POST /modules/<ch>/refund`, une fois, jamais par soi-même) pour les Jetons ; le
+chemin existant Twitch (`redemptions/twitch/<id>/refund`) pour les points. Un viewer reçoit `forbidden` partout.
+
+Tests : `apps/core-api/test/dragon-moderation.test.ts` (modes et simultanéité, croisement extension / points, tour
+rendu, resets, annulation concurrente remboursée une fois, rejeu sans débit, historique, permissions viewer /
+modérateur / Studio). Studio : section testée par typecheck seulement ; extension (`modules/moderation/`) : non faite.

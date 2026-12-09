@@ -24,6 +24,7 @@ import {
   type ModJump,
 } from '../mod/mod.js';
 import type { Activity } from '../module-host.js';
+import { dragonModeration } from './moderation-dragon.js';
 import type { Ctx, View } from './moderation-ui.js';
 
 // « Autres modules » : le journal et le remboursement des modules du socle, tels que le Core les expose à tout module qui a une
@@ -39,7 +40,11 @@ const STATUS: Record<string, string> = {
 export function mountOthers(ctx: Ctx): View {
   const el = document.createElement('div');
   el.className = 'mv-others';
-  el.innerHTML = `<nav class="mo-list" data-list aria-label="Modules"></nav><section class="mo-j"><header class="mo-h" data-head></header><div class="mj-rows" data-rows></div></section>`;
+  el.innerHTML = `<nav class="mo-list" data-list aria-label="Modules"></nav><section class="mo-j"><header class="mo-h" data-head></header><div class="mj-rows" data-rows></div><div class="mj-rows" data-dr hidden></div></section>`;
+  // The Dragon has its own section (both sources, delays, cancel / replay / reset): moderation-dragon.ts.
+  const dr = dragonModeration();
+  const drEl = el.querySelector<HTMLElement>('[data-dr]')!;
+  const isDragon = () => shown()?.id === 'dragon';
   const list = el.querySelector<HTMLElement>('[data-list]')!;
   const head = el.querySelector<HTMLElement>('[data-head]')!;
   const rows = el.querySelector<HTMLElement>('[data-rows]')!;
@@ -52,6 +57,7 @@ export function mountOthers(ctx: Ctx): View {
   async function read() {
     const m = shown();
     if (!m) return paint();
+    if (m.id === 'dragon') return (await dr.read(), paint());
     try {
       items = (
         await getJson<{ items: Activity[] }>(
@@ -87,6 +93,9 @@ export function mountOthers(ctx: Ctx): View {
       head,
       `<h2>${esc(m.label)}${m.enabled ? '' : ' <span class="d-tag off">Fermé</span>'}</h2><p class="d-note">${esc(m.moderation?.note ?? '')}</p>`,
     );
+    rows.hidden = m.id === 'dragon';
+    drEl.hidden = !rows.hidden;
+    if (drEl.hidden === false) return patch(drEl, dr.html());
     const canRefund = m.moderation?.refund === 'moderator';
     keyed(
       rows,
@@ -130,6 +139,7 @@ export function mountOthers(ctx: Ctx): View {
       return void read();
     }
     if (d?.viewer) return openViewer(d.viewer);
+    if (b && isDragon()) return void dr.click(b).then(paint);
     const r = items?.find((x) => x.activity_id === d?.refund);
     if (r) void refund(b!, r);
   });

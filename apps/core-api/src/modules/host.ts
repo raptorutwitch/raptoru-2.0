@@ -449,6 +449,7 @@ export class ModuleHost {
         input: req.input ?? null,
         now,
       });
+      if (a.read) return { ok: true, result };
       const who = (req.actor.display_name ?? req.actor.id).slice(0, 64);
       // History (capability « history »): an admin action is a journal row too, its operator named.
       await q.query(

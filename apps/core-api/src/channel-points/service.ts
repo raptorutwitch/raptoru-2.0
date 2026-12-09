@@ -386,6 +386,8 @@ export class ChannelPointsService {
         channelId: string,
         now: Date,
         palette: Record<string, string>,
+        /** The redeeming viewer (individual cooldown mode). */
+        viewer?: { id: string; name?: string },
       ) => Promise<number>)
     | null = null;
 
@@ -700,6 +702,7 @@ export class ChannelPointsService {
                     e.channel_id,
                     now,
                     dragonColorPalette(a.dragon!),
+                    { id: e.user.id, name: e.user.display_name },
                   )) > 0
                 ? DRAGON_COOLDOWN
                 : null;
@@ -1495,8 +1498,8 @@ export class ChannelPointsService {
   ) {
     if (!j.actions.some((x) => isDragonColor(x.action))) return '';
     const row = (
-      await q.query<{ received_at: Date }>(
-        'select received_at from cp_redemptions where channel_id = $1 and source = $2 and redemption_id = $3',
+      await q.query<{ received_at: Date; user_id: string }>(
+        'select received_at, user_id from cp_redemptions where channel_id = $1 and source = $2 and redemption_id = $3',
         [channelId, j.source, j.redemption_id],
       )
     )[0];
@@ -1505,6 +1508,7 @@ export class ChannelPointsService {
         q,
         channelId,
         new Date(row.received_at).getTime(),
+        row.user_id,
       );
     return refund && j.source === 'twitch'
       ? this.refundExpired(q, channelId, j)

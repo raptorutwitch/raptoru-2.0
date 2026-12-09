@@ -220,8 +220,8 @@ export function createCore(
     spotify,
     cpTwitch,
   );
-  channelPoints.dragonTurn = (q, ch, now, palette) =>
-    takeDragonTurn(q, moduleSettings, ch, now, palette);
+  channelPoints.dragonTurn = (q, ch, now, palette, viewer) =>
+    takeDragonTurn(q, moduleSettings, ch, now, palette, viewer);
   // The Tombola may also reward in Bonbons while the event is open (docs/HALLOWEEN.md); every other currency as before.
   const raffleLab = new RaffleLabService(
     db,

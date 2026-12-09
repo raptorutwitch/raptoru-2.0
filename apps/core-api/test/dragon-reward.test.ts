@@ -93,7 +93,7 @@ describe('Couleur Dragon — the names', () => {
       '@Kiwi, couleur invalide. Le remboursement automatique a échoué : un modérateur va te rembourser.',
     );
     expect(dragonLine('Kiwi', 'dragon_cooldown', 'done', 200_000)).toBe(
-      '@Kiwi, la couleur du dragon vient de changer, prochain changement possible dans 3 min 20 s. Tes points ont été remboursés.',
+      '@Kiwi, délai du dragon en cours, prochain changement possible dans 3 min 20 s. Tes points ont été remboursés.',
     );
     expect(dragonLine('Kiwi', 'execution_unknown', 'done')).toBeNull();
   });
@@ -230,7 +230,7 @@ describe('Couleur Dragon — the chat', () => {
     await f.twitch();
     expect(await f.chat()).toEqual([
       '@Bob, le dragon ne peut pas changer de couleur pour le moment (Studio du streamer absent). Tes points ont été remboursés.',
-      '@Kiwi, la couleur du dragon vient de changer, prochain changement possible dans 3 min 20 s. Tes points ont été remboursés.',
+      '@Kiwi, délai du dragon en cours, prochain changement possible dans 3 min 20 s. Tes points ont été remboursés.',
     ]);
   });
 
