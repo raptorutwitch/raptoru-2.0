@@ -8,6 +8,18 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (10:29 UTC) — Core `7d51c0c8` DÉPLOYÉ, Studio 0.1.48 installée** (GO d'Antoni du 09/12, prime sur le
+> bloc suivant) : hors live, aucune migration, bot `df3adb5e` inchangé, santé OK ; retour arrière
+> `node scripts/coolify-deploy.mjs deploy core d4db9d0fc9d5e9d4dfa534b1c2d2dfe389fc3b21 --rollback --go`. Antoni a
+> installé 0.1.48 (vérifié : exécutable 0.1.48.0) ; Studio › Dragon : sources OBS connectées, lien Core actif, module
+> `dragon` « ready », réglages `dragon.enabled` 0 · `dragon.prix` 500 · `dragon.cooldown_s` 300. Le kit d'aperçu n'a pas
+> pu être relu côté Core (lecture directe refusée par le garde-fou) : à constater dans l'extension après le téléversement.
+> **Restent, dans l'ordre :** (1) Antoni téléverse le ZIP `388143f86d52` (SHA-256 `9339b2e0…`, inchangé) ; (2) sur son
+> « ZIP téléversé », l'agent ouvre les achats (`POST /api/module-settings` `dragon.enabled` = 1 via le Studio local) —
+> GO déjà donné ; (3) Antoni confirme le coût de la récompense ; l'agent la crée (Studio › Récompenses Twitch, titre
+> « Changer la couleur du dragon », texte obligatoire, consigne = liste des couleurs), relie sa règle à `dragon_color`,
+> l'active. Rien de visible ni de payant n'est ouvert à ce stade.
+>
 > **09/12/2026 — Studio officielle 0.1.48 et correctif Dragon** (prime sur les blocs Dragon ci-dessous) :
 >
 > - **Studio 0.1.48 PUBLIÉE** (Latest, workflow officiel `48212184821`, étiquette `studio-v0.1.48` sur `7d51c0c8`) :
