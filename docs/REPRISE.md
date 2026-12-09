@@ -8,6 +8,18 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (12:00 UTC) — DRAGON EN SERVICE** (prime sur tous les blocs Dragon ci-dessous) : Studio **0.1.49**
+> publiée (GO explicite d'Antoni, workflow `48293724203` sur `a856f14`, mise à jour 0.1.48 → 0.1.49 testée à l'octet)
+> et installée par Antoni ; **ZIP `388143f86d52` téléversé** par Antoni ; achats extension ouverts (500 Jetons, 300 s) ;
+> **récompense « Changer la couleur du dragon » VISIBLE** (id `4a90b730-2aa2-4b77-9b2e-227294c17f8d`, 1 000 points,
+> règle `dragon_color` v1, coût modifiable dans Studio). Vérifié en Production par des essais Studio (source
+> `simulation`, OBS fermé) : nom inconnu refusé (`dragon_color_unknown`) ; « GLACE », « Océan », « aléatoire » reconnus ;
+> Studio signale « source OBS non connectée » → tour rendu (un essai 6 s plus tard est accepté). **Non vérifié** : une
+> palette appliquée dans le vrai OBS, un rachat Twitch réel (remboursement CANCELED), un achat réel par l'extension
+> (publication Twitch de la version à faire par Antoni s'il ne l'a pas fait), le téléphone. Dragon reste à **valider par
+> Antoni** en live. Ne jamais lancer « Tester » sur cette récompense OBS ouvert : la couleur actuelle serait remplacée et
+> le tour pris 5 min.
+>
 > **09/12/2026 (12:30 UTC) — Dragon en service côté Core** (GO d'Antoni « finaliser la mise en service », prime sur
 > les blocs suivants) :
 >
