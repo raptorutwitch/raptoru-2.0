@@ -46,7 +46,7 @@ export interface ChannelPointsRuntimeDeps {
   /** Studio's effects player (effect sounds); absent → those actions fail with a readable reason. */
   effects?: EffectsPlayer | null;
   /**
-   * Dragon Overlay: applies a colour of « Changer la couleur du dragon » (2 s fade); false: no Dragon in this Studio,
+   * Dragon Overlay: applies a colour of « Couleur Dragon » (2 s fade); false: no Dragon in this Studio,
    * or its OBS source is not connected — the action fails with a readable reason.
    */
   dragon?: (color: DragonColorId) => Promise<boolean>;

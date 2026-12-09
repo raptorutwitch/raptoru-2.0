@@ -96,7 +96,7 @@ export const INTERACTIONS: Record<
       .map((c) => c.name)
       .join(
         ', ',
-      )}) ; majuscules, accents et espaces ignorés, un nom inconnu est remboursé. Le dragon et le cadre de la webcam y passent en fondu de 2 s et la gardent. Un changement à la fois pour toute la chaîne : le délai est partagé avec les achats de l’extension, et un rachat refusé pour ce délai est remboursé.`,
+      )}) ; majuscules, accents, espaces et variantes courantes acceptés (Ocean, Fantome, Aura, Random, rouges, verte…), un nom inconnu est remboursé et le viewer le lit dans le chat. Le dragon et le cadre de la webcam y passent en fondu de 2 s et la gardent. Un changement à la fois pour toute la chaîne : le délai est partagé avec les achats de l’extension, et un rachat refusé pour ce délai est remboursé.`,
   },
   random_ban: {
     label: 'Random Ban',
@@ -272,6 +272,10 @@ const ERRORS: Record<string, string> = {
   color_cam_unknown:
     'couleur inconnue, aucun remboursement possible : récompense créée par SAMMI',
   random_ban_unavailable: 'Random Ban indisponible sur ce profil',
+  dragon_color_unknown: 'couleur invalide (le viewer est prévenu dans le chat)',
+  dragon_cooldown: 'cooldown partagé du dragon en cours',
+  dragon_studio_absent: 'Studio absent : couleur non appliquée',
+  dragon_unavailable: 'Dragon indisponible sur ce Core',
   fx_cam_unknown: `effet inconnu (effets : ${FX_CAM.effects.join(', ')}), aucun remboursement possible : récompense créée par SAMMI`,
 };
 const PROGRESS = {

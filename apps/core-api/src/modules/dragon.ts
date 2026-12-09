@@ -37,7 +37,7 @@ export function cleanDragonPalette(v: unknown): Record<string, string> | null {
 }
 
 /**
- * The channel-points reward « Changer la couleur du dragon » takes the SAME turn as an extension purchase: one
+ * The channel-points reward « Couleur Dragon » takes the SAME turn as an extension purchase: one
  * cooldown for the whole channel, under the same lock. Returns 0 (taken: the time and the combination are recorded)
  * or the milliseconds left. The keys are the module's own (host.ts `lock` and `state`).
  */

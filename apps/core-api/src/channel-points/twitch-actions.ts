@@ -57,6 +57,8 @@ export const twitchActionView = (r: ActionRow) => ({
   updated_at: new Date(r.updated_at).toISOString(),
 });
 
+type Claimed = { action: CpTwitchAction | null };
+
 export class CpTwitchActions {
   private readonly listeners: ((
     channelId: string,
@@ -209,15 +211,16 @@ export class CpTwitchActions {
   }
 
   /** The bot takes the next action (once). An expired claim becomes « unknown » (it may have applied). */
-  async claim(channelId: string): Promise<{ action: CpTwitchAction | null }> {
-    return this.db.tx(async (q) => {
+  async claim(channelId: string): Promise<Claimed> {
+    let lost: ActionRow[] = [];
+    const out = await this.db.tx(async (q): Promise<Claimed> => {
       await q.query('select pg_advisory_xact_lock(hashtext($1))', [
         `cp_twitch_actions:${channelId}`,
       ]);
       const now = this.clock.now();
-      await q.query(
+      lost = await q.query<ActionRow>(
         `update cp_twitch_actions set status = 'unknown', error = 'no_report', updated_at = $2
-         where channel_id = $1 and status = 'running' and lease_expires_at < $2`,
+         where channel_id = $1 and status = 'running' and lease_expires_at < $2 returning *`,
         [channelId, now],
       );
       const row = (
@@ -273,6 +276,11 @@ export class CpTwitchActions {
                 },
       };
     });
+    // An action whose report never came ended « unknown »: its listeners are told too (a chat line says so).
+    for (const row of lost)
+      for (const fn of this.listeners)
+        await fn(channelId, twitchActionView(row)).catch(() => {});
+    return out;
   }
 
   async report(channelId: string, actionId: string, r: CpTwitchActionReport) {

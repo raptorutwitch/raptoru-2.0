@@ -14,6 +14,7 @@ import {
   run,
   seg,
   stateChip,
+  textBox,
 } from '../ds/ds.js';
 import { getJson, postJson } from '../http.js';
 import { openViewer } from '../mod/mod.js';
@@ -296,11 +297,14 @@ export function mountRandomBanPage(root: HTMLElement) {
     requestId?: string,
   ) {
     const t = MOD[action];
-    const reason = window.prompt(
-      `${t.title}\n\nMotif (obligatoire, gardé dans l’historique de modération) :`,
-      '',
-    );
-    if (!reason?.trim()) return;
+    const reason = await textBox({
+      title: t.title,
+      body: 'Motif obligatoire, gardé dans l’historique de modération.',
+      label: 'Motif',
+      maxLength: 200,
+      yes: 'Valider',
+    });
+    if (!reason) return;
     const ok = await run(
       b,
       () =>

@@ -163,7 +163,7 @@ describe('dragon module', () => {
     expect(resolveDragonColor('aleatoire', () => 0.9999)).toBe('fantome');
   });
 
-  it('channel points « Changer la couleur du dragon »: a named colour, the SAME cooldown as the extension', async () => {
+  it('channel points « Couleur Dragon »: a named colour, the SAME cooldown as the extension', async () => {
     const { core, apply, tokens } = await lab();
     const cp = core.channelPoints;
     // Studio is there (it asks for work every second): a redemption is accepted.
@@ -174,7 +174,7 @@ describe('dragon module', () => {
       rewards: [
         {
           id: 'reward-dragon',
-          title: 'Changer la couleur du dragon',
+          title: 'Couleur Dragon',
           cost: 1000,
           is_enabled: true,
           user_input_required: true,
@@ -195,7 +195,7 @@ describe('dragon module', () => {
           redemption_id: `00000000-0000-4000-8000-00000000000${++n}`,
           reward: {
             id: 'reward-dragon',
-            title: 'Changer la couleur du dragon',
+            title: 'Couleur Dragon',
             cost: 1000,
           },
           user: { id: A.id, login: 'viewera', display_name: A.display_name },
@@ -378,7 +378,7 @@ async function viewerState(core: Awaited<ReturnType<typeof setup>>) {
   ).state;
 }
 
-/** Raptoru's reward « Changer la couleur du dragon », its rule ON, and a real redemption by viewer A. */
+/** Raptoru's reward « Couleur Dragon », its rule ON, and a real redemption by viewer A. */
 async function reward(core: Awaited<ReturnType<typeof setup>>) {
   const cp = core.channelPoints;
   await cp.syncRewards({
@@ -386,7 +386,7 @@ async function reward(core: Awaited<ReturnType<typeof setup>>) {
     rewards: [
       {
         id: 'reward-dragon',
-        title: 'Changer la couleur du dragon',
+        title: 'Couleur Dragon',
         cost: 1000,
         is_enabled: true,
         user_input_required: true,
@@ -411,7 +411,7 @@ async function reward(core: Awaited<ReturnType<typeof setup>>) {
         redemption_id: `00000000-0000-4000-9000-00000000000${++n}`,
         reward: {
           id: 'reward-dragon',
-          title: 'Changer la couleur du dragon',
+          title: 'Couleur Dragon',
           cost: 1000,
         },
         user: { id: A.id, login: 'viewera', display_name: A.display_name },

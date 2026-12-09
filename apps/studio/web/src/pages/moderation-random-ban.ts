@@ -8,6 +8,7 @@ import {
   pop,
   run,
   seg,
+  textBox,
 } from '../ds/ds.js';
 import { getJson, postJson } from '../http.js';
 import {
@@ -190,13 +191,14 @@ export function mountRandomBan(): View {
     };
   }
 
-  const reasonOf = (title: string) => {
-    const reason = window.prompt(
-      `${title}\n\nMotif (obligatoire, gardé dans l’historique de modération) :`,
-      '',
-    );
-    return reason?.trim() || null;
-  };
+  const reasonOf = (title: string) =>
+    textBox({
+      title,
+      body: 'Motif obligatoire, gardé dans l’historique de modération.',
+      label: 'Motif',
+      maxLength: 200,
+      yes: 'Valider',
+    });
   const rbAct = (
     btn: HTMLElement,
     command: Record<string, unknown>,
@@ -238,11 +240,11 @@ export function mountRandomBan(): View {
       const t = e.target as HTMLInputElement;
       if (t.matches('[data-q]')) void search(t.value);
     });
-    box.addEventListener('click', (e) => {
+    box.addEventListener('click', async (e) => {
       const t = e.target as HTMLElement;
       const v = t.closest<HTMLElement>('[data-v]');
       if (!v && !t.closest('[data-none]')) return;
-      const reason = reasonOf(
+      const reason = await reasonOf(
         v
           ? `Attribuer le pronostic à ${v.dataset.n} ?`
           : 'Déclarer ce pronostic sans compte (sans effet) ?',
@@ -286,7 +288,7 @@ export function mountRandomBan(): View {
         case 'cooldown':
           return cooldownForm(btn, id, name, 'random_ban');
         case 'lift': {
-          const reason = reasonOf(
+          const reason = await reasonOf(
             `Lever le blocage et le délai Random Ban de ${name} ?`,
           );
           if (!reason) return;
@@ -315,7 +317,7 @@ export function mountRandomBan(): View {
         case 'resolve':
           return resolveForm(btn, r);
         case 'refill': {
-          const reason = reasonOf(
+          const reason = await reasonOf(
             `Recharger toutes les charges Random Ban de ${name} ? (extension, !rb et points de chaîne)`,
           );
           if (!reason) return;
@@ -327,7 +329,7 @@ export function mountRandomBan(): View {
           return;
         }
         case 'refund_points': {
-          const reason = reasonOf(
+          const reason = await reasonOf(
             'Rembourser ses points de chaîne via Twitch ? Seulement sur une récompense créée par Raptoru ; sinon, à faire dans la file de Twitch.',
           );
           if (!reason) return;
@@ -352,7 +354,7 @@ export function mountRandomBan(): View {
             revoke_bonus: 'Retirer la prime Sniper de ce viewer ?',
           }[btn.dataset.a!];
           if (!label) return;
-          const reason = reasonOf(label);
+          const reason = await reasonOf(label);
           if (!reason) return;
           const ok = await rbAct(
             btn,
@@ -368,7 +370,7 @@ export function mountRandomBan(): View {
     });
   }
 
-  el.addEventListener('click', (e) => {
+  el.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLElement>('[data-f]')?.dataset.f as
       Filter | undefined;
@@ -378,7 +380,7 @@ export function mountRandomBan(): View {
     }
     const q = t.closest<HTMLElement>('[data-queue]')?.dataset.queue;
     if (q) {
-      const reason = reasonOf(
+      const reason = await reasonOf(
         q === 'pause'
           ? 'Mettre la file Random Ban en pause ? Plus aucun achat ; le bot ne prend rien.'
           : 'Reprendre la file Random Ban ?',

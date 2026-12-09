@@ -554,7 +554,7 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
 
 **Aucune récompense n'a été créée, modifiée ni activée sur Twitch** : cela attend le GO d'Antoni.
 
-- **Interaction `dragon_color`** (« Couleur du dragon » dans Studio › Récompenses Twitch) : le viewer écrit un nom de
+- **Interaction `dragon_color`** (action « Couleur du dragon » dans Studio › Récompenses Twitch ; récompense « Couleur Dragon ») : le viewer écrit un nom de
   couleur parmi une liste courte (`packages/schemas/src/dragon-colors.ts` : rouge, orange, jaune, vert, turquoise, bleu,
   violet, rose, blanc, or, raptoru, ou « aléatoire ») ; le dragon et le cadre prennent ses deux couleurs en dégradé
   animé, trait blanc, fondu de 2 s. Le choix libre des sept valeurs reste le privilège de l'extension.
@@ -586,3 +586,61 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   ignorée aussi. Le Core reconnaît le nom ; Studio applique la palette par son nom : une palette inconnue d'un Studio
   plus ancien échoue proprement (points rendus). Récompense créée le 09/12 (1 000 points), rendue visible le 09/12 après l'installation de Studio 0.1.49.
 - Limite connue : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace).
+
+#### 11.4.1 « Couleur Dragon » : noms, chat, cooldown (09/12, PR feat/dragon-reward)
+
+La récompense s'appelle **« Couleur Dragon »** sur Twitch (renommée le 09/12, id `4a90b730-…`, 1 000 points, règle =
+une action `dragon_color`).
+
+- **Noms acceptés** (`resolveDragonColor`, `DRAGON_ALIASES`) : casse, accents, ponctuation, espaces en trop et mots
+  de remplissage (« le », « la », « couleur », « dragon », « stp », « svp »…) ignorés. Les alias se résolvent dans le
+  Core vers un nom **existant** (Studio 0.1.49 applique une palette par son nom canonique : aucun nom ajouté ni
+  renommé).
+
+  | Nom canonique | Alias acceptés                                   |
+  | ------------- | ------------------------------------------------ |
+  | glace         | glaces, ice, givre                               |
+  | enfer         | enfers, hell, inferno, feu, fire                 |
+  | spectre       | spectres, spectral, specter                      |
+  | poison        | toxique, toxic                                   |
+  | cosmos        | cosmique, cosmic, galaxie, galaxy, espace, space |
+  | or            | gold, golden, doré, dorée                        |
+  | sakura        | cerisier, cherry, cherry blossom                 |
+  | aurore        | aura, aurora, aurores, aurore boréale            |
+  | ocean         | Océan, oceans, mer, sea                          |
+  | fantome       | Fantôme, fantomes, ghost                         |
+  | rouge         | rouges, red                                      |
+  | orange        | oranges                                          |
+  | jaune         | jaunes, yellow                                   |
+  | vert          | verte, verts, vertes, green                      |
+  | turquoise     | turquoises, cyan                                 |
+  | bleu          | bleue, bleus, bleues, blue                       |
+  | violet        | violette, violets, violettes, purple, mauve      |
+  | rose          | roses, pink                                      |
+  | blanc         | blanche, blancs, blanches, white                 |
+  | raptoru       | —                                                |
+  | (au hasard)   | aléatoire, random, hasard, au hasard, surprise   |
+
+- **Messages dans le chat** (`apps/core-api/src/channel-points/dragon-chat.ts`, file de messages existante
+  `cmd_steps`, la même que les refus Random Ban : **aucun déploiement du bot**) :
+  - couleur appliquée → aucun message ;
+  - couleur inconnue → « @pseudo, couleur invalide. Tes points ont été remboursés. » **seulement après** que Twitch a
+    accepté le remboursement (CANCELED) ;
+  - cooldown partagé → « @pseudo, la couleur du dragon vient de changer, prochain changement possible dans 3 min 20 s.
+    … » ; Studio absent ou action expirée → « … (Studio du streamer absent). … » ; overlay non connecté dans OBS ou
+    échec de Studio → « … (overlay du dragon non connecté dans OBS). … » ;
+  - la fin dit le vrai résultat : « Tes points ont été remboursés. » (Twitch a accepté), « Le remboursement automatique
+    a échoué : un modérateur va te rembourser. » (Twitch a refusé), « Remboursement non confirmé par Twitch : un
+    modérateur va vérifier. » (pas de réponse du bot), « Un modérateur peut te rembourser tes points. » (récompense
+    non créée par Raptoru) ;
+  - **une ligne par rachat** (clé `dragon:cp:<id du rachat>`) quel que soit le chemin (réception, compte rendu de
+    Studio répété, balayage, expiration, réponse de Twitch répétée, rachat redélivré) ; un test de Studio (simulation)
+    n'écrit rien dans le chat ; « exécution inconnue » (la couleur a pu changer) : ni remboursement ni message.
+  - Les messages partent seulement si la sortie chat réelle est active (comme Random Ban).
+- **Cooldown partagé modifiable depuis la fiche de la récompense** (Studio › Récompenses Twitch › Couleur Dragon :
+  « Cooldown partagé : 5 min » + « Modifier le cooldown… ») : c'est le réglage `dragon.cooldown_s` (route
+  `POST /api/module-settings`, le même que la page Dragon), partagé entre les rachats et les achats en Jetons de
+  l'extension. Le Core le relit à chaque achat et à chaque `viewer-state` (`cooldown_s`, `retry_after_ms`) :
+  l'extension l'affiche à sa prochaine lecture, sans redémarrage.
+- **Cooldown natif de Twitch : laissé coupé.** Le délai partagé du Core le remplace (un rachat refusé pour ce délai est
+  remboursé) ; régler aussi celui de Twitch bloquerait les viewers sans tenir compte des achats de l'extension.
