@@ -6,6 +6,7 @@ import {
 } from '../chatbox/relay.js';
 import type { ReservedWord } from '../commands/service.js';
 import type { Queryable } from '../db/db.js';
+import { activeSession } from '../stream/stream-sessions.js';
 import { HttpError, parse, type Route, STREAMED } from './server.js';
 
 // Chatbox Raptoru (docs/CHATBOX.md § 5.1): the bot's door (its chat events, bot secret) and Studio's (the relay's
@@ -13,6 +14,8 @@ import { HttpError, parse, type Route, STREAMED } from './server.js';
 // catch-all GET. In the Lab environment the same routes serve the Lab's Studio (its cockpit), fed by the simulator.
 
 export const CHATBOX_KEEPALIVE_MS = 25_000;
+/** How often Studio's stream checks which live is on air (« clear at a new live »). */
+export const CHATBOX_LIVE_CHECK_MS = 5_000;
 
 export function chatboxRoutes(o: {
   relay: ChatboxRelay;
@@ -74,8 +77,28 @@ export function chatboxRoutes(o: {
           'cache-control': 'no-store',
           connection: 'keep-alive',
         });
-        const send = (event: string, data: unknown) =>
-          r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        const send = (event: string, data: unknown) => {
+          if (!r.writableEnded)
+            r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+        // The live on air (the stream session the bot opened at stream.online): `live` at the start and at every
+        // change, so Studio clears its display once per new live. Older Studios ignore this event.
+        let liveKey: string | undefined;
+        const checkLive = async () => {
+          const s = await activeSession(o.db).catch(() => undefined);
+          if (s === undefined) return; // the database hesitates: said at the next check
+          const live = s
+            ? { streamId: s.streamId, startedAt: s.startedAt.toISOString() }
+            : null;
+          const key = JSON.stringify(live);
+          if (key === liveKey) return;
+          liveKey = key;
+          send('live', live);
+        };
+        // First (Studio applies its watermark to the replay that follows); the replay and the listener are then
+        // attached without any await between them (never an event lost).
+        await checkLive();
+        if (r.destroyed) return STREAMED; // Studio left meanwhile: nothing to attach
         // Studio says what it last saw: only the newer events, or a reset (another boot of this Core, or too old).
         const missed = o.relay.since(
           url.searchParams.get('boot') ?? '',
@@ -93,9 +116,14 @@ export function chatboxRoutes(o: {
           () => r.write(': ping\n\n'),
           CHATBOX_KEEPALIVE_MS,
         );
+        const liveCheck = setInterval(
+          () => void checkLive(),
+          CHATBOX_LIVE_CHECK_MS,
+        );
         r.on('close', () => {
           off();
           clearInterval(keepalive);
+          clearInterval(liveCheck);
         });
         return STREAMED;
       },

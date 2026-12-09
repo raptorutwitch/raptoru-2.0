@@ -102,6 +102,10 @@ interface State {
     lastEventAt: number | null;
     catalogError: string | null;
     pages: number;
+    clearedAt: number | null;
+    autoClear: boolean;
+    /** null: offline; absent: the Core has not said (no OBS source open yet, or an older Core). */
+    session?: { streamId: string; startedAt: string } | null;
   };
   commands: Command[];
 }
@@ -224,7 +228,11 @@ export function mountChatboxPage(root: HTMLElement) {
         ? `<span class="cbx-chip warn">Réparé : ${esc(st!.repaired.join(', '))}</span>`
         : ''
     }`;
-    pg.actions.innerHTML = pick(
+    // The real chat's two actions, for every OBS source at once (the demonstration is never touched).
+    const live = st!.live.linked
+      ? '<button type="button" class="d-btn sm ghost" data-live-refresh title="Recharge les sources OBS de la Chatbox et reprend le chat réel depuis le Core">Rafraîchir</button><button type="button" class="d-btn sm ghost" data-live-clear title="Retire les messages affichés ; ils ne reviennent pas, même si une source se recharge">Vider la Chatbox</button>'
+      : '';
+    pg.actions.innerHTML = `${live}${pick(
       'data-seg="tab"',
       [
         ['look', 'Apparence'],
@@ -232,7 +240,7 @@ export function mountChatboxPage(root: HTMLElement) {
         ['demo', 'Démonstration'],
       ],
       tab,
-    );
+    )}`;
   }
 
   // --- Appearance ------------------------------------------------------------------------------------------------------
@@ -543,6 +551,29 @@ export function mountChatboxPage(root: HTMLElement) {
     );
   }
 
+  /** « Vider automatiquement au démarrage d'un nouveau live » and what Studio knows of the live. */
+  function newLiveCard() {
+    const l = st!.live;
+    if (!l.linked) return '';
+    const when = (t: number) =>
+      new Date(t).toLocaleString('fr-FR', {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    const state =
+      l.session === undefined
+        ? 'Le Core n’a pas encore dit si un live est en cours (il le dit dès qu’une source OBS de la Chatbox est ouverte).'
+        : l.session
+          ? `Live en cours depuis ${when(Date.parse(l.session.startedAt))}.`
+          : 'Hors live.';
+    return `<section class="cbx-card cbx-wide"><h3>Nouveau live</h3>
+        <p class="cbx-hint">Vider la Chatbox retire seulement l’affichage : l’historique du chat (jeux, statistiques, modération) n’est jamais effacé.</p>
+        <label class="cbx-check">${sw(l.autoClear, 'data-auto-clear', 'Vider automatiquement au démarrage d’un nouveau live')} Vider automatiquement au démarrage d’un nouveau live</label>
+        <p class="cbx-hint">${esc(state)} ${l.clearedAt ? `Dernier vidage : ${esc(when(l.clearedAt))}.` : ''}</p>
+      </section>`;
+  }
+
   function paintVisibility() {
     const r = st!.rules;
     const fams = st!.catalogue;
@@ -551,6 +582,7 @@ export function mountChatboxPage(root: HTMLElement) {
     );
     return `<div class="cbx-vis">
       <p class="cbx-note">Ces réglages valent pour les trois chatbox et s’appliquent tout de suite. Masquer un message ici le retire seulement de la chatbox : <strong>rien n’est fait sur Twitch</strong> (ni ban, ni timeout, ni suppression).</p>
+      ${newLiveCard()}
       <section class="cbx-card cbx-wide"><h3>Commandes</h3>
         <p class="cbx-hint">Toutes les commandes connues du projet, par module. Les alias d’une commande suivent son réglage. <code>!!!!!</code> ou <code>!?!?</code> ne sont jamais des commandes.</p>
         <div class="cbx-line"><input class="cbx-input cbx-search" type="search" data-search placeholder="Chercher une commande (ex. tts, daily, rb)" value="${esc(search)}"></div>
@@ -728,7 +760,21 @@ export function mountChatboxPage(root: HTMLElement) {
         pg.body.querySelector<HTMLSelectElement>('[data-scenario]')!.value;
       await call('/demo', { scenario: sc });
     } else if (d.playClear !== undefined) await call('/demo', { clear: true });
-    else if (d.preset !== undefined) {
+    else if (d.liveClear !== undefined) {
+      if (
+        await call(
+          '/live/clear',
+          {},
+          'Chatbox vidée : les messages affichés ne reviendront pas.',
+        )
+      )
+        paint();
+    } else if (d.liveRefresh !== undefined) {
+      if (
+        await call('/live/refresh', {}, 'Sources OBS de la Chatbox rechargées.')
+      )
+        paint();
+    } else if (d.preset !== undefined) {
       if (
         dirty() &&
         !confirm('Remplacer les réglages non enregistrés par ce préset ?')
@@ -863,6 +909,14 @@ export function mountChatboxPage(root: HTMLElement) {
     if (i.dataset.explain !== undefined) {
       explain = i.checked;
       paint();
+    } else if (i.dataset.autoClear !== undefined) {
+      void call(
+        '/live/auto-clear',
+        { on: i.checked },
+        i.checked
+          ? 'La Chatbox se videra au début de chaque nouveau live.'
+          : 'Vidage automatique désactivé.',
+      ).then(() => paint()); // refused: the switch shows the saved value again
     } else if (i.dataset.rolebar !== undefined) {
       const base = st!.builtins.find((b) => b.id === prof().base)?.settings[
         profile

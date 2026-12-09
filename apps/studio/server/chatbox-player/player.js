@@ -480,6 +480,8 @@ function connect() {
     reset(lastHistory());
   });
   on('catalog', () => loadCatalog());
+  // Studio's « Rafraîchir »: the page starts again from scratch (a fresh stream, settings and catalogue).
+  on('reload', () => location.reload());
   on('history', (d) => {
     shown.clear();
     for (const m of d.messages) shown.set(m.id, m);

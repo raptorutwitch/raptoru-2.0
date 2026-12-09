@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   BUILTIN_PRESETS,
   type BuiltinPresetId,
@@ -23,6 +24,25 @@ import { DEFAULT_RULES, familyInfo, Rules } from './visibility.js';
 
 const STORE_VERSION = 1;
 
+/**
+ * The live chat's display (« Vider la Chatbox », docs/CHATBOX.md § 6.6): the pages never show a real message sent at
+ * or before `clearedAt` (the message's own time, the bot's clock), whatever replays it (a reloaded OBS source, a
+ * restarted Studio, the Core's snapshot). Display only: no chat history anywhere is deleted.
+ */
+export const LiveDisplay = z.strictObject({
+  clearedAt: z.number().int().min(0),
+  /** « Vider automatiquement au démarrage d'un nouveau live ». */
+  autoClear: z.boolean(),
+  /** The last live seen (its Twitch stream id): one automatic clear per live, never twice. */
+  stream: z.string().max(64).nullable(),
+});
+export type LiveDisplay = z.infer<typeof LiveDisplay>;
+const DEFAULT_LIVE_DISPLAY: LiveDisplay = {
+  clearedAt: 0,
+  autoClear: true,
+  stream: null,
+};
+
 export interface CustomPreset {
   id: string;
   name: string;
@@ -36,6 +56,7 @@ export interface ChatboxState {
   rules: Rules;
   /** Croupier families met at least once (id → first / last time): the catalogue lists them. */
   families: Record<string, { first: number; last: number }>;
+  display: LiveDisplay;
 }
 
 export class ChatboxError extends Error {
@@ -86,6 +107,7 @@ export function defaultState(): ChatboxState {
     placements: structuredClone(DEFAULT_PLACEMENTS),
     rules: structuredClone(DEFAULT_RULES),
     families: {},
+    display: { ...DEFAULT_LIVE_DISPLAY },
   };
 }
 
@@ -197,6 +219,11 @@ export class ChatboxStore {
         typeof f.last === 'number'
       )
         s.families[id] = { first: f.first, last: f.last };
+    }
+    if (raw.display !== undefined) {
+      const r = LiveDisplay.safeParse(raw.display);
+      if (r.success) s.display = r.data;
+      else this.repaired.push('affichage du chat réel');
     }
     this.s = s;
     if (this.repaired.length || raw.v !== STORE_VERSION) await this.save();
@@ -333,6 +360,35 @@ export class ChatboxStore {
     if (f && now - f.last < 60_000) return;
     this.s.families[family] = { first: f?.first ?? now, last: now };
     await this.save();
+  }
+
+  /** « Vider la Chatbox »: nothing sent at or before `at` is shown again (the mark never goes back). */
+  async clearDisplay(at: number) {
+    this.s.display.clearedAt = Math.max(
+      this.s.display.clearedAt,
+      Math.floor(at),
+    );
+    await this.save();
+  }
+
+  async setAutoClear(on: boolean) {
+    this.s.display.autoClear = on;
+    await this.save();
+  }
+
+  /**
+   * The live on air (from the Core): a live never seen before clears what was sent before its start, once, if the
+   * option is on. Off, the live is still noted (turning the option on mid-live waits for the next live). Returns true
+   * when the display was cleared.
+   */
+  async liveStarted(stream: string, startedAt: number) {
+    const d = this.s.display;
+    if (d.stream === stream || !Number.isFinite(startedAt)) return false;
+    d.stream = stream.slice(0, 64);
+    const clear = d.autoClear;
+    if (clear) d.clearedAt = Math.max(d.clearedAt, Math.floor(startedAt));
+    await this.save();
+    return clear;
   }
 
   /** The catalogue Studio shows: every family met, with its category and label. */
