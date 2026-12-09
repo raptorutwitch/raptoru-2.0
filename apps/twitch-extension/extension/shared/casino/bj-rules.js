@@ -1,5 +1,8 @@
 // Casino V1 — the blackjack's rules, for the SCREEN only (what a hand may do, a total): a copy of the validated
 // prototype (prototypes/casino-blackjack/src/rules.js). The Core (apps/core-api/src/casino/blackjack/) decides everything.
+// Since 09/12 (Antoni), as in the Core: split Aces may hit like any hand (no re-split, no double, a 21 is never a
+// blackjack), and the dealer no longer draws when no hand and no bank bet waits for its total. The notes below are the
+// prototype's, kept as they were.
 // Blackjack Raptoru — LES RÈGLES, sans affichage ni état de table (docs : README.md § Règles).
 // Ce fichier est le futur cœur du Core (à porter en TypeScript tel quel) : des fonctions pures, testées
 // (test/rules.test.mjs). Il ne tire aucun hasard : le sabot lui est donné.
@@ -77,7 +80,7 @@ export function actions(hand, { handsCount = 1, balance = Infinity } = {}) {
   const pair = two && valueOf(hand.cards[0]) === valueOf(hand.cards[1]);
   const aces = pair && valueOf(hand.cards[0]) === 1;
   return {
-    hit: !hand.splitAces,
+    hit: true,
     stand: true,
     double: two && !hand.splitAces && balance >= hand.stake,
     split: pair && handsCount < MAX_HANDS && !(aces && hand.fromSplit) && !hand.splitAces && balance >= hand.stake,
