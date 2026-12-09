@@ -565,7 +565,12 @@ export function createRenderer(canvas) {
       if (pass === 'cam') quad(s.cam, 2);
       if (pass === 'front') {
         const R = DA.frameRadius;
-        const g = Math.ceil(0.3 * R) + 64; // the frame's glow reach
+        // The frame's glow reach: as far as webcamFrame draws it (its line 0.3 × radius out of the webcam, its light up
+        // to 15 × diffusion + thickness beyond). Shorter, the quad cut the light at 68 px: a faint rectangle on dark.
+        const g =
+          Math.ceil(0.3 * R) +
+          Math.ceil(15 * DA.frameDiffusion + s.frame.thickness) +
+          1;
         const fr = s.frame.on
           ? [s.cam[0] - g, s.cam[1] - g, s.cam[2] + 2 * g, s.cam[3] + 2 * g]
           : null;
