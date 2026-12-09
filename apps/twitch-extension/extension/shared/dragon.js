@@ -1,11 +1,12 @@
 // Dragon — the viewers' colours (Core module `dragon`, docs/DRAGON_OVERLAY.md § 11). The viewer composes a combination
 // (the dragon's two colours, its line and halo, the webcam frame's two colours, solid or animated gradient) on a
 // preview drawn by the real engine, then applies it to the stream's overlay for Jetons. ONE cooldown for the whole
-// channel: the time left comes from the server. Sliders, not <input type="color">: the Twitch mobile app's web view
-// does not always open the system's colour dialog.
+// channel: the time left comes from the server. A colour wheel (dragon-wheel.js), not <input type="color">: the Twitch
+// mobile app's web view does not always open the system's colour dialog.
 
 import { registerViewerModule } from './module-registry.js';
 import { createPurchaseButton } from './purchase.js';
+import { createDragonWheel, hexHsv, hsvHex } from './dragon-wheel.js';
 
 export const DEFAULT_PALETTE = {
   color1: '#7dede3',
@@ -24,28 +25,6 @@ const SLOTS = [
   ['frame2', 'Cadre 2'],
 ];
 
-const hex2 = (v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0');
-/** Pure: hue 0–360, saturation and lightness 0–100 → `#rrggbb`. */
-export function hslHex(h, s, l) {
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const f = (n) => {
-    const k = (n + h / 30) % 12;
-    return (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255;
-  };
-  return `#${hex2(f(0))}${hex2(f(8))}${hex2(f(4))}`;
-}
-/** Pure: `#rrggbb` → `[h, s, l]` (whole numbers). */
-export function hexHsl(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const d = max - min;
-  let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
-  return [Math.round((h * 60 + 360) % 360), Math.round(s * 100), Math.round(l * 100)];
-}
 /** Pure: `mm:ss` left of the shared cooldown. */
 export function cooldownText(ms) {
   const s = Math.ceil(ms / 1000);
@@ -63,22 +42,29 @@ export function cleanPalette(p) {
 export function createDragonView({ document, client, module }) {
   const node = document.createElement('section');
   node.className = 'rp-module rp-dragon';
-  node.innerHTML = `<link rel="stylesheet" href="modules/dragon/dragon.css">
+  node.innerHTML = `<link rel="stylesheet" href="modules/dragon/dragon.css"><div class="rp-dragon__body">
     <div class="rp-dragon__stage"><canvas width="640" height="360" data-slot="canvas"></canvas><p class="rp-dragon__wait" data-slot="wait">Aperçu en préparation…</p></div>
     <div class="rp-dragon__slots" data-slot="slots" role="tablist" aria-label="Couleur à régler"></div>
-    <div class="rp-dragon__sliders">
-      <label><span>Teinte</span><input type="range" min="0" max="359" step="1" data-hsl="0" aria-label="Teinte"></label>
-      <label><span>Saturation</span><input type="range" min="0" max="100" step="1" data-hsl="1" aria-label="Saturation"></label>
-      <label><span>Luminosité</span><input type="range" min="5" max="100" step="1" data-hsl="2" aria-label="Luminosité"></label>
-    </div>
-    <div class="rp-dragon__modes">
+    <div class="rp-dragon__modes" data-slot="modes">
       <label><input type="checkbox" data-mode="mode"><span>Dragon en dégradé animé</span></label>
       <label><input type="checkbox" data-mode="frameMode"><span>Cadre en dégradé animé</span></label>
     </div>
     <div class="rp-dragon__actions"><button type="button" class="rp-dragon__reset" data-slot="reset">Réinitialiser</button><div data-slot="buy"></div></div>
     <p class="rp-feedback" data-slot="cool" role="status"></p>
-    <p class="rp-feedback" data-slot="msg" role="status"></p>`;
+    <p class="rp-feedback" data-slot="msg" role="status"></p></div>`;
   const $ = (s) => node.querySelector(`[data-slot="${s}"]`);
+  // The wheel edits the selected colour; the solid / gradient switches sit beside it.
+  const wheel = createDragonWheel({
+    document,
+    onInput: (hsv) => {
+      palette = { ...palette, [active]: hsvHex(...hsv) };
+      touched = true;
+      const dot = node.querySelector(`[data-color="${active}"] i`);
+      if (dot) dot.style.background = palette[active];
+    },
+  });
+  $('modes').before(wheel.node);
+  wheel.node.append($('modes'));
   let base = { ...DEFAULT_PALETTE }; // what « Réinitialiser » goes back to: the last combination applied on stream
   let palette = { ...base };
   let touched = false;
@@ -99,10 +85,7 @@ export function createDragonView({ document, client, module }) {
           `<button type="button" role="tab" aria-selected="${k === active}" class="rp-dragon__slot${k === active ? ' is-on' : ''}" data-color="${k}"><i style="background:${palette[k]}"></i><span>${label}</span></button>`,
       )
       .join('');
-    const hsl = hexHsl(palette[active]);
-    node.querySelectorAll('[data-hsl]').forEach((el) => {
-      el.value = String(hsl[Number(el.dataset.hsl)]);
-    });
+    wheel.set(hexHsv(palette[active]));
     node.querySelectorAll('[data-mode]').forEach((el) => {
       el.checked = palette[el.dataset.mode] === 'gradient';
     });
@@ -191,13 +174,7 @@ export function createDragonView({ document, client, module }) {
   });
   node.addEventListener('input', (e) => {
     const el = e.target;
-    if (el.dataset?.hsl !== undefined) {
-      const v = [...node.querySelectorAll('[data-hsl]')].map((x) => Number(x.value));
-      palette = { ...palette, [active]: hslHex(v[0], v[1], v[2]) };
-      touched = true;
-      const dot = node.querySelector(`[data-color="${active}"] i`);
-      if (dot) dot.style.background = palette[active];
-    } else if (el.dataset?.mode) {
+    if (el.dataset?.mode) {
       palette = { ...palette, [el.dataset.mode]: el.checked ? 'gradient' : 'solid' };
       touched = true;
       if (!el.checked && active === (el.dataset.mode === 'mode' ? 'color2' : 'frame2'))
