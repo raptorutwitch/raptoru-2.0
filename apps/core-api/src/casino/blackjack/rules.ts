@@ -1,11 +1,14 @@
-// Blackjack (docs/CASINO.md § 12) — THE RULES, pure functions, ported unchanged from the validated prototype
-// (prototypes/casino-blackjack/src/rules.js, tests test/casino-blackjack-rules.test.ts):
+// Blackjack (docs/CASINO.md § 12) — THE RULES, pure functions, ported from the validated prototype
+// (prototypes/casino-blackjack/src/rules.js; parity test in test/casino-blackjack.test.ts). Two rules differ from it
+// since 09/12 (Antoni): split Aces are played like any hand, and the dealer stops when nobody is left to beat:
 //   - 8 decks (416 cards), reshuffled between two rounds once the cut card (25 %, 104th card) has passed;
 //   - Ace 1 or 11, faces 10; a natural = 2 cards, 21, never on a split hand;
 //   - the dealer draws to 16 and stands on every 17, soft included (S17); it peeks (Ace or 10 up) before any decision;
-//     it ALWAYS completes its hand, so the bank bets always resolve;
+//     it completes its hand whenever a live hand or a bank bet waits for its total (engine.ts dealerNeeded): the bank
+//     bets always resolve on a complete dealer hand;
 //   - blackjack 3:2, win 1:1, push = stake back; dealer bust: every live hand wins, a busted hand stays lost;
-//   - double on the first two cards (after a split too, not on split Aces); split up to 4 hands, split Aces one card;
+//   - double on the first two cards (after a split too, not on split Aces); split up to 4 hands; split Aces: as many
+//     hits as wanted on each hand, no re-split, no double, and Ace + 10 is a plain 21 (never a natural);
 //   - insurance only on an Ace up: at most half the main stake, paid 2:1 if the dealer has blackjack; even money for a
 //     natural against an Ace. No surrender.
 
@@ -101,7 +104,7 @@ export function actions(
   const pair = two && valueOf(hand.cards[0]!) === valueOf(hand.cards[1]!);
   const aces = pair && valueOf(hand.cards[0]!) === 1;
   return {
-    hit: !hand.splitAces,
+    hit: true,
     stand: true,
     double: two && !hand.splitAces && balance >= hand.stake,
     split:

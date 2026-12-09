@@ -565,7 +565,6 @@ function nextTurn(t: TableState, ctx: Ctx, i: number, h: number) {
       if (hand.cards.length === 1) {
         // A split hand gets its second card when it becomes active.
         hand.cards.push(draw(t.shoe));
-        if (hand.splitAces) hand.done = true;
         emit(t, 'card', { seat: i, hand: h, auto: true });
         return schedule(t, ctx.now + ctx.T.cardMs, 'nextTurn', [i, h]);
       }
@@ -700,14 +699,25 @@ function doAction(
   hand.splitAces = aces;
   s.hands.splice(h + 1, 0, other);
   hand.cards.push(draw(t.shoe));
-  if (aces) hand.done = true;
   emit(t, 'split', { seat: i, hand: h });
   t.turn = null;
   schedule(t, ctx.now + ctx.T.cardMs * 2, 'nextTurn', [i, h]);
   return { ok: true };
 }
 
-// --- The dealer: it ALWAYS completes its hand (the bank bets always resolve) -------------------------------------------
+// --- The dealer: it completes its hand whenever someone waits for its total -------------------------------------------
+/** Does anything still depend on the dealer's final total? A bank bet always does. A hand does not once it is bust or
+ * a natural (even money included): the peek is over, the dealer cannot have a blackjack any more. When nothing does,
+ * the dealer shows its hole card and draws no card (the same reveal → settle as a dealer standing on its two cards). */
+export function dealerNeeded(t: TableState) {
+  return playing(t).some(
+    ([s]) =>
+      Object.keys(s.bet?.side ?? {}).length > 0 ||
+      s.hands.some(
+        (h) => total(h.cards).total <= 21 && !isNatural(h.cards, h.fromSplit),
+      ),
+  );
+}
 function dealerPlays(t: TableState, ctx: Ctx) {
   t.turn = null;
   t.phase = 'dealer';
@@ -715,7 +725,7 @@ function dealerPlays(t: TableState, ctx: Ctx) {
   schedule(t, ctx.now + ctx.T.revealMs, 'dealerStep');
 }
 function dealerStep(t: TableState, ctx: Ctx) {
-  if (dealerHits(t.dealer)) {
+  if (dealerHits(t.dealer) && dealerNeeded(t)) {
     t.dealer.push(draw(t.shoe));
     emit(t, 'dealer_card');
     return schedule(t, ctx.now + ctx.T.dealerCardMs, 'dealerStep');
