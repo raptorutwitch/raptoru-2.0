@@ -8,6 +8,10 @@
 // Anti-spam (Antoni's mandate of 22/11): a bucket of REACTION_BURST tokens per viewer, one more every REACTION_REFILL_MS —
 // a burst of 5, then one every 2 s, never more than 5 saved up. A refusal costs nothing (429 react_rate, retry_in_ms)
 // and is never stored. The extension mirrors the same bucket for an immediate answer; this one decides.
+// Spectators (mandate of 09/12): a viewer watching a table sends the same ids under the same checks and the SAME bucket
+// (one per viewer, seated or not). Theirs have no seat (-1) and carry the sender's pseudo; a screen receives them in a
+// list of their own (`watch`), so a screen that does not know them never sees an unknown seat. Kept apart from the
+// players' (WATCH_KEEP_N): a crowd of spectators never pushes a player's reaction out of the table's list.
 import { CasinoError } from '../errors.js';
 
 /**
@@ -47,6 +51,9 @@ export const SUB_REACTION_IDS = [
 ] as const;
 export const REACTION_KEEP_MS = 10_000;
 export const REACTION_KEEP_N = 32;
+/** The spectators' reactions a table keeps (the screen shows fewer at once: bj-watch-reactions.js). */
+export const WATCH_KEEP_N = 12;
+export const WATCH_NAME_MAX = 25;
 export const REACTION_BURST = 5;
 export const REACTION_REFILL_MS = 2_000;
 
@@ -55,6 +62,8 @@ export interface Reaction {
   seat: number;
   r: string;
   at: number;
+  /** A spectator's reaction only (seat -1): the sender's pseudo. */
+  name?: string;
 }
 
 export const isSubReactionId = (r: unknown): boolean =>
@@ -68,8 +77,18 @@ export class TableReactions {
   private readonly users = new Map<string, { tokens: number; at: number }>();
   private last = 0;
 
-  /** A reaction from `user` at `seat`: its number. Too fast → 429 react_rate (retry_in_ms). */
-  push(tableId: string, user: string, seat: number, r: string, now: number) {
+  /**
+   * A reaction from `user` at `seat` (-1 with `name`: a spectator): its number. Too fast → 429 react_rate
+   * (retry_in_ms).
+   */
+  push(
+    tableId: string,
+    user: string,
+    seat: number,
+    r: string,
+    now: number,
+    name?: string,
+  ) {
     const b = this.users.get(user) ?? { tokens: REACTION_BURST, at: now };
     b.tokens = Math.min(
       REACTION_BURST,
@@ -87,27 +106,58 @@ export class TableReactions {
     const list = (this.tables.get(tableId) ?? []).filter(
       (x) => now - x.at < REACTION_KEEP_MS,
     );
-    list.push({ n, seat, r, at: now });
-    this.tables.set(tableId, list.slice(-REACTION_KEEP_N));
+    list.push(
+      seat < 0
+        ? {
+            n,
+            seat: -1,
+            r,
+            at: now,
+            name: (name ?? '').slice(0, WATCH_NAME_MAX),
+          }
+        : { n, seat, r, at: now },
+    );
+    // Each kind has its own cap; the order (by number) is kept.
+    const keep = new Set([
+      ...list.filter((x) => x.seat >= 0).slice(-REACTION_KEEP_N),
+      ...list.filter((x) => x.seat < 0).slice(-WATCH_KEEP_N),
+    ]);
+    this.tables.set(
+      tableId,
+      list.filter((x) => keep.has(x)),
+    );
     return n;
   }
   /** The table's latest reaction number (0: none since this Core started). */
   seq(tableId: string) {
     return this.tables.get(tableId)?.at(-1)?.n ?? 0;
   }
-  /** What a screen receives: the recent reactions, their age (the screen never replays an old one). */
+  /**
+   * What a screen receives: the recent reactions, their age (the screen never replays an old one). `list`: the seated
+   * players' only, as before; `watch`: the spectators', with the sender's pseudo.
+   */
   view(tableId: string, now: number) {
     const list = (this.tables.get(tableId) ?? []).filter(
       (x) => now - x.at < REACTION_KEEP_MS,
     );
     return {
       seq: this.seq(tableId),
-      list: list.map((x) => ({
-        n: x.n,
-        seat: x.seat,
-        r: x.r,
-        age_ms: now - x.at,
-      })),
+      list: list
+        .filter((x) => x.seat >= 0)
+        .map((x) => ({
+          n: x.n,
+          seat: x.seat,
+          r: x.r,
+          age_ms: now - x.at,
+        })),
+      watch: list
+        .filter((x) => x.seat < 0)
+        .map((x) => ({
+          n: x.n,
+          r: x.r,
+          name: x.name ?? '',
+          age_ms: now - x.at,
+        })),
     };
   }
   /** A closed table. */

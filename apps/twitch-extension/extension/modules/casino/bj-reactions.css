@@ -62,3 +62,17 @@
 .rx-edge__img, .rx-edge .glyph { width: 24px; height: 24px; object-fit: contain; font-size: 18px; }
 @keyframes rxedge { from { opacity: 0; } }
 @media (pointer: coarse) { .rx-edge { height: 42px; padding: 0 9px; } .rx-edge__img, .rx-edge .glyph { width: 28px; height: 28px; } }
+
+/* Les émotes des spectateurs (bj-watch-reactions.js, docs/CASINO.md § 18.10) : une petite bulle (émote + pseudo) posée
+   un court instant à un endroit libre du tapis, sous les cartes en vol et les onglets ; elle ne capte jamais le toucher.
+   Sa place est calculée (jamais sur une zone du jeu) ; ici seulement son allure et son apparition. */
+.wrxl { position: absolute; inset: 0; z-index: 24; pointer-events: none; overflow: hidden; }
+.wrx-rule { position: absolute; left: 0; top: 0; width: 100px; height: 0; visibility: hidden; }
+.wrx { position: absolute; display: flex; align-items: center; gap: 4px; max-width: 132px; height: 26px; padding: 0 8px 0 3px; border-radius: 13px; background: rgba(20, 12, 32, 0.86); box-shadow: 0 0 0 1px rgba(205, 185, 255, 0.3), 0 3px 8px rgba(0, 0, 0, 0.45); animation: wrx 2.8s ease-out both; will-change: transform, opacity; }
+.wrx__img, .wrx .glyph { flex: none; width: 22px; height: 22px; object-fit: contain; font-size: 17px; }
+.wrx__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 10px/1 var(--font); color: #efe6ff; }
+@keyframes wrx { 0% { opacity: 0; transform: translateY(5px) scale(0.86); } 9% { opacity: 1; transform: translateY(0) scale(1.04); } 14% { transform: scale(1); } 78% { opacity: 1; transform: translateY(-3px); } 100% { opacity: 0; transform: translateY(-8px); } }
+/* Un tapis étroit (panneau, téléphone, vidéo réduite) : une bulle plus courte. */
+@container bj (max-width: 480px) { .wrx { max-width: 104px; height: 24px; } .wrx__img, .wrx .glyph { width: 20px; height: 20px; } .wrx__n { font-size: 9.5px; } }
+@media (prefers-reduced-motion: reduce) { .wrx { animation-name: wrx-fade; } }
+@keyframes wrx-fade { 0%, 100% { opacity: 0; } 10%, 80% { opacity: 1; } }

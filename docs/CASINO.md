@@ -1001,8 +1001,8 @@ Deux livraisons séparées :
   commence déjà à monter ; la montée est continue (aucun arrêt, aucune accélération brutale), dérive un peu à gauche ou
   à droite et s'efface pendant la fin de sa montée (≈ 3 s), avant d'atteindre le centre de la table. Plusieurs émotes coexistent (un petit nuage, 6 au plus par place),
   chacune sa trajectoire et sa durée. Les GIF et WebP animés gardent leur animation ; mouvement réduit : un fondu sur
-  place. Les spectateurs ne réagissent pas eux-mêmes en
-  V1 (pas de place où l'afficher, moins de bruit). Rien ne capte le toucher ni ne masque durablement cartes, scores
+  place. Les spectateurs réagissent aussi depuis le 09/12 (§ 18.10) : leur émote n'a pas de place, elle apparaît dans
+  une petite bulle avec leur pseudo, à l'écart du jeu. Rien ne capte le toucher ni ne masque durablement cartes, scores
   ou boutons.
 - **Téléphone, carrousel** : une réaction d'un joueur hors écran affiche un repère sur le bord (‹ émote, ou émote ›) ;
   le toucher fait défiler jusqu'à sa place. Jamais de défilement automatique.
@@ -1110,6 +1110,48 @@ Deux livraisons séparées :
 age_ms }] }`.
 - `POST /casino/bj/react { r }` → `{ ok, n }`, ou 400 `bad_reaction`, 409 `not_seated` / `reactions_off` /
   `viewer_blocked`, 429 `react_rate` (`retry_in_ms`).
+
+### 18.10 Émotes des spectateurs (mandat du 09/12 ; Core `reactions.ts`, extension `bj-watch-reactions.js`)
+
+État au 09/12 : **développé, testé automatiquement, non validé par Antoni** (aucun essai manuel).
+
+- **Qui** : un viewer **identifié** qui regarde une table sans y être assis (œil du salon, « Parties en direct », ou
+  assis à une autre table). Le bouton « Réagir » apparaît dans sa barre « Spectateur » ; la bulle de choix est celle des
+  joueurs (10 classiques, page des abonnés pour un abonné, masquage pour soi). Un spectateur anonyme voit les émotes,
+  sans bouton.
+- **Mêmes droits que les joueurs, décidés par le Core** : identifiants `r…` / `s…` seulement ; émotes d'abonnés
+  vérifiées à chaque envoi sur l'identité vérifiée (`sub_only`, `sub_unknown`, jamais sur la parole de l'écran) ; viewer
+  bloqué par la modération refusé ; pseudo = celui de l'identité vérifiée (25 caractères au plus), jamais un texte
+  envoyé par l'écran ; aucun Jeton, rien en base.
+- **Rythme** : le **même réservoir** que les joueurs, un par viewer, assis ou non (5 d'affilée, puis 1 toutes les 2 s ;
+  `react_rate`). Le Core garde au plus 12 émotes de spectateurs par table (10 s), à part des 32 des joueurs : une foule
+  de spectateurs ne chasse jamais la réaction d'un joueur.
+- **Affichage** (`bj-watch-reactions.js`) : une petite bulle (émote + pseudo) ≈ 2,8 s, légère apparition, petite montée,
+  fondu ; mouvement réduit : un fondu. Sa place est tirée au hasard parmi les endroits **libres** du tapis, les plus
+  éloignés du centre d'abord (coins, bords) : jamais sur la banque, les cartes, les scores, les paris sur le score de
+  la banque, la consigne du centre, les places, le sabot, les onglets, l'historique ouvert ni une autre bulle (marge de
+  8 à 16 px) ; la barre d'actions est hors du tapis. **Aucune place libre : l'émote n'est pas affichée.** Elle ne capte
+  jamais le toucher et passe sous les cartes en vol, les onglets et la bulle de choix.
+- **Plafond** : 4 bulles à la fois (2 sur un tapis de moins de 480 px : panneau, téléphone), 1 par spectateur ; le
+  surplus n'est pas affiché (jamais mis en attente). Rien n'est rejoué à l'ouverture ni à la reconnexion (3,5 s).
+- **PC → mobile** : adapté — même code, place calculée sur la disposition réelle (carrousel, zoom du composant vidéo
+  compris), bulle plus courte et plafond de 2 sous 480 px.
+- **Arrêt** : `casino.bj_watch_reactions` (1 par défaut ; Studio › Casino à la prochaine version de Studio, sinon l'API
+  des réglages) coupe les seuls spectateurs ; `casino.bj_reactions` à 0 coupe tout. Aucune migration.
+- **Contrat (additif)** : `POST /casino/bj/react { r, table_id }` — `table_id` : la table regardée ; assis à cette table
+  ou sans `table_id` : réaction de joueur, comme avant (`not_seated` pour un spectateur sans `table_id`). Refus en plus :
+  400 `invalid_table`, 404 `no_table`. `GET /casino/bj/state` → `reactions` reçoit `watch_on`, `watch_can` (ce viewer
+  peut envoyer ici) et `watch: [{ n, r, name, age_ms }]` ; `list` ne contient toujours que les joueurs ; `seq` couvre
+  les deux (le long-poll répond aussi pour une émote de spectateur).
+- **Versions mêlées** : une extension d'avant le 09/12 ne lit ni `watch` ni `watch_on` — elle n'affiche rien de plus,
+  son bouton reste réservé aux joueurs assis, son long-poll est seulement réveillé un peu plus souvent ; la nouvelle
+  extension face à un Core d'avant n'affiche ni bouton ni bulle pour les spectateurs.
+- **Tests** : `casino-blackjack-lobby.test.ts` (droits, abonnés, blocage, rythme, plafond du Core, long-poll),
+  `casino-ext-blackjack.test.ts` (seuls `r` et `table_id` passent, anonyme refusé), `bj-watch-reactions.test.js`
+  (plafond d'affichage, place libre, ancien écran), `node test/responsive/bj-watch-reactions.mjs` (navigateur sans
+  fenêtre, 11 tailles PC et téléphone × 6 états : aucune bulle sur une zone protégée).
+- **Reste à faire** : le simulateur du banc (`casino-demo/local-core.js`) n'envoie pas encore d'émotes de spectateurs ;
+  validation manuelle d'Antoni (PC et téléphone réels).
 
 ### 18.9 Dernière passe du 22/11
 
