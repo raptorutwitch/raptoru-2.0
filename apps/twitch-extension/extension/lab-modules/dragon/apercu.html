@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- LAB ONLY — aperçu du module Dragon : la vraie extension (shell v2, mode démo) dans ses tailles réelles, côte à côte,
+     sur un faux Core local (module.js). Servie par test/responsive/server.mjs (« Dragon Extension Apercu.cmd ») ;
+     jamais embarquée dans un paquet. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aperçu Dragon (extension)</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d12; --card: #161a22; --line: rgba(160, 190, 255, .16); --ink: #eef2fa; --muted: #a3acbd; --acc: #6d4fd8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at 8% 0, rgba(109, 79, 216, .3), transparent 40%), var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); background: rgba(11, 13, 18, .93); backdrop-filter: blur(8px); }
+    h1 { margin: 0; font-size: 16px; }
+    h1 small { color: var(--muted); font-weight: 500; }
+    .ctl { display: flex; align-items: center; gap: 6px; }
+    .ctl > span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    .seg { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; }
+    .seg button, .act { padding: 5px 11px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--acc); color: #fff; }
+    .act { border: 1px solid var(--line); color: var(--ink); }
+    h2 { margin: 18px 18px 0; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    main { display: flex; flex-wrap: wrap; gap: 22px; padding: 12px 18px 18px; align-items: flex-start; }
+    figure { margin: 0; display: grid; gap: 6px; }
+    figcaption { color: var(--muted); font-size: 12px; }
+    figcaption b { color: var(--ink); }
+    iframe { display: block; border: 1px solid var(--line); border-radius: 14px; background: #000; }
+    .note { padding: 0 18px 18px; color: var(--muted); font-size: 12px; max-width: 1000px; }
+  </style>
+  <script type="module" src="apercu.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Dragon <small>· le vrai module de l'extension, faux Core local</small></h1>
+    <div class="ctl"><span>Stream</span><div class="seg" data-k="dgLive"><button data-v="1">En live</button><button data-v="0">Hors live</button></div></div>
+    <div class="ctl"><span>Aperçu</span><div class="seg" data-k="dgKit"><button data-v="1">Ton dragon</button><button data-v="0">Kit absent</button></div></div>
+    <div class="ctl"><span>Délai partagé</span><button class="act" data-cool="300">Lancer (5:00)</button><button class="act" data-cool="20">Presque fini (0:20)</button><button class="act" data-cool="0">Remettre à zéro</button></div>
+  </header>
+  <h2>PC</h2>
+  <main data-group="pc"></main>
+  <h2>Mobile (appli Twitch)</h2>
+  <main data-group="mobile"></main>
+  <p class="note">Chaque cadre est la vraie extension (shell v2, mode démo) à la taille que Twitch lui donne, ouverte sur le module Dragon. L'aperçu est ton vrai dragon (la première image de l'Idle, le kit que Studio envoie au Core), dessiné par le moteur de la source OBS autour d'une webcam fictive. Change une couleur : l'aperçu suit en direct. « Appliquer au dragon » (deux appuis) lance le délai de 5 min pour tous les cadres, comme sur la chaîne ; rien n'est débité, rien n'est envoyé. Aucun appel au Core, à Twitch, à OBS ni au Studio installé. Le cadre iPhone est une simulation (taille, toucher), pas Safari.</p>
+</body>
+</html>

@@ -14,6 +14,10 @@ if (RUNTIME.labModules === true && labAsked === '1') {
 if (RUNTIME.labModules === true && labAsked === 'interactions') {
   await import('../lab-modules/interactions/module.js').catch(() => {});
 }
+// Aperçu du module Dragon sur un faux Core local (lab-modules/dragon) : ?labModules=dragon.
+if (RUNTIME.labModules === true && labAsked === 'dragon') {
+  await import('../lab-modules/dragon/module.js').catch(() => {});
+}
 
 const layout = startLayout();
 startViewer({ surface: layout.surface });
