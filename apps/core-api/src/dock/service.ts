@@ -123,6 +123,23 @@ const CHAOS_SOURCE = `         union all
          from chaos_requests c where c.channel_id = $1 and c.created_at >= $2
 `;
 
+/**
+ * Dragon (docs/DRAGON_OVERLAY.md): a colour change bought from the extension, ONLY once Studio applied it (`done`):
+ * never a refused, waiting or failed request, never a moderator's free replay (`rejouer`). The redemption of the
+ * channel-point reward is already its own row (pointsChanges). Shown as « Pseudo · Couleur Dragon »: the dock page
+ * (Studio 0.1.51) has no Dragon family, so the line is drawn as a reward of that title (one stable id, hideable alone).
+ */
+const DRAGON_SOURCE = `         union all
+         select 'ix:dragon:' || d.activity_id, 'dragon', d.created_at, d.viewer_id, d.viewer_name, 'completed',
+           null, null, null, null, 'completed'
+         from module_activity d where d.channel_id = $1 and d.module_id = 'dragon' and d.action = 'appliquer'
+           and d.status = 'done' and d.created_at >= $2
+`;
+export const DOCK_DRAGON_REWARD = {
+  id: 'raptoru:dragon-extension',
+  title: 'Couleur Dragon',
+};
+
 export class DockActivityService {
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly loops = new Map<
@@ -407,6 +424,7 @@ export class DockActivityService {
       ? HALLOWEEN_SOURCE
       : '';
     const chaos = (await this.has(q, 'chaos_requests')) ? CHAOS_SOURCE : '';
+    const dragon = (await this.has(q, 'module_activity')) ? DRAGON_SOURCE : '';
     const rows = await q.query<{
       key: string;
       type: string;
@@ -463,7 +481,7 @@ export class DockActivityService {
            jsonb_build_object('artists', m.track->'artists', 'price', m.price_tokens, 'reason', m.reason),
            concat_ws('|', m.state, coalesce(m.refund_status, '-'), coalesce(m.track->>'id', '-'))
          from spotify_requests m where m.channel_id = $1 and m.source = 'extension' and m.received_at >= $2
-${halloween}${chaos}       )
+${halloween}${chaos}${dragon}       )
        select src.key, src.type, src.created_at, src.viewer_id, src.viewer_name, src.status, src.refund_status,
          src.review_status, src.detail, src.extra, av.url as avatar,
          concat_ws('|', src.version, coalesce(av.url, '-')) as version
@@ -542,6 +560,20 @@ ${halloween}${chaos}       )
                           price: typeof x.price === 'number' ? x.price : null,
                         }
                       : { actor };
+      if (r.type === 'dragon')
+        return {
+          activity_key: r.key,
+          kind: 'interaction',
+          type: 'reward',
+          occurred_at: new Date(r.created_at),
+          data: {
+            actor,
+            reward: { ...DOCK_DRAGON_REWARD },
+            origin: 'extension',
+          },
+          state: { status: r.status, refund_status: null },
+          version: r.version,
+        };
       return {
         activity_key: r.key,
         kind: 'interaction',
