@@ -517,7 +517,47 @@ export const confirmBox = (o: {
     d.querySelector<HTMLElement>('[data-no]')!.onclick = () => end(false);
   });
 
-/** Un nombre à saisir (Electron n'a pas de window.prompt) : la valeur entière choisie, ou null. */
+/**
+ * Une valeur à saisir dans une fenêtre de Studio (Electron n'a pas de window.prompt) : Entrée valide, Échap annule.
+ * `parse` : la valeur acceptée, ou null (le champ garde la main).
+ */
+function askBox<T>(
+  o: { title: string; body?: string; label: string; yes: string },
+  input: string,
+  parse: (v: string) => T | null,
+) {
+  return new Promise<T | null>((res) => {
+    const d = dlg(
+      'd-dlg',
+      `<div class="d-dlg__b"><h2>${esc(o.title)}</h2>${o.body ? `<p>${esc(o.body)}</p>` : ''}<label class="d-dlg__r"><span>${esc(o.label)}</span>${input}</label></div><div class="d-dlg__a"><button type="button" class="d-btn ghost" data-no>Annuler</button><button type="button" class="d-btn pri" data-yes>${esc(o.yes)}</button></div>`,
+    );
+    const end = (v: T | null) => {
+      closeDlg(d);
+      res(v);
+    };
+    const field = d.querySelector<HTMLInputElement>('[data-n]')!;
+    const ok = () => {
+      const v = parse(field.value);
+      if (v === null) field.focus();
+      else end(v);
+    };
+    d.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      end(null);
+    });
+    field.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      ok();
+    });
+    d.querySelector<HTMLElement>('[data-yes]')!.onclick = ok;
+    d.querySelector<HTMLElement>('[data-no]')!.onclick = () => end(null);
+    field.focus();
+    field.select();
+  });
+}
+
+/** Un nombre entier à saisir, entre ses bornes : la valeur choisie, ou null. */
 export const numberBox = (o: {
   title: string;
   body: string;
@@ -527,31 +567,31 @@ export const numberBox = (o: {
   max: number;
   yes: string;
 }) =>
-  new Promise<number | null>((res) => {
-    const d = dlg(
-      'd-dlg',
-      `<div class="d-dlg__b"><h2>${esc(o.title)}</h2><p>${esc(o.body)}</p><label class="d-dlg__r"><span>${esc(o.label)}</span><input class="d-in" type="number" data-n min="${o.min}" max="${o.max}" step="1" value="${o.value ?? ''}"></label></div><div class="d-dlg__a"><button type="button" class="d-btn ghost" data-no>Annuler</button><button type="button" class="d-btn pri" data-yes>${esc(o.yes)}</button></div>`,
-    );
-    const end = (v: number | null) => {
-      closeDlg(d);
-      res(v);
-    };
-    const input = d.querySelector<HTMLInputElement>('[data-n]')!;
-    d.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      end(null);
-    });
-    d.querySelector<HTMLElement>('[data-yes]')!.onclick = () => {
-      const n = Number(input.value);
-      if (!Number.isInteger(n) || n < o.min || n > o.max) {
-        input.focus();
-        return;
-      }
-      end(n);
-    };
-    d.querySelector<HTMLElement>('[data-no]')!.onclick = () => end(null);
-    input.focus();
-  });
+  askBox(
+    o,
+    `<input class="d-in" type="number" data-n min="${o.min}" max="${o.max}" step="1" value="${o.value ?? ''}">`,
+    (v) => {
+      const n = Number(v);
+      return v.trim() && Number.isInteger(n) && n >= o.min && n <= o.max
+        ? n
+        : null;
+    },
+  );
+
+/** Un texte à saisir (un nom, un motif) : le texte sans espaces autour, ou null ; vide refusé. */
+export const textBox = (o: {
+  title: string;
+  body?: string;
+  label: string;
+  value?: string;
+  maxLength?: number;
+  yes: string;
+}) =>
+  askBox(
+    o,
+    `<input class="d-in" type="text" data-n${o.maxLength ? ` maxlength="${o.maxLength}"` : ''} value="${esc(o.value ?? '')}">`,
+    (v) => v.trim() || null,
+  );
 
 /** Un test joué sur le stream : confirmé selon la préférence de ce Studio (sinon lancé directement). */
 export const streamTestConfirm = (o: {

@@ -1,5 +1,14 @@
-import { confirmBox, drawer, esc, ic, run } from '../ds/ds.js';
+import {
+  confirmBox,
+  drawer,
+  esc,
+  ic,
+  numberBox,
+  run,
+  toast,
+} from '../ds/ds.js';
 import { postJson } from '../http.js';
+import { loadSettings, saveSetting } from '../module-settings.js';
 import type { CpRedemption, CpReward, CpState } from './rewards-model.js';
 
 // Récompenses Twitch — l'administration depuis Studio (docs/RECOMPENSES_TWITCH.md). Une règle de Twitch :
@@ -57,8 +66,72 @@ const STATUS: Record<CpTwitchActionView['status'], [string, string]> = {
   unknown: ['Sans réponse (à vérifier sur Twitch)', 'warn'],
 };
 
+/** La dernière modification du coût demandée pour cette récompense (la liste du Core est la plus récente d'abord). */
+const costChange = (r: CpReward, s: CpState | null) => {
+  const a = (s?.twitch_actions ?? []).find(
+    (x) =>
+      x.kind === 'reward_update' &&
+      x.payload.reward_id === r.id &&
+      typeof (x.payload.patch as { cost?: unknown } | undefined)?.cost ===
+        'number',
+  );
+  return a
+    ? { status: a.status, cost: (a.payload.patch as { cost: number }).cost }
+    : null;
+};
+
+/**
+ * Le coût de la fiche : Twitch est la source (le Core recopie le coût quand le bot l'a appliqué). Pendant que le bot
+ * l'applique, le nouveau coût se voit tout de suite, marqué « en cours » ; un refus de Twitch se dit.
+ */
+export function costHtml(r: CpReward, s: CpState | null) {
+  const now = `<b class="d-num">${r.cost.toLocaleString('fr-FR')}</b> points de chaîne`;
+  const c = costChange(r, s);
+  if (!c || c.cost === r.cost) return `<span>${now}</span>`;
+  if (c.status === 'queued' || c.status === 'running')
+    return `<span><b class="d-num">${c.cost.toLocaleString('fr-FR')}</b> points de chaîne <span class="d-tag">en cours sur Twitch (avant : ${r.cost.toLocaleString('fr-FR')})</span></span>`;
+  return `<span>${now} <span class="d-tag ${c.status === 'failed' ? 'bad' : 'warn'}">${c.cost.toLocaleString('fr-FR')} ${c.status === 'failed' ? 'refusé par Twitch' : 'non confirmé par Twitch'}</span></span>`;
+}
+
+// Le délai partagé de Couleur Dragon (réglage du module Dragon, `dragon.cooldown_s`), relu au plus toutes les 10 s.
+let dragonCd: { value: number; at: number } | null = null;
+let dragonCdLoading = false;
+function dragonCooldown() {
+  if (!dragonCdLoading && (!dragonCd || Date.now() - dragonCd.at > 10_000)) {
+    dragonCdLoading = true;
+    void loadSettings()
+      .then((list) => {
+        const v = list?.find((x) => x.key === 'dragon.cooldown_s')?.value;
+        if (v !== undefined) dragonCd = { value: v, at: Date.now() };
+      })
+      .finally(() => (dragonCdLoading = false));
+  }
+  return dragonCd?.value ?? null;
+}
+const seconds = (n: number) =>
+  n < 60
+    ? `${n} s`
+    : `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} s` : ''}`;
+
+/** Une récompense « Couleur Dragon » : le délai partagé avec les achats de l'extension, modifiable ici. */
+function dragonHtml(r: CpReward) {
+  if (
+    !r.rule?.actions.some(
+      (a) => (a as { interaction?: string }).interaction === 'dragon_color',
+    )
+  )
+    return '';
+  const cd = dragonCooldown();
+  return `<div class="rwf-note">${ic('clock')}<span><b>Cooldown partagé : ${cd === null ? '…' : cd ? seconds(cd) : 'aucun'}</b> — un seul changement de couleur à la fois pour toute la chaîne, rachats et achats de l'extension confondus. Un rachat refusé pour ce délai est remboursé. Le cooldown natif de Twitch reste coupé : c'est celui-ci qui compte.</span></div>
+    <p class="rwf-adm"><button type="button" class="d-btn ghost sm" data-ra="dragon-cd" data-id="${esc(r.id)}">${ic('clock')}Modifier le cooldown…</button></p>`;
+}
+
 /** La ligne « qui gère cette récompense » de la fiche, avec ce que Studio peut faire. */
 export function adminHtml(r: CpReward, s: CpState | null) {
+  return `${manageHtml(r, s)}${dragonHtml(r)}`;
+}
+
+function manageHtml(r: CpReward, s: CpState | null) {
   const busy = (s?.twitch_actions ?? []).some(
     (a) =>
       (a.status === 'queued' || a.status === 'running') &&
@@ -262,23 +335,59 @@ export function bindRewardAdmin(
         )
           o.refresh();
       });
-    if (act === 'cost' && reward) {
-      const v = window.prompt(
-        `Nouveau coût de « ${reward.title} » (points de chaîne) :`,
-        String(reward.cost),
-      );
-      const cost = Number(v);
-      if (!v || !Number.isInteger(cost) || cost < 1) return;
-      return void run(
-        b,
-        () =>
-          postJson(`/api/channel-points/rewards/${reward.id}/twitch`, {
-            patch: { cost },
-          }),
-        'Demandé : le bot l’applique sur Twitch',
-        REFUSALS,
-      ).then((ok) => ok && o.refresh());
-    }
+    if (act === 'cost' && reward)
+      return void numberBox({
+        title: `Changer le coût de « ${reward.title} »`,
+        body: `${s?.environment === 'production' ? 'PRODUCTION : le coût change VRAIMENT sur ta chaîne' : 'Lab'}. Le bot l'applique sur Twitch ; le nouveau coût s'affiche tout de suite, « en cours » jusqu'à la réponse de Twitch.`,
+        label: 'Points de chaîne',
+        value: reward.cost,
+        min: 1,
+        max: 100_000_000,
+        yes: 'Changer sur Twitch',
+      }).then(async (cost) => {
+        if (cost === null || cost === reward.cost) return;
+        if (
+          await run(
+            b,
+            () =>
+              postJson(`/api/channel-points/rewards/${reward.id}/twitch`, {
+                patch: { cost },
+              }),
+            'Demandé : le bot l’applique sur Twitch',
+            REFUSALS,
+          )
+        )
+          o.refresh();
+      });
+    if (act === 'dragon-cd')
+      return void numberBox({
+        title: 'Cooldown partagé de Couleur Dragon',
+        body: 'Le délai entre deux changements de couleur pour toute la chaîne : rachats de points de chaîne et achats de l’extension. Appliqué au prochain changement, et affiché tout de suite dans l’extension.',
+        label: 'Délai en secondes (300 = 5 min, 0 = aucun)',
+        value: dragonCooldown(),
+        min: 0,
+        max: 86_400,
+        yes: 'Enregistrer',
+      }).then(async (value) => {
+        if (value === null) return;
+        if (
+          await run(
+            b,
+            async () => {
+              await saveSetting('dragon.cooldown_s', value);
+              dragonCd = { value, at: Date.now() };
+            },
+            undefined,
+            {
+              out_of_bounds: 'Valeur hors des bornes (0 à 86 400 s).',
+              unknown_setting: 'Réglage Dragon absent de ce Core.',
+            },
+          )
+        ) {
+          toast(`Cooldown partagé : ${value ? seconds(value) : 'aucun'}`);
+          o.refresh();
+        }
+      });
     if (act === 'refund')
       return void confirmBox({
         title: 'Rembourser ce rachat via Twitch ?',

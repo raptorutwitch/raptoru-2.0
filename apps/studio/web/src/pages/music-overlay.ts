@@ -8,6 +8,7 @@ import {
   poller,
   run,
   stateChip,
+  textBox,
   toast,
 } from '../ds/ds.js';
 import { esc, getJson, postJson } from '../http.js';
@@ -440,7 +441,12 @@ export function mountMusicOverlayPage(root: HTMLElement) {
       }),
     'mox-rename': async (el) => {
       const s = selected()!;
-      const name = window.prompt('Nouveau nom de la variante', s.name)?.trim();
+      const name = await textBox({
+        title: 'Renommer la variante',
+        label: 'Nouveau nom de la variante',
+        value: s.name,
+        yes: 'Renommer',
+      });
       if (!name || name === s.name) return;
       return run(
         el,

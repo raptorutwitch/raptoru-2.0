@@ -47,7 +47,7 @@ export const LAB_REWARDS: readonly Reward[] = [
   },
   {
     id: 'lab-dragon-color',
-    title: 'Changer la couleur du dragon',
+    title: 'Couleur Dragon',
     cost: 1000,
     prompt: 'Nom de la couleur',
     is_enabled: true,

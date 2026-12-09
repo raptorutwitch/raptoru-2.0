@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Dragon Overlay — the colours of the channel-points reward « Changer la couleur du dragon » (docs/DRAGON_OVERLAY.md
+// Dragon Overlay — the colours of the channel-points reward « Couleur Dragon » (docs/DRAGON_OVERLAY.md
 // § 11.4): the viewer writes a name, the dragon and the webcam frame take its two colours (animated gradient, white
 // line). The extension offers the free choice (Jetons); the reward stays this short list.
 
@@ -39,14 +39,123 @@ export const DRAGON_COLORS = [
   { name: 'raptoru', label: 'Raptoru', color1: '#7dede3', color2: '#db93ff' },
 ] as const;
 
-const RANDOM: readonly string[] = ['aleatoire', 'random'];
+const RANDOM: readonly string[] = [
+  'aleatoire',
+  'random',
+  'hasard',
+  'au hasard',
+  'surprise',
+];
+
+/**
+ * What viewers also write (normalized: lower case, no accent, no punctuation) → a canonical name above. Only existing
+ * names: an installed Studio applies a palette by its canonical name (docs/DRAGON_OVERLAY.md § 11.4 lists them).
+ */
+export const DRAGON_ALIASES: Readonly<Record<string, string>> = {
+  // Palettes.
+  glaces: 'glace',
+  ice: 'glace',
+  givre: 'glace',
+  enfers: 'enfer',
+  hell: 'enfer',
+  inferno: 'enfer',
+  feu: 'enfer',
+  fire: 'enfer',
+  spectres: 'spectre',
+  spectral: 'spectre',
+  specter: 'spectre',
+  toxique: 'poison',
+  toxic: 'poison',
+  cosmique: 'cosmos',
+  cosmic: 'cosmos',
+  galaxie: 'cosmos',
+  galaxy: 'cosmos',
+  espace: 'cosmos',
+  space: 'cosmos',
+  gold: 'or',
+  golden: 'or',
+  dore: 'or',
+  doree: 'or',
+  cerisier: 'sakura',
+  cherry: 'sakura',
+  'cherry blossom': 'sakura',
+  aura: 'aurore',
+  aurora: 'aurore',
+  aurores: 'aurore',
+  'aurore boreale': 'aurore',
+  oceans: 'ocean',
+  mer: 'ocean',
+  sea: 'ocean',
+  fantomes: 'fantome',
+  ghost: 'fantome',
+  // Simple colours: plural, feminine, English.
+  rouges: 'rouge',
+  red: 'rouge',
+  oranges: 'orange',
+  jaunes: 'jaune',
+  yellow: 'jaune',
+  verte: 'vert',
+  verts: 'vert',
+  vertes: 'vert',
+  green: 'vert',
+  turquoises: 'turquoise',
+  cyan: 'turquoise',
+  bleue: 'bleu',
+  bleus: 'bleu',
+  bleues: 'bleu',
+  blue: 'bleu',
+  violette: 'violet',
+  violets: 'violet',
+  violettes: 'violet',
+  purple: 'violet',
+  mauve: 'violet',
+  roses: 'rose',
+  pink: 'rose',
+  blanche: 'blanc',
+  blancs: 'blanc',
+  blanches: 'blanc',
+  white: 'blanc',
+};
+
+/** Words around the name that change nothing (« le bleu », « couleur glace stp »). */
+const FILLER = new Set([
+  'le',
+  'la',
+  'les',
+  'l',
+  'un',
+  'une',
+  'du',
+  'de',
+  'des',
+  'en',
+  'couleur',
+  'color',
+  'colour',
+  'dragon',
+  'palette',
+  'mode',
+  'stp',
+  'svp',
+  'please',
+  'pls',
+]);
 
 export const DragonColorId = z.enum(
   DRAGON_COLORS.map((c) => c.name) as [string, ...string[]],
 );
 export type DragonColorId = z.infer<typeof DragonColorId>;
 
-/** The viewer's text → a colour, or null (case, accents, punctuation and extra spaces ignored; « aléatoire »: a palette at random). */
+/** One normalized text → a colour, « random » or null. */
+const lookup = (name: string): DragonColorId | 'random' | null =>
+  RANDOM.includes(name)
+    ? 'random'
+    : (DragonColorId.safeParse(DRAGON_ALIASES[name] ?? name).data ?? null);
+
+/**
+ * The viewer's text → a colour, or null: case, accents, punctuation, extra spaces and filler words ignored, the aliases
+ * above accepted; « aléatoire » (« random », « hasard »…): a palette at random.
+ */
 export function resolveDragonColor(
   text: string | null | undefined,
   random: () => number = Math.random,
@@ -57,14 +166,22 @@ export function resolveDragonColor(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-  if (RANDOM.includes(name))
+  const found =
+    lookup(name) ??
+    lookup(
+      name
+        .split(' ')
+        .filter((w) => !FILLER.has(w))
+        .join(' '),
+    );
+  if (found === 'random')
     return DRAGON_PALETTES[
       Math.min(
         DRAGON_PALETTES.length - 1,
         Math.floor(random() * DRAGON_PALETTES.length),
       )
     ]!.name;
-  return DragonColorId.safeParse(name).data ?? null;
+  return found;
 }
 
 /** A colour's whole combination, as Studio applies it (the same shape as a preset or an extension purchase). */

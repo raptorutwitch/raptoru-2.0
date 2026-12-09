@@ -4,7 +4,7 @@
 // knows, per module, the viewer's message and LeCroupier_'s answer set apart), LeCroupier_'s messages, the special
 // messages, the accounts. A saved setting reaches the OBS sources at once; nothing here touches OBS or Twitch.
 
-import { esc, fld, page, row, sw, toast } from '../ds/ds.js';
+import { esc, fld, page, row, sw, textBox, toast } from '../ds/ds.js';
 import { getJson, postJson } from '../http.js';
 
 type Mode = 'hide' | 'normal' | 'highlight';
@@ -790,7 +790,12 @@ export function mountChatboxPage(root: HTMLElement) {
       )
         paint();
     } else if (d.savePreset !== undefined) {
-      const name = prompt('Nom du préset ?')?.trim();
+      const name = await textBox({
+        title: 'Enregistrer un préset',
+        label: 'Nom du préset',
+        maxLength: 60,
+        yes: 'Enregistrer',
+      });
       if (!name) return;
       if (
         await call(
@@ -803,7 +808,12 @@ export function mountChatboxPage(root: HTMLElement) {
         paint();
       }
     } else if (d.rename) {
-      const name = prompt('Nouveau nom ?')?.trim();
+      const name = await textBox({
+        title: 'Renommer le préset',
+        label: 'Nouveau nom',
+        maxLength: 60,
+        yes: 'Renommer',
+      });
       if (
         name &&
         (await call('/preset/rename', { profile, id: d.rename, name }))

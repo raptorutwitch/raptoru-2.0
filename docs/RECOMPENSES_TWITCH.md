@@ -57,6 +57,15 @@ migration additive `20261124120000/130000_cp_reward_admin*.sql` ; Lab : le Lab C
 Pas fait : réglages Twitch secondaires à la création (cooldown global, maximum par stream, couleur, image) — à régler
 sur Twitch si besoin ; la page Studio n'a pas été vue à l'écran (typée, testée par la chaîne HTTP).
 
+**09/12 — « Changer le coût… » corrigé.** Le bouton ne faisait rien dans Studio : il utilisait `window.prompt()`, qu'Electron
+n'affiche pas. Il ouvre maintenant une fenêtre de Studio (`numberBox` du design system ; `textBox` pour les textes, qui
+remplace aussi les autres `prompt()` : nom de préset Chatbox, nom de variante Musique, motif de modération Random Ban).
+Le coût est persistant : Twitch est la source, le bot applique le PATCH (`reward_update`), le Core recopie le coût dans
+`cp_rewards` dès que le bot confirme, puis la synchro suivante le relit chez Twitch. La fiche montre le nouveau coût
+tout de suite, marqué « en cours sur Twitch (avant : …) » jusqu'à la réponse ; un refus de Twitch ou une absence de
+réponse s'affiche à côté du coût. Récompense « Couleur Dragon » : voir `DRAGON_OVERLAY.md` § 11.4.1 (noms acceptés,
+messages dans le chat, cooldown partagé réglable depuis sa fiche, cooldown natif de Twitch laissé coupé).
+
 ## 4. Inventaire (Twitch, 12/11 — audit en lecture)
 
 40 récompenses ; **10 actives** ; **1 gérable par Raptoru** (« Choisi la prochaine musique »).

@@ -22,6 +22,7 @@ import type { Db, Queryable } from '../db/db.js';
 import { type EconomyPort, labEconomy } from '../economy/economy.js';
 import { insertWordGameSteps } from '../commands/steps.js';
 import { releaseDragonTurn } from '../modules/dragon.js';
+import { tellDragon } from './dragon-chat.js';
 import {
   refusalText,
   sayRefusal,
@@ -108,6 +109,8 @@ type Result = {
   /** Credits actions: what was granted, and what a Twitch cancellation took back. */
   granted?: number;
   reversed?: number;
+  /** Couleur Dragon refused for the shared cooldown: the time left (the chat line says it). */
+  retry_after_ms?: number;
 };
 
 /** A result update: final (ok / error / unknown) or, for a sound still in the Soundboard, its progress only. */
@@ -216,7 +219,7 @@ function withViewerText(a: CpAction, text: string | undefined): CpAction {
       ...(color ? { color } : {}),
     };
   }
-  // « Changer la couleur du dragon » (docs/DRAGON_OVERLAY.md § 11.4): same rule, a short list of colours.
+  // « Couleur Dragon » (docs/DRAGON_OVERLAY.md § 11.4): same rule, a short list of colours and their aliases.
   if (a.interaction === 'dragon_color') {
     const dragon = resolveDragonColor(text);
     return {
@@ -228,7 +231,7 @@ function withViewerText(a: CpAction, text: string | undefined): CpAction {
   return a;
 }
 
-/** « Changer la couleur du dragon » refused: the shared cooldown (an extension purchase or another redemption). */
+/** « Couleur Dragon » refused: the shared cooldown (an extension purchase or another redemption). */
 const DRAGON_COOLDOWN = 'dragon_cooldown';
 /** Refused at reception: Studio has not asked for work in the last seconds (closed, offline) — nothing would apply it. */
 const DRAGON_STUDIO_ABSENT = 'dragon_studio_absent';
@@ -678,6 +681,7 @@ export class ChannelPointsService {
       const results: Result[] = [];
       for (const [index, a] of actions.entries()) {
         let error: string | null = unresolved(a);
+        let wait = 0;
         // The dragon's colours change once at a time for the whole channel, extension purchases included: a
         // redemption inside the shared cooldown fails here (refunded below when the reward is Raptoru's).
         // Studio absent: refused at once (points back) rather than waiting 2 min for the job to expire.
@@ -691,7 +695,7 @@ export class ChannelPointsService {
             ? 'dragon_unavailable'
             : !this.studioReady(e.channel_id)
               ? DRAGON_STUDIO_ABSENT
-              : (await this.dragonTurn(
+              : (wait = await this.dragonTurn(
                     q,
                     e.channel_id,
                     now,
@@ -701,7 +705,13 @@ export class ChannelPointsService {
                 : null;
         results.push(
           error
-            ? { index, type: a.type, status: 'failed', error }
+            ? {
+                index,
+                type: a.type,
+                status: 'failed',
+                error,
+                ...(wait > 0 ? { retry_after_ms: wait } : {}),
+              }
             : a.type !== 'credits'
               ? { index, type: a.type, status: 'pending' }
               : e.twitch_status === 'canceled'
@@ -769,6 +779,9 @@ export class ChannelPointsService {
           redemption_id: e.redemption_id,
           status: 'CANCELED',
         });
+      // Couleur Dragon refused: the viewer is told once its refund is known (now when none was asked).
+      if (actions.some(isDragonColor))
+        await this.tellDragon(q, e.channel_id, e.source, e.redemption_id);
       if (jobId)
         await q.query(
           `insert into cp_jobs (job_id, channel_id, source, redemption_id, actions, status, created_at)
@@ -1311,6 +1324,7 @@ export class ChannelPointsService {
         })),
         q,
       );
+      await this.tellDragon(q, channelId, j.source, j.redemption_id);
     }
   }
 
@@ -1463,6 +1477,7 @@ export class ChannelPointsService {
         })),
         q,
       );
+      await this.tellDragon(q, channelId, j.source, j.redemption_id);
     }
   }
 
@@ -1657,6 +1672,7 @@ export class ChannelPointsService {
           : reported,
         q,
       );
+      await this.tellDragon(q, job.channel_id, job.source, job.redemption_id);
       return { status: final };
     });
     if (channel) await this.tellChanged(channel);
@@ -1770,6 +1786,9 @@ export class ChannelPointsService {
       return;
     if (a.status !== 'done' && a.status !== 'failed' && a.status !== 'unknown')
       return;
+    await this.db.tx((q) =>
+      this.tellDragon(q, channelId, 'twitch', p.redemption_id!),
+    );
     const row = (
       await this.db.query<RedemptionRow>(
         `select * from cp_redemptions where channel_id = $1 and source = 'twitch' and redemption_id = $2`,
@@ -1822,6 +1841,22 @@ export class ChannelPointsService {
         }`,
         now: this.clock.now(),
       }),
+    );
+  }
+
+  /** Couleur Dragon refused or failed: one chat line once its refund outcome is known (dragon-chat.ts). */
+  private tellDragon(
+    q: Queryable,
+    channelId: string,
+    source: string,
+    redemptionId: string,
+  ) {
+    return tellDragon(
+      q,
+      { clock: this.clock, twitch: this.twitch },
+      channelId,
+      source,
+      redemptionId,
     );
   }
 

@@ -88,7 +88,7 @@ export const CpAction = z.discriminatedUnion('type', [
     effect: FxCamEffectId.optional(),
     /** color_cam only: set by Core from the viewer's text at reception (a rule's value is overwritten). */
     color: ColorCamId.optional(),
-    /** dragon_color only (« Changer la couleur du dragon »): set by Core from the viewer's text at reception. */
+    /** dragon_color only (« Couleur Dragon »): set by Core from the viewer's text at reception. */
     dragon: DragonColorId.optional(),
   }),
   /**

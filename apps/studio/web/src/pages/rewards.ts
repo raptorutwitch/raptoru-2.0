@@ -28,6 +28,7 @@ import {
   adminHtml,
   attentionHtml,
   bindRewardAdmin,
+  costHtml,
   refundHtml,
 } from './rewards-admin.js';
 import { cpBlocker } from '../shell/regie.js';
@@ -441,7 +442,7 @@ export function mountRewardsPage(root: HTMLElement) {
         <p class="rwf-k">${ic('gift')}Sur Twitch<span class="d-tag ${tw.tone}">${esc(tw.text)}</span></p>
         <h3>${esc(r.title)}</h3>
         ${r.prompt ? `<p class="rwf-prompt">${esc(r.prompt)}</p>` : ''}
-        <p class="rwf-facts"><span><b class="d-num">${r.cost.toLocaleString('fr-FR')}</b> points de chaîne</span>${r.user_input_required ? `<span>${ic('chat')}Le viewer écrit un texte</span>` : ''}</p>
+        <p class="rwf-facts">${costHtml(r, s)}${r.user_input_required ? `<span>${ic('chat')}Le viewer écrit un texte</span>` : ''}</p>
       </div>
     </div>
     ${adminHtml(r, s)}${r.listed_by_twitch ? '' : `<p class="rwf-note">${ic('info')}<span>Celle-ci n’est connue que par un achat reçu.</span></p>`}`;

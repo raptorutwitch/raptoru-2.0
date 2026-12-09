@@ -315,8 +315,10 @@ test('Overlay musique editor: open sections stay open, focus, slider and scroll 
 
   // 8. Rename, duplicate, back to the defaults.
   await page.locator('.mox-var', { hasText: 'Mon Jeu chargé' }).click();
-  page.once('dialog', (d) => void d.accept('Mon bandeau'));
   await set.getByRole('button', { name: 'Renommer' }).click();
+  // Studio's own text box (Electron has no window.prompt).
+  await page.locator('dialog.d-dlg [data-n]').fill('Mon bandeau');
+  await page.locator('dialog.d-dlg [data-yes]').click();
   await expect(page.locator('.mox-sethead h2')).toHaveText('Mon bandeau');
   await set.getByRole('button', { name: 'Dupliquer' }).click();
   await expect(page.locator('.mox-sethead h2')).toHaveText(
