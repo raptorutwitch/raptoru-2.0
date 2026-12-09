@@ -8,6 +8,16 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (15:10 UTC) — LIVRÉ** (GO d'Antoni ; prime sur le bloc suivant) : **Core `64d45299` DÉPLOYÉ** (hors
+> live, aucune migration, bot `df3adb5e` inchangé ; retour `deploy core 1e472647ebbad5b3d184f40aa8d55be96efb353a
+--rollback --go`) ; **Studio 0.1.50 PUBLIÉE** (workflow `48330500574`, mise à jour 0.1.49 → 0.1.50 testée à l'octet) —
+> Antoni met à jour depuis Studio ; **« Scène Dofus » CRÉÉE dans OBS** (copie exacte de « Scène Fullscreen » : mêmes 11
+> sources, positions, modes de fusion et verrous ; seule différence : webcam « overlay cam shushu » visible ; aucune
+> autre scène touchée, scène à l'antenne inchangée ; capacités = valeurs d'origine de 0.1.50 : jeu PC, webcam, tous les
+> effets). Vidage automatique de la Chatbox au début du live **conservé** (décision d'Antoni). Reste : Antoni juge les
+> palettes et l'aperçu extension, puis valide (ou non) l'inventaire `afcf509c74d4` → ZIP → téléversement ; webcam et
+> chatbox de la scène Dofus à ajuster par lui sur une vraie capture (exploration et combat).
+>
 > **09/12/2026 (soir) — lot « Couleur Dragon, Chatbox, presets, placement, scènes »** (prime sur les blocs suivants).
 > Récompense renommée **« Couleur Dragon »** sur Twitch (même id, consigne « Choisis : … »). Fusionnés sur main, CI
 > verte, **rien déployé ni publié** :
