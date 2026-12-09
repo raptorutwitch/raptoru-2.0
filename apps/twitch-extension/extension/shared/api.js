@@ -579,8 +579,9 @@ export function createClient({
       call('GET', `/casino/bj/state?table=${encodeURIComponent(table)}&after=${after}&wait_ms=${waitMs}${rx >= 0 ? `&rx=${rx}` : ''}`, { timeoutMs: waitMs + 8_000 }),
     bjJoin: (tableId = null, seat = null, newTable = false) =>
       call('POST', '/casino/bj/join', { body: { ...(tableId ? { table_id: tableId } : {}), ...(seat === null ? {} : { seat }), ...(newTable ? { new_table: true } : {}) } }),
-    /** Une réaction (un identifiant que le Core accepte : r1 … r6), jamais un texte libre. */
-    bjReact: (r) => call('POST', '/casino/bj/react', { body: { r } }),
+    /** Une réaction (un identifiant que le Core accepte : r1 … r6), jamais un texte libre. `tableId` : la table qu'un
+     *  spectateur regarde (sans : la place du joueur assis, comme avant). */
+    bjReact: (r, tableId = null) => call('POST', '/casino/bj/react', { body: { r, ...(tableId ? { table_id: tableId } : {}) } }),
     bjBet: (main, side, ready) => call('POST', '/casino/bj/bet', { body: { main, side, ready } }),
     bjClear: () => call('POST', '/casino/bj/clear', { body: {} }),
     bjAct: (type, token, actionId) => call('POST', '/casino/bj/act', { body: { type, token, action_id: actionId } }),

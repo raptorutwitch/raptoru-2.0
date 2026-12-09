@@ -8,6 +8,7 @@ import { SIDE_LABEL, SIDE_SPOTS, betProblem, oddsText, sideReturn } from './bj-p
 import { avatarHTML, repairAvatars } from './bj-avatar.js';
 import { Sfx } from './bj-sfx.js';
 import { createReactions, pickDealerReaction } from './bj-reactions.js';
+import { createWatchReactions } from './bj-watch-reactions.js';
 import * as Frame from './frame.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ');
@@ -202,17 +203,20 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
   const sig = { signal: life.signal };
   repairAvatars(host, life.signal);
   // Les réactions (bj-reactions.js) : activées seulement quand le Core les annonce avec l'état de la table.
+  const rxPrefs = Frame.prefs('casino:bj:reactions', { muted: false });
   const rx = createReactions({
     root: bj,
     felt,
     seatsEl,
     seatEl: (seat) => host.querySelector(`.seat[data-seat="${seat}"]`),
     mySeat: () => mine()?.seat ?? null,
-    send: (id) => client.react(id),
+    // Un spectateur de cette table (pas de place ici) : la table regardée part avec l'émote (bj-watch-reactions.js).
+    send: (id) => client.react(id, mine()?.status === 'seated' ? null : tableId),
     toast: (t, bad) => toast(t, bad),
-    prefs: Frame.prefs('casino:bj:reactions', { muted: false }),
+    prefs: rxPrefs,
     signal: life.signal,
   });
+  const wrx = createWatchReactions({ felt, prefs: rxPrefs });
   // Le cadre change de taille (format panneau) : places et arc des paris banque se recalculent.
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => st && mode === 'table' && paint(null, false)) : null;
   ro?.observe(felt);
@@ -404,7 +408,8 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     st = null;
     layout = [];
     rx.reset();
-    await client.watch(id, onState, (R) => tableId === id && rx.receive(R), () => {
+    wrx.reset();
+    await client.watch(id, onState, (R) => tableId === id && (rx.receive(R), wrx.receive(R)), () => {
       // Une table vide fermée par le Core (mandat du 21/11, B) : retour au salon, sans rien perdre.
       if (tableId !== id || destroyed) return;
       toast('Cette table vient de fermer (plus personne n’y jouait).');
@@ -957,10 +962,12 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     let key;
     let html;
     if (!me) {
-      key = `spect:${s.seats.includes(null)}`;
+      // Réagir (09/12) : un spectateur identifié aussi, quand le Core relaie les émotes des spectateurs.
+      const react = wrx.canSend() ? `<button type="button" class="btn rxb" data-rx-open title="Réagir" aria-label="Réagir avec une émote">${icon('smile')}</button>` : '';
+      key = `spect:${s.seats.includes(null)}:${!!react}`;
       // BJ-02/A3 : « S'asseoir » rejoint CETTE table (data-join=tableId), jamais le salon — l'ancien bug partageait
       // `data-lobby` avec le bouton « Tables » juste à côté, et renvoyait toujours au salon.
-      html = `<div class="state"><b>Spectateur</b><small>table ${s.no} en direct · tu ne peux ni miser ni jouer</small></div><button type="button" class="btn" data-lobby>${icon('tables')}Tables</button>${!spectator && s.seats.includes(null) ? `<button type="button" class="btn go" data-join="${tableId}">S’asseoir</button>` : ''}`;
+      html = `<div class="state"><b>Spectateur</b><small>table ${s.no} en direct · tu ne peux ni miser ni jouer</small></div>${react}<button type="button" class="btn" data-lobby>${icon('tables')}Tables</button>${!spectator && s.seats.includes(null) ? `<button type="button" class="btn go" data-join="${tableId}">S’asseoir</button>` : ''}`;
     } else if (me.status === 'seated' && s.phase === 'betting' && !me.bet?.ready) {
       const total = draftTotal();
       const left = spendable() - total;
@@ -1559,6 +1566,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
       clearTimeout(lobbyT);
       life.abort();
       rx.destroy();
+      wrx.destroy();
       ro?.disconnect();
       client.unwatch();
     },
@@ -1639,7 +1647,7 @@ function coreClient(api, { onMoney = () => {} } = {}) {
       return r;
     },
     announce: (tableId) => call(api.bjAnnounce(tableId)),
-    react: (id) => call(api.bjReact(id)),
+    react: (id, table = null) => call(api.bjReact(id, table)),
     // A9/A10 : l'historique du viewer et le partage, génériques au Casino (déjà utilisés par les autres jeux).
     history: (limit = 50) => call(api.casinoHistory('blackjack', limit)),
     share: (roundId) => call(api.casinoShare(roundId)),

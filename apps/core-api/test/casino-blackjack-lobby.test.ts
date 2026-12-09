@@ -15,10 +15,12 @@ import {
   REACTION_REFILL_MS,
   SUB_REACTION_IDS,
   TableReactions,
+  WATCH_KEEP_N,
+  WATCH_NAME_MAX,
 } from '../src/casino/blackjack/reactions.js';
 import { applySnapshot, setSubscription } from '../src/loyalty/tiers.js';
 import { CasinoError } from '../src/casino/service.js';
-import { editWallet } from '../src/lab-moderation/store.js';
+import { editWallet, setBlock } from '../src/lab-moderation/store.js';
 import { setup, type TestCore } from './helpers.js';
 
 // Blackjack tables and reactions (docs/CASINO.md § 18, Antoni's mandate of 21/11): the « new table » policy, the closing
@@ -132,6 +134,7 @@ describe('reactions (reactions.ts)', () => {
         { n: n1, seat: 0, r: 'r1', age_ms: 400 },
         { n: n2, seat: 3, r: 'r5', age_ms: 400 },
       ],
+      watch: [],
     });
     expect(r.view('t', 1000 + REACTION_KEEP_MS).list).toEqual([]);
     expect(r.seq('other')).toBe(0);
@@ -163,6 +166,39 @@ describe('reactions (reactions.ts)', () => {
     // A table keeps up with a whole cloud of emotes (its last 32).
     for (let k = 0; k < 40; k++) r.push('busy', `v${k}`, k % 10, 'r1', t);
     expect(r.view('busy', t).list.length).toBe(REACTION_KEEP_N);
+  });
+
+  it('spectators: a list of their own with the pseudo, the same bucket as a seat, their own cap (never a player’s place)', () => {
+    const r = new TableReactions();
+    let t = 2_000_000;
+    const n1 = r.push('t', 'p', 2, 'r1', t);
+    const n2 = r.push('t', 'w', -1, 'r9', t, 'Spectatrice');
+    // An older screen reads `list` only: the players' reactions, never an unknown seat.
+    expect(r.view('t', t + 100)).toEqual({
+      seq: n2,
+      list: [{ n: n1, seat: 2, r: 'r1', age_ms: 100 }],
+      watch: [{ n: n2, r: 'r9', name: 'Spectatrice', age_ms: 100 }],
+    });
+    // One bucket per viewer, seated or watching: 5 in all, then react_rate.
+    for (let k = 0; k < 2; k++) r.push('t', 'w', -1, 'r1', t, 'Spectatrice');
+    for (let k = 0; k < 2; k++) r.push('other', 'w', 4, 'r1', t);
+    expect(() => r.push('t', 'w', -1, 'r1', t, 'Spectatrice')).toThrow(
+      'react_rate',
+    );
+    // A crowd of spectators: the table keeps their last WATCH_KEEP_N, and every player's reaction.
+    t += 1;
+    for (let k = 0; k < 10; k++) r.push('busy', `p${k}`, k, 'r1', t);
+    for (let k = 0; k < 40; k++)
+      r.push('busy', `w${k}`, -1, 'r2', t, `Viewer${k}`);
+    const v = r.view('busy', t);
+    expect(v.list.length).toBe(10);
+    expect(v.watch.length).toBe(WATCH_KEEP_N);
+    expect(v.watch.at(-1)).toMatchObject({ name: 'Viewer39', r: 'r2' });
+    expect(v.seq).toBe(v.watch.at(-1)!.n);
+    // A long pseudo is cut; the spectators' reactions age out like the others.
+    r.push('long', 'x', -1, 'r1', t, 'x'.repeat(80));
+    expect(r.view('long', t).watch[0]!.name.length).toBe(WATCH_NAME_MAX);
+    expect(r.view('long', t + REACTION_KEEP_MS).watch).toEqual([]);
   });
 });
 
@@ -436,6 +472,145 @@ describe('blackjack: reactions (service, PGlite)', () => {
       dealer: false,
       ids: [],
     });
+  });
+
+  it('a spectator reacts at the table he watches: same ids, same rights, same pace; shown apart with his pseudo', async () => {
+    const core = await lab();
+    const a = await core.blackjack.join(CH, V(0), {});
+    const b = await core.blackjack.join(CH, V(1), { new_table: true });
+    const before = await tokens(core, V(5));
+    // The screen is told: the Core relays them, and who may send (a verified identity only).
+    expect(
+      (await core.blackjack.state(CH, a.table, V(5))).reactions,
+    ).toMatchObject({ watch_on: true, watch_can: true, watch: [] });
+    expect(
+      (await core.blackjack.state(CH, a.table, null)).reactions,
+    ).toMatchObject({ watch_on: true, watch_can: false });
+    // Without a table (an older screen): the previous contract. A wrong or unknown table: refused.
+    expect(await code(core.blackjack.react(CH, V(5), { r: 'r1' }))).toBe(
+      'not_seated',
+    );
+    expect(
+      await code(core.blackjack.react(CH, V(5), { r: 'r1', table_id: 'x' })),
+    ).toBe('invalid_table');
+    expect(
+      await code(
+        core.blackjack.react(CH, V(5), {
+          r: 'r1',
+          table_id: '00000000-0000-4000-8000-000000000000',
+        }),
+      ),
+    ).toBe('no_table');
+    expect(
+      await code(
+        core.blackjack.react(CH, V(5), { r: '<b>', table_id: a.table }),
+      ),
+    ).toBe('bad_reaction');
+    const sent = await core.blackjack.react(CH, V(5), {
+      r: 'r9',
+      table_id: a.table,
+    });
+    // A seated player naming his own table: his seat, as before. Naming another table: a spectator there.
+    await core.blackjack.react(CH, V(0), { r: 'r3', table_id: a.table });
+    await core.blackjack.react(CH, V(1), { r: 'r1', table_id: a.table });
+    const R = (await core.blackjack.state(CH, a.table, null)).reactions;
+    expect(R.seq).toBeGreaterThan(sent.n);
+    expect(R.list.map((x) => [x.seat, x.r])).toEqual([[0, 'r3']]);
+    expect(R.watch.map((x) => [x.name, x.r])).toEqual([
+      ['Joueur5', 'r9'],
+      ['Joueur1', 'r1'],
+    ]);
+    expect(
+      (await core.blackjack.state(CH, b.table, null)).reactions,
+    ).toMatchObject({ list: [], watch: [] });
+    // The pace: one bucket per viewer (4 more, then refused; 2 s later one more).
+    for (let k = 0; k < 4; k++)
+      await core.blackjack.react(CH, V(5), { r: 'r1', table_id: a.table });
+    expect(
+      await code(
+        core.blackjack.react(CH, V(5), { r: 'r1', table_id: a.table }),
+      ),
+    ).toBe('react_rate');
+    core.clock.advance(2_000);
+    expect(
+      await code(
+        core.blackjack.react(CH, V(5), { r: 'r1', table_id: a.table }),
+      ),
+    ).toBe('ok');
+    // No Jetons, no database row; the spectator took no seat.
+    expect(await tokens(core, V(5))).toBe(before);
+    expect((await lobby(core, V(5))).mine).toBeNull();
+  });
+
+  it('a spectator’s subscribers’ emote: the Core’s own check (never the screen’s word); blocked viewer; the switch', async () => {
+    const core = await lab();
+    const a = await core.blackjack.join(CH, V(0), {});
+    const at = (v: ReturnType<typeof V>, r: string) =>
+      code(core.blackjack.react(CH, v, { r, table_id: a.table }));
+    // No snapshot: unknown, never guessed.
+    expect(await at(V(5), 's1')).toBe('sub_unknown');
+    await applySnapshot(core.db, {
+      fetchedAt: core.clock.now().toISOString(),
+      subscribers: [
+        {
+          viewer: {
+            twitchUserId: V(6).id,
+            login: 'joueur6',
+            displayName: 'Joueur6',
+          },
+          tier: 't1',
+          isGift: false,
+        },
+      ],
+    } as never);
+    expect(await at(V(5), 's1')).toBe('sub_only');
+    expect(await at(V(5), 'r6')).toBe('sub_only');
+    expect(await at(V(6), 's1')).toBe('ok');
+    // A refusal costs nothing: the non-subscriber still has his 5.
+    for (let k = 0; k < 5; k++) expect(await at(V(5), 'r1')).toBe('ok');
+    expect(
+      (await core.blackjack.state(CH, a.table, null)).reactions.watch.map(
+        (x) => x.r,
+      ),
+    ).toEqual(['s1', 'r1', 'r1', 'r1', 'r1', 'r1']);
+    // A viewer blocked by the moderation never reacts, seated or not.
+    await setBlock(core.db, core.clock.now(), {
+      channelId: CH,
+      viewerId: V(7).id,
+      module: 'all',
+      until: null,
+      reason: 'test',
+      actor: 'test',
+    });
+    expect(await at(V(7), 'r1')).toBe('viewer_blocked');
+    // The streamer's switch for the spectators only: the players keep theirs.
+    await core.moduleSettings.set(CH, 'casino.bj_watch_reactions', 0, 'test');
+    expect(await at(V(6), 'r1')).toBe('reactions_off');
+    expect(await at(V(0), 'r1')).toBe('ok');
+    expect(
+      (await core.blackjack.state(CH, a.table, V(6))).reactions,
+    ).toMatchObject({ on: true, watch_on: false, watch_can: false });
+  });
+
+  it('the long-poll of a table answers for a spectator’s reaction too (rx)', async () => {
+    const core = await lab();
+    const a = await core.blackjack.join(CH, V(0), {});
+    const first = await core.blackjack.state(CH, a.table, V(0));
+    setTimeout(
+      () =>
+        void core.blackjack.react(CH, V(5), { r: 'r12', table_id: a.table }),
+      50,
+    );
+    const got = await core.blackjack.state(
+      CH,
+      a.table,
+      V(0),
+      first.state.seq,
+      5_000,
+      first.reactions.seq,
+    );
+    expect(got.reactions.watch.map((x) => x.r)).toEqual(['r12']);
+    expect(got.reactions.list).toEqual([]);
   });
 
   it('the table announcement is off by default (an explicit choice of the streamer to offer it)', async () => {
