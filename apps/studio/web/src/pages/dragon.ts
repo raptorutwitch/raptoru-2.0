@@ -23,6 +23,16 @@ import {
 } from '../ds/ds.js';
 import { getJson, postJson } from '../http.js';
 import { mountSettingsPanel } from '../module-settings.js';
+import {
+  placeAct,
+  placeChange,
+  placeHtml,
+  revealText,
+  revealZone,
+  type Place,
+  type Reveal,
+} from './dragon-place.js';
+import { presetClick, presetsHtml, type Preset } from './dragon-presets.js';
 
 interface Look {
   color1: string;
@@ -39,24 +49,6 @@ interface Frame {
   color1: string;
   color2: string;
   mode: 'gradient' | 'solid';
-}
-interface Palette {
-  color1: string;
-  color2: string;
-  line: string;
-  mode: 'gradient' | 'solid';
-  frame1: string;
-  frame2: string;
-  frameMode: 'gradient' | 'solid';
-}
-interface Preset {
-  name: string;
-  palette: Palette;
-}
-interface Place {
-  x: number;
-  y: number;
-  scale: number;
 }
 interface Auto {
   events: string[];
@@ -113,6 +105,7 @@ interface State {
     nextAutoAt: number | null;
   };
   webcam: { x: number; y: number; w: number; h: number };
+  reveal: Reveal | null;
   sources: { front: number; back: number };
   viewers: { connected: boolean; last: { by: string; at: number } | null };
 }
@@ -154,7 +147,8 @@ const REFUS: Record<string, string> = {
     'Pas de rotation dans le dossier (fichiers « …-rotation_0000.png »).',
   invalid_assets_dir: 'Chemin complet attendu (ex. C:\\…\\Dragon Bellaphone).',
   invalid_auto: 'Délais : nombres entiers, le minimum avant le maximum.',
-  invalid_place: 'Placement invalide (échelle de 10 à 400 %).',
+  invalid_place:
+    'Placement invalide (échelles de 10 à 400 %, webcam de 40 px au moins).',
   invalid_links: 'Raccords : des numéros de frame entiers (ex. 0, 12, 24).',
   invalid_presets:
     'Preset refusé (nom de 1 à 40 caractères, 40 presets au plus).',
@@ -180,7 +174,7 @@ export function mountDragonPage(root: HTMLElement) {
   const p = page(root, { title: 'Dragon', mod: 'dragon', panel: true });
   p.body.innerHTML = `<div class="drg">
     <div class="drg-main">
-      <div class="d-scn drg-scn" data-scn><div class="d-scn__fit" data-fit></div><span class="d-scn__tag">Aperçu · rendu exact de la source OBS</span></div>
+      <div class="d-scn drg-scn" data-scn><div class="d-scn__fit" data-fit></div><div class="d-scn__fit drg-ov" data-ov></div><span class="d-scn__tag">Aperçu · rendu exact de la source OBS</span></div>
       <div class="drg-bar" data-bar></div>
       <div class="drg-status" data-status></div>
       <section class="drg-trig" data-trig></section>
@@ -202,8 +196,10 @@ export function mountDragonPage(root: HTMLElement) {
   const q = (k: string) => p.body.querySelector<HTMLElement>(`[data-${k}]`)!;
   const scn = q('scn');
   const fit = q('fit');
+  const ov = q('ov');
   new ResizeObserver(() => {
-    fit.style.transform = `scale(${scn.clientWidth / 1920 || 1})`;
+    fit.style.transform =
+      ov.style.transform = `scale(${scn.clientWidth / 1920 || 1})`;
   }).observe(scn);
 
   let st: State | null = null;
@@ -312,7 +308,11 @@ export function mountDragonPage(root: HTMLElement) {
       s.auto.spontaneous && st.status.nextAutoAt
         ? `Prochaine rotation spontanée dans ${mins(st.status.nextAutoAt - now)}`
         : '',
+      st.reveal?.zones.length
+        ? `<b class="drg-bad">${ic('warn')}${esc(revealText(st.reveal, s.idle))}</b>`
+        : '',
     ].filter(Boolean);
+    morph(ov, revealZone(st.reveal));
     morph(q('status'), parts.map((x) => `<span>${x}</span>`).join(''));
 
     q('viewers-note').textContent = !st.viewers.connected
@@ -338,17 +338,7 @@ export function mountDragonPage(root: HTMLElement) {
       </div>
       <small class="d-muted">Néon fin et diffus, ses propres couleurs. Désactivable sans toucher au dragon.</small>
       <h3 class="drg-h">Presets</h3>
-      <div class="drg-presets">${
-        s.presets.length
-          ? s.presets
-              .map(
-                (x, i) =>
-                  `<div class="drg-preset"><button type="button" class="drg-preset-go" data-preset="${i}" title="Appliquer (fondu de 2 s)"><i style="background:linear-gradient(90deg, ${esc(x.palette.color1)}, ${esc(x.palette.mode === 'solid' ? x.palette.color1 : x.palette.color2)})"></i><i style="background:linear-gradient(90deg, ${esc(x.palette.frame1)}, ${esc(x.palette.frameMode === 'solid' ? x.palette.frame1 : x.palette.frame2)})"></i><span>${esc(x.name)}</span></button><button type="button" class="d-btn ghost" data-preset-del="${i}" aria-label="Supprimer ${esc(x.name)}">${ic('x')}</button></div>`,
-              )
-              .join('')
-          : '<small class="d-muted">Aucun preset : règle les couleurs puis enregistre-les sous un nom.</small>'
-      }</div>
-      <div class="drg-preset-new"><input type="text" data-preset-name maxlength="40" placeholder="Nom du preset" spellcheck="false"><button type="button" class="d-btn ghost" data-preset-save>Enregistrer</button></div>`,
+      ${presetsHtml(s)}`,
     );
 
     morph(
@@ -374,14 +364,7 @@ export function mountDragonPage(root: HTMLElement) {
         <div class="drg-url" data-k="obs url dragon source"><span>Dragon ${st!.sources.front ? '<i class="d-dot live"></i>' : '<i class="d-dot off"></i>'}</span><input readonly value="${esc(st!.urls.front)}" aria-label="URL front"><button type="button" class="d-btn ghost" data-copy="front">${ic('copy')}Copier</button></div>
         <p class="d-note">Ta webcam dans OBS (Transformer → Modifier la transformation) : position <b>${fr(w.x)}, ${fr(w.y)}</b>, taille de la boîte englobante <b>${fr(w.w)} × ${fr(w.h)}</b>.</p>`,
       ) +
-        grp(
-          'Placement',
-          'grid',
-          `<p class="d-note">Dragon, cadre et webcam bougent ensemble : place le coin haut-gauche de la webcam et son échelle (100 % = 1022 × 575).</p>
-          ${numrow('Gauche', fld('data-place="x" step="1"', s.place.x, 'px'), 'placement position x')}
-          ${numrow('Haut', fld('data-place="y" step="1"', s.place.y, 'px'), 'placement position y')}
-          ${numrow('Échelle', fld('data-place="scale" min="10" max="400" step="1"', s.place.scale, '%'), 'placement taille echelle')}`,
-        ) +
+        grp('Placement', 'grid', placeHtml(s.place, st.reveal, s.idle)) +
         grp(
           'Assets',
           'image',
@@ -462,8 +445,8 @@ export function mountDragonPage(root: HTMLElement) {
             ? { minS: v, maxS: Math.max(a.maxS, v) }
             : { maxS: v, minS: Math.min(a.minS, v) },
       });
-    } else if (el.dataset.place)
-      settings({ place: { [el.dataset.place]: Number(el.value) } });
+    } else if (el.dataset.place || el.matches('[data-place-lock]'))
+      settings({ place: placeChange(el, st.settings.place) });
     else if (el.dataset.fps)
       settings(
         { fps: { [el.dataset.fps]: Number(el.value) } },
@@ -515,55 +498,11 @@ export function mountDragonPage(root: HTMLElement) {
       );
     else if (b.dataset.stop)
       void run(b, () => send('/api/dragon/stop', { what: b.dataset.stop }));
-    else if (b.dataset.preset) {
-      const x = st.settings.presets[Number(b.dataset.preset)];
-      if (x)
-        void run(
-          b,
-          () => send('/api/dragon/palette', { palette: x.palette }),
-          `« ${x.name} » appliqué`,
-          REFUS,
-        );
-    } else if (b.dataset.presetDel) {
-      const i = Number(b.dataset.presetDel);
-      void run(
-        b,
-        () =>
-          send('/api/dragon/settings', {
-            presets: st!.settings.presets.filter((_, j) => j !== i),
-          }),
-        'Preset supprimé',
-        REFUS,
-      );
-    } else if (b.matches('[data-preset-save]')) {
-      const input = root.querySelector<HTMLInputElement>('[data-preset-name]');
-      const name = input?.value.trim() ?? '';
-      if (!name) return toast('Donne un nom au preset.', { bad: true });
-      const { look, frame, presets } = st.settings;
-      const palette: Palette = {
-        color1: look.color1,
-        color2: look.color2,
-        line: look.line,
-        mode: look.mode,
-        frame1: frame.color1,
-        frame2: frame.color2,
-        frameMode: frame.mode,
-      };
-      // The same name again replaces that preset.
-      const rest = presets.filter(
-        (x) => x.name.toLowerCase() !== name.toLowerCase(),
-      );
-      void run(
-        b,
-        async () => {
-          await send('/api/dragon/settings', {
-            presets: [...rest, { name, palette }],
-          });
-          if (input) input.value = '';
-        },
-        'Preset enregistré',
-        REFUS,
-      );
+    else if (presetClick(b, st.settings, send)) return;
+    else if (b.dataset.placeAct) {
+      const place = placeAct(b.dataset.placeAct, st.settings.place);
+      if (place)
+        void run(b, () => send('/api/dragon/settings', { place }), '', REFUS);
     } else if (b.dataset.copy)
       copy(st.urls[b.dataset.copy as 'front' | 'back'], 'URL copiée');
     else if (b.matches('[data-reload]'))

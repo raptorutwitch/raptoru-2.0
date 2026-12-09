@@ -31,6 +31,46 @@ export async function inflateKit(parts) {
 // and the webcam's top-left corner).
 const VIEW = { x: 470, y: 300, scale: 128 };
 
+/**
+ * What the preview draws, from the kit and the colours: Studio's frame and pulse when the kit carries them
+ * (`meta.style`, 09/12), else this preview's own values; a dragon dissociated from its webcam on stream (`meta.rel`) is
+ * placed the same way around the stand-in webcam. `layout` (or null) replaces the engine's linked placement.
+ */
+export function previewState(meta, p) {
+  const st = meta.style ?? {};
+  const n = (v, d) => (Number.isFinite(v) ? v : d);
+  const state = {
+    enabled: true,
+    idle: 'idle',
+    idleEpoch: 0,
+    timeline: [],
+    fps: {},
+    look: { color1: p.color1, color2: p.color2, line: p.line, mode: p.mode, speed: n(st.speed, 100) },
+    frame: {
+      enabled: true,
+      thickness: n(st.thickness, 3.2),
+      intensity: n(st.intensity, 130),
+      speed: n(st.frameSpeed, 150),
+      color1: p.frame1,
+      color2: p.frame2,
+      mode: p.frameMode,
+    },
+    place: VIEW,
+  };
+  const r = meta.rel;
+  if (!r || ![r.dx, r.dy, r.k, r.ratio].every(Number.isFinite) || !(r.k > 0) || !(r.ratio > 0)) return { state, layout: null };
+  const kv = VIEW.scale / 100;
+  const k = r.k * kv;
+  const w = meta.cam[2] * kv;
+  return {
+    state,
+    layout: {
+      xf: [VIEW.x + r.dx * kv - meta.cam[0] * k, VIEW.y + r.dy * kv - meta.cam[1] * k, k],
+      cam: [VIEW.x, VIEW.y, w, w * r.ratio],
+    },
+  };
+}
+
 /** Draws the preview in `canvas` at 30 i/s; `palette()` gives the colours to show. Returns `stop()`. Throws without WebGL 2. */
 export function mountDragonPreview(canvas, kit, palette) {
   const R = createRenderer(canvas);
@@ -44,19 +84,9 @@ export function mountDragonPreview(canvas, kit, palette) {
     const tick = tickOf(Date.now());
     if (tick === last) return;
     last = tick;
-    const p = palette();
-    const state = {
-      enabled: true,
-      idle: 'idle',
-      idleEpoch: 0,
-      timeline: [],
-      fps: {},
-      look: { color1: p.color1, color2: p.color2, line: p.line, mode: p.mode, speed: 100 },
-      frame: { enabled: true, thickness: 3.2, intensity: 130, speed: 150, color1: p.frame1, color2: p.frame2, mode: p.frameMode },
-      place: VIEW,
-    };
+    const { state, layout } = previewState(meta, palette());
     const fs = frameState(state, meta, tick * TICK, 'preview');
-    if (fs) R.draw({ ...fs, meta, tex });
+    if (fs) R.draw({ ...fs, ...layout, meta, tex });
   };
   raf = globalThis.requestAnimationFrame(frame);
   return {

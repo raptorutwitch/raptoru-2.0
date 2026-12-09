@@ -7,6 +7,26 @@ import type { BakeMeta, BakedDrawing } from './baked.js';
 // small file. The Twitch extension draws its preview from it with the very engine of the OBS source (render.js,
 // model.js), without the rotation and without the artist's files ever leaving Studio's storage in another form.
 // Layout: uint32 LE (header bytes) · header JSON `{ meta, parts: [{ name, bytes }] }` · the parts' raw bytes; gzipped.
+// Optional in `meta` (09/12; an older kit has neither, the extension keeps its own values): `style` (Studio's frame and
+// pulse, see KitStyle) and `rel` (a dragon dissociated from its webcam, see KitRel).
+
+/** Studio's frame and pulse: frame thickness (OBS px), intensity (%), frame gradient speed (%), the body's pulse (%). */
+export interface KitStyle {
+  thickness: number;
+  intensity: number;
+  frameSpeed: number;
+  speed: number;
+}
+/**
+ * Only when the dragon is dissociated from its webcam: its offset from the webcam's top-left (dx, dy) and its scale (k),
+ * in webcam units (1 = the webcam drawn for, 1022 px wide, at the webcam's real scale); ratio = webcam height ÷ width.
+ */
+export interface KitRel {
+  dx: number;
+  dy: number;
+  k: number;
+  ratio: number;
+}
 
 const BPP: Record<string, number> = { r8: 1, rg8: 2, rgba8: 4 };
 const PAD = 2; // texels kept around a drawing (linear filtering at its edges)
@@ -45,6 +65,7 @@ export async function buildPreviewKit(
   meta: BakeMeta,
   bakeDir: string,
   idle: string,
+  extra: { style?: KitStyle; rel?: KitRel } = {},
 ): Promise<Buffer | null> {
   const rec = meta.clips[idle]?.[0];
   if (!rec) return null;
@@ -151,6 +172,7 @@ export async function buildPreviewKit(
     back: [back],
     clips: { idle: [{ ...rec, f: front ? 0 : -1, b: back ? 0 : -1, u: 0 }] },
     key: `${meta.key}-kit`,
+    ...extra,
     files: Object.fromEntries(parts.map((p) => [p.name, p.shape])),
   };
   const header = Buffer.from(
