@@ -1349,9 +1349,9 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
               : join(paths.runtimeDir, 'production', 'channel-points'),
           obs: () => bonk?.obs ?? null,
           scenes: sceneCaps.lookup,
-          dragon: async (color) => {
+          dragon: async (color, palette) => {
             if (!dragonRef?.sourceConnected) return false;
-            await dragonRef.applyPalette(dragonColorPalette(color));
+            await dragonRef.applyPalette(palette ?? dragonColorPalette(color));
             return true;
           },
           // Effects player (P0.1): one OBS browser source; media imported by effects/import-cli.ts.

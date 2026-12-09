@@ -17,18 +17,18 @@ const KIWI = { id: '900352', login: 'kiwi', display_name: 'Kiwi' };
 const BOB = { id: '900353', login: 'bob', display_name: 'Bob' };
 
 describe('Couleur Dragon — the names', () => {
-  it('every canonical name, label and alias resolves; the 10 palettes stay', () => {
+  it('every canonical name, label and alias resolves; the 10 palettes v2', () => {
     expect(DRAGON_PALETTES.map((p) => p.name)).toEqual([
-      'glace',
-      'enfer',
-      'spectre',
-      'poison',
+      'emeraude',
+      'turquoise',
+      'pourpre',
+      'ivoire',
+      'ebene',
+      'ocre',
       'cosmos',
-      'or',
-      'sakura',
       'aurore',
-      'ocean',
       'fantome',
+      'glace',
     ]);
     for (const c of DRAGON_COLORS) {
       expect(resolveDragonColor(c.name)).toBe(c.name);
@@ -43,9 +43,9 @@ describe('Couleur Dragon — the names', () => {
 
   it('accents, case, punctuation, spaces, filler words and the asked variants', () => {
     const cases: [string, string][] = [
-      ['Océan', 'ocean'],
-      ['ocean', 'ocean'],
-      ['OCÉAN', 'ocean'],
+      ['Océan', 'turquoise'],
+      ['ocean', 'turquoise'],
+      ['OCÉAN', 'turquoise'],
       ['Fantôme', 'fantome'],
       ['fantome', 'fantome'],
       ['Aurore', 'aurore'],
@@ -53,7 +53,7 @@ describe('Couleur Dragon — the names', () => {
       ['Aurore boréale', 'aurore'],
       ['  glace   ', 'glace'],
       ['Glace!!!', 'glace'],
-      ['« Enfer »', 'enfer'],
+      ['« Enfer »', 'pourpre'],
       ['le bleu', 'bleu'],
       ['couleur glace stp', 'glace'],
       ['Rouges', 'rouge'],
@@ -61,9 +61,9 @@ describe('Couleur Dragon — the names', () => {
       ['Bleue', 'bleu'],
       ['violette', 'violet'],
       ['blanche', 'blanc'],
-      ['gold', 'or'],
-      ['doré', 'or'],
-      ['Or', 'or'],
+      ['gold', 'ocre'],
+      ['doré', 'ocre'],
+      ['Or', 'ocre'],
       ['orange', 'orange'],
       ['raptoru', 'raptoru'],
     ];
@@ -79,8 +79,8 @@ describe('Couleur Dragon — the names', () => {
       expect(
         resolveDragonColor(text, () => 0),
         text,
-      ).toBe('glace');
-    expect(resolveDragonColor('aléatoire', () => 0.9999)).toBe('fantome');
+      ).toBe('emeraude');
+    expect(resolveDragonColor('aléatoire', () => 0.9999)).toBe('glace');
     for (const text of ['', '  ', 'le', 'fuchsia fluo', 'gl ace', 'bleu rouge'])
       expect(resolveDragonColor(text), text).toBeNull();
   });

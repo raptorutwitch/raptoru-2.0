@@ -32,6 +32,7 @@ import {
   type Place,
   type Reveal,
 } from './dragon-place.js';
+import { mountDragonPalettes } from './dragon-palettes.js';
 import { presetClick, presetsHtml, type Preset } from './dragon-presets.js';
 
 interface Look {
@@ -185,6 +186,7 @@ export function mountDragonPage(root: HTMLElement) {
         <div data-viewers-panel></div>
         <small class="d-muted" data-viewers-note></small>
       </aside>
+      <aside class="drg-look" data-palettes></aside>
     </div>
   </div>`;
   // The viewers' colours (extension): price, shared cooldown and the opening of the purchases live in the Core.
@@ -194,6 +196,7 @@ export function mountDragonPage(root: HTMLElement) {
     ['dragon.enabled', 'dragon.prix', 'dragon.cooldown_s'],
   );
   const q = (k: string) => p.body.querySelector<HTMLElement>(`[data-${k}]`)!;
+  mountDragonPalettes(q('palettes'));
   const scn = q('scn');
   const fit = q('fit');
   const ov = q('ov');

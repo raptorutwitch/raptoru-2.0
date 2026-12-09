@@ -1,4 +1,5 @@
 import type { Queryable } from '../db/db.js';
+import { dragonPalettesAction } from './dragon-palettes.js';
 import { type ModuleDefinition, ModuleError } from './kit.js';
 
 // Dragon Overlay — the viewers' colours (docs/DRAGON_OVERLAY.md § 11). A viewer pays Jetons in the extension to apply a
@@ -184,6 +185,12 @@ export const dragon: ModuleDefinition = {
     note: 'Une personnalisation payée peut être remboursée par un modérateur (le débit d’origine, une fois), avec un motif.',
   },
   admin: {
+    // The ten official palettes of « Couleur Dragon », edited in Studio (dragon-palettes.ts).
+    palettes: {
+      label: 'Palettes officielles du dragon',
+      run: (ctx, q, { channelId, input }) =>
+        dragonPalettesAction(ctx, q, channelId, input),
+    },
     // Raptoru Studio sends the extension's preview (one frame of the baked dragon, kit.ts in Studio) in parts: a
     // request body is small. The parts are read back only once the last one is there, under their version.
     kit: {
