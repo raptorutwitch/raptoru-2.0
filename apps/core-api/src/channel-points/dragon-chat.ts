@@ -25,7 +25,7 @@ const OUTCOME: Record<DragonRefund, string> = {
 export function dragonCause(error: string, retryAfterMs?: number) {
   if (error.startsWith('dragon_color_unknown')) return 'couleur invalide';
   if (error.startsWith('dragon_cooldown'))
-    return `la couleur du dragon vient de changer, prochain changement possible dans ${waitText(retryAfterMs ?? 0)}`;
+    return `délai du dragon en cours, prochain changement possible dans ${waitText(retryAfterMs ?? 0)}`;
   if (error.startsWith('dragon_unavailable'))
     return 'le dragon est indisponible pour le moment';
   if (

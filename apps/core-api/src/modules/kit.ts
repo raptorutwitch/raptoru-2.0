@@ -125,6 +125,8 @@ export interface AdminAction {
   label: string;
   /** Moderation permission needed (lab-moderation/store.ts PERMISSIONS); default: the broadcaster's Studio only. */
   permission?: string;
+  /** A read (history, delays): permission checked, no journal row nor audit (a screen may poll it). */
+  read?: boolean;
   /** Says what really happens (Production / Lab), shown before running it (refonte F1 / H11). */
   confirm?: string;
   /** One whole-number field asked before running (generic screen); a richer form is the module's own screen. */
