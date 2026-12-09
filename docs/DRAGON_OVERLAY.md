@@ -590,10 +590,37 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   reste valide : l'aperçu garde alors ses propres valeurs (3,2 px, 130 %, 150 %, 100 %), champ par champ
   (`previewState` dans `shared/dragon-preview.js`, testé dans les deux cas). Le kit est reconstruit et renvoyé au Core
   quand l'un de ces réglages change (sa version change).
-- Réglage par curseurs (teinte, saturation, luminosité) : `<input type="color">` n'ouvre pas toujours la palette du
-  système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles montrent les couleurs.
-- « Réinitialiser » revient à la dernière combinaison appliquée sur le stream ; « Appliquer au dragon » est le bouton
-  d'achat de la maison (deux appuis, clé d'intention).
+- **Écran (09/12, v2)** : aperçu recentré (dragon, cadre et halos au milieu, marges resserrées), puis « Mes presets »,
+  puis trois groupes : **Dragon** (couleur 1, couleur 2, « Dégradé »), **Trait et halo** (une couleur), **Cadre**
+  (couleur 1, couleur 2, « Dégradé ») ; pastilles carrées identiques, jamais étirées ; sans dégradé la couleur 2 est
+  masquée sans agrandir la 1. Roue des couleurs (`shared/dragon-wheel.js`, HSV : teinte autour, saturation depuis le
+  centre ; doigt, souris ou flèches) avec curseurs **Saturation** et **Luminosité** alignés. `<input type="color">`
+  n'ouvre pas toujours la palette du système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles
+  montrent les couleurs.
+- Dès 500 px de large (lecteur Twitch 563 × 376 et plus) : aperçu et presets à gauche, couleurs, roue et achat à droite,
+  sans défilement ; panneau et mobile : une colonne (on défile jusqu'à la roue et à l'achat).
+- « Réinitialiser » (petit lien) revient à la dernière combinaison appliquée sur le stream ; « Appliquer · 500 ◆ » est
+  le bouton d'achat de la maison (deux appuis, clé d'intention, prix lu au Core, icône du Jeton : option `coin` de
+  `purchase.js`). Délai affiché sous le bouton selon `cooldown_mode` de l'état (absent = `global`) : `global` → « pour
+  tout le monde », `individual` → « pour toi », `off` → rien.
+- **Mes presets** (gratuits ; seul « Appliquer » est un achat) : enregistrer sous un nom, charger dans l'aperçu d'un
+  clic, renommer, mettre à jour (les couleurs de l'aperçu), supprimer (deux appuis). Carrousel compact
+  (`shared/dragon-presets.js`) : flèches, molette sur PC, glisser au doigt (défilement natif avec points d'arrêt).
+  Gardés par le Core **pour le compte du viewer**, donc sur tous ses appareils, **sans migration** : une clé
+  `presets_<viewer_id>` dans `module_state` du module `dragon` (`apps/core-api/src/modules/dragon-presets.ts`).
+  Actions viewer gratuites `preset_enregistrer` (`{ id, name, palette }` : création ou mise à jour par id, choisi par
+  l'extension) et `preset_supprimer` (`{ id }`) ; pas réservées au live, possibles pendant le délai ; liste dans l'état
+  (`presets`, `null` sans identité partagée : l'extension le dit). Le viewer est toujours celui du jeton vérifié (jamais
+  l'entrée) ; validations : couleurs hex, modes, nom de 1 à 24 caractères, 60 presets au plus, 30 écritures par minute ;
+  une intention renvoyée est rejouée par le socle. Tests : `apps/core-api/test/dragon-presets.test.ts` (droits entre
+  deux viewers, validation, plafond, limite, idempotence).
+- Compatibilité : l'action `appliquer`, sa charge et les champs de l'état sont inchangés (une extension plus ancienne
+  ignore `presets` et les nouvelles actions) ; une extension nouvelle face à un Core sans `presets` montre un carrousel
+  vide.
+- **Aperçu local** : `Documents\Raptoru 2.0 - Worktrees\Dragon Extension Apercu.cmd` construit le kit à partir du
+  précalcul de Studio (lecture seule, hors du dépôt) et ouvre `lab-modules/dragon/apercu.html` : la vraie extension aux
+  7 tailles Twitch, faux Core local (prix, délai et son mode, identité partagée ou non, presets d'exemple gardés dans le
+  navigateur). Rien n'est débité ni envoyé.
 
 ### 11.3 Économie (Core, module `dragon` du socle)
 

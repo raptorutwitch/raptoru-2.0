@@ -7,6 +7,7 @@
 import { registerViewerModule } from './module-registry.js';
 import { createPurchaseButton } from './purchase.js';
 import { createDragonWheel, hexHsv, hsvHex } from './dragon-wheel.js';
+import { createDragonPresets } from './dragon-presets.js';
 
 export const DEFAULT_PALETTE = {
   color1: '#7dede3',
@@ -24,6 +25,20 @@ const SLOTS = [
   ['frame1', 'Cadre 1'],
   ['frame2', 'Cadre 2'],
 ];
+
+// The three groups of the selector: a label, its colours (compact squares), its gradient switch.
+const GROUPS = [
+  ['Dragon', ['color1', 'color2'], 'mode'],
+  ['Trait et halo', ['line'], null],
+  ['Cadre', ['frame1', 'frame2'], 'frameMode'],
+];
+const NAMES = { color1: 'Dragon, couleur 1', color2: 'Dragon, couleur 2', line: 'Trait et halo', frame1: 'Cadre, couleur 1', frame2: 'Cadre, couleur 2' };
+
+/** Pure: the cooldown line for the server's mode (`cooldown_mode`, absent = 'global'); '' when nothing to say. */
+export function cooldownLine(mode, ms) {
+  if (mode === 'off' || !(ms > 0)) return '';
+  return `Prochain changement dans ${cooldownText(ms)} · ${mode === 'individual' ? 'pour toi' : 'pour tout le monde'}`;
+}
 
 /** Pure: `mm:ss` left of the shared cooldown. */
 export function cooldownText(ms) {
@@ -44,27 +59,11 @@ export function createDragonView({ document, client, module }) {
   node.className = 'rp-module rp-dragon';
   node.innerHTML = `<link rel="stylesheet" href="modules/dragon/dragon.css"><div class="rp-dragon__body">
     <div class="rp-dragon__stage"><canvas width="640" height="360" data-slot="canvas"></canvas><p class="rp-dragon__wait" data-slot="wait">Aperçu en préparation…</p></div>
-    <div class="rp-dragon__slots" data-slot="slots" role="tablist" aria-label="Couleur à régler"></div>
-    <div class="rp-dragon__modes" data-slot="modes">
-      <label><input type="checkbox" data-mode="mode"><span>Dragon en dégradé animé</span></label>
-      <label><input type="checkbox" data-mode="frameMode"><span>Cadre en dégradé animé</span></label>
-    </div>
+    <div class="rp-dragon__groups" data-slot="groups" aria-label="Couleur à régler"></div>
     <div class="rp-dragon__actions"><button type="button" class="rp-dragon__reset" data-slot="reset">Réinitialiser</button><div data-slot="buy"></div></div>
-    <p class="rp-feedback" data-slot="cool" role="status"></p>
+    <p class="rp-dragon__cool" data-slot="cool" role="status"></p>
     <p class="rp-feedback" data-slot="msg" role="status"></p></div>`;
   const $ = (s) => node.querySelector(`[data-slot="${s}"]`);
-  // The wheel edits the selected colour; the solid / gradient switches sit beside it.
-  const wheel = createDragonWheel({
-    document,
-    onInput: (hsv) => {
-      palette = { ...palette, [active]: hsvHex(...hsv) };
-      touched = true;
-      const dot = node.querySelector(`[data-color="${active}"] i`);
-      if (dot) dot.style.background = palette[active];
-    },
-  });
-  $('modes').before(wheel.node);
-  wheel.node.append($('modes'));
   let base = { ...DEFAULT_PALETTE }; // what « Réinitialiser » goes back to: the last combination applied on stream
   let palette = { ...base };
   let touched = false;
@@ -75,34 +74,61 @@ export function createDragonView({ document, client, module }) {
   let kitVersion = null;
   let action = null;
   let coolUntil = 0;
+  let coolMode = 'global';
+
+  // The wheel edits the selected colour.
+  const wheel = createDragonWheel({
+    document,
+    onInput: (hsv) => {
+      palette = { ...palette, [active]: hsvHex(...hsv) };
+      touched = true;
+      const sw = node.querySelector(`[data-color="${active}"]`);
+      if (sw) sw.style.background = palette[active];
+    },
+  });
+  $('groups').after(wheel.node);
+  // « Mes presets », under the preview: one click loads a preset into the preview (free).
+  const presets = createDragonPresets({
+    document,
+    client,
+    module,
+    palette: () => ({ ...palette }),
+    onLoad: (p) => {
+      palette = { ...DEFAULT_PALETTE, ...p };
+      touched = true;
+      draw();
+    },
+    refresh: () => refresh(),
+  });
+  $('groups').before(presets.node);
 
   const draw = () => {
-    $('slots').innerHTML = SLOTS.filter(
-      ([k]) => !(k === 'color2' && palette.mode === 'solid') && !(k === 'frame2' && palette.frameMode === 'solid'),
-    )
-      .map(
-        ([k, label]) =>
-          `<button type="button" role="tab" aria-selected="${k === active}" class="rp-dragon__slot${k === active ? ' is-on' : ''}" data-color="${k}"><i style="background:${palette[k]}"></i><span>${label}</span></button>`,
-      )
-      .join('');
+    $('groups').innerHTML = GROUPS.map(
+      ([label, keys, mode]) =>
+        `<div class="rp-dragon__group"><span class="rp-dragon__glabel">${label}</span><span class="rp-dragon__swatches">${keys
+          .map(
+            (k) =>
+              `<button type="button" class="rp-dragon__sw${k === active ? ' is-on' : ''}" data-color="${k}" aria-pressed="${k === active}" aria-label="${NAMES[k]}" style="background:${palette[k]}"${(k === 'color2' && palette.mode === 'solid') || (k === 'frame2' && palette.frameMode === 'solid') ? ' hidden' : ''}></button>`,
+          )
+          .join('')}</span>${
+          mode
+            ? `<label class="rp-dragon__grad"><input type="checkbox" data-mode="${mode}"${palette[mode] === 'gradient' ? ' checked' : ''}><span>Dégradé</span></label>`
+            : ''
+        }</div>`,
+    ).join('');
     wheel.set(hexHsv(palette[active]));
-    node.querySelectorAll('[data-mode]').forEach((el) => {
-      el.checked = palette[el.dataset.mode] === 'gradient';
-    });
   };
   const drawBuy = () => {
-    const left = coolUntil - Date.now();
+    const left = coolMode === 'off' ? 0 : coolUntil - Date.now();
     const cooling = left > 0;
     buy.update({
-      label: action?.label ?? 'Appliquer au dragon',
+      label: 'Appliquer',
       price: action?.price ?? 0,
       available: !!action?.available && !cooling,
       reason: cooling ? null : (action?.unavailable_reason ?? null),
     });
     node.classList.toggle('is-cooling', cooling); // the countdown below says why: no second message under the button
-    $('cool').textContent = cooling
-      ? `Un changement vient d’avoir lieu : prochain possible dans ${cooldownText(left)} (pour tout le monde).`
-      : '';
+    $('cool').textContent = cooldownLine(coolMode, left);
   };
 
   const loadKit = async (version) => {
@@ -127,12 +153,16 @@ export function createDragonView({ document, client, module }) {
     try {
       const s = await client.moduleState(module.id);
       action = s.actions?.find((x) => x.name === 'appliquer') ?? null;
+      const mode = s.state?.cooldown_mode;
+      coolMode = mode === 'individual' || mode === 'off' ? mode : 'global';
       coolUntil = Date.now() + (s.state?.retry_after_ms ?? 0);
       base = cleanPalette(s.state?.palette);
       if (!touched) {
         palette = { ...base };
         draw();
       }
+      // An older Core does not send `presets`: the section says it needs the identity only when the Core says null.
+      presets.set(s.state && 'presets' in s.state ? s.state.presets : []);
       drawBuy();
       void loadKit(s.state?.kit_version);
     } catch {
@@ -143,16 +173,17 @@ export function createDragonView({ document, client, module }) {
 
   const buy = createPurchaseButton({
     document,
+    coin: true,
     run: (key, price) => client.moduleAct(module.id, 'appliquer', palette, key, price),
     onResult: (r) => {
       if (r.ok) {
         touched = false;
-        $('msg').textContent = 'C’est parti : les couleurs changent sur le stream dans quelques secondes.';
+        $('msg').textContent = 'C’est parti : les couleurs changent sur le stream.';
         node.dispatchEvent(new globalThis.CustomEvent('jdm:host-refresh', { bubbles: true, composed: true }));
-      } else if (r.error?.code === 'global_cooldown') {
-        // Someone was faster: nothing was debited.
+      } else if (r.error?.code === 'global_cooldown' || r.error?.code === 'cooldown') {
+        // Someone was faster (or the viewer's own delay): nothing was debited.
         coolUntil = Date.now() + (r.error.retry_after_ms ?? r.error.details?.retry_after_ms ?? 0);
-        $('msg').textContent = 'Quelqu’un vient de changer les couleurs juste avant toi : rien n’a été débité.';
+        $('msg').textContent = 'Changement trop rapproché : rien n’a été débité.';
       } else $('msg').textContent = r.message;
       void refresh();
     },
@@ -160,9 +191,9 @@ export function createDragonView({ document, client, module }) {
   $('buy').append(buy.node);
 
   node.addEventListener('click', (e) => {
-    const slot = e.target.closest?.('[data-color]');
-    if (slot) {
-      active = slot.dataset.color;
+    const sw = e.target.closest?.('[data-color]');
+    if (sw) {
+      active = sw.dataset.color;
       draw();
     } else if (e.target.closest?.('[data-slot="reset"]')) {
       palette = { ...base };
