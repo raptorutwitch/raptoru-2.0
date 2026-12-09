@@ -199,8 +199,7 @@ export const COLOR_CAM = {
   filter: 'Raptoru — Couleur Cam',
   /** SAMMI: four « Motion: Filter Settings » of 2000 ms, smooth In/Out. */
   transitionMs: 2000,
-  /** SAMMI only accepts the scenes with the camera (refund « pas la bonne scène » elsewhere). */
-  from: ['Scène Dessin', 'Scène Fullscreen'],
+  // Allowed scenes: the scene capabilities (scene-capabilities.ts, use « webcam effects »), no longer a name list.
   /** Fixed gamma of the SAMMI filter (« Groupe 2 », never animated by SAMMI): the presets were tuned on it. */
   gamma: 0.47,
   /** SAMMI aliases for a random preset (before accents are dropped: « aléatoire »). */

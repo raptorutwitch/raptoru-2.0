@@ -1,9 +1,10 @@
-import { FX_CAM, type FxCamEffectId } from '@raptoru/schemas';
+import { FX_CAM, type FxCamEffectId, sceneAllows } from '@raptoru/schemas';
 import {
   ObsActionError,
   type ObsActions,
 } from '../channel-points/obs-actions.js';
 import type { EffectEnd } from '../effects/player.js';
+import { defaultSceneLookup, type SceneLookup } from '../scenes/store.js';
 import { InteractionError } from './creepy.js';
 
 // Native interaction FX Cam (P0.2, docs/EFFECTS_PLAYER.md § 11) — the SAMMI « FX cam » reward (deck « Points de chaine »,
@@ -11,12 +12,14 @@ import { InteractionError } from './creepy.js';
 // effect's filter on FX_CAM.source for FX_CAM.durationMs, through the rules' temporary obs_filter (Studio's one revert
 // mechanism, obs-reverts.json: disabled at its end only if still enabled, after a Studio restart or an OBS outage too).
 // The shader animates itself from its activation (elapsed_time_enable) and is back to the plain camera before the end.
-// As SAMMI: only from FX_CAM.from (otherwise nothing; SAMMI refunded — impossible for a reward SAMMI created); the same
+// As SAMMI: only from a scene allowing « fxCam » (scene capabilities; otherwise nothing; SAMMI refunded — impossible for a reward SAMMI created); the same
 // effect while it runs is refused (SAMMI: « Cet effet est déjà actif », refunded); different effects stack (one filter
 // each, OBS composes them).
 
 export interface FxCamDeps {
   obs: ObsActions;
+  /** The scene capabilities (docs/OBS_SCENES.md); absent: the built-in registry. */
+  scenes?: SceneLookup;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -57,7 +60,7 @@ export class FxCam {
     });
     try {
       const from = await obs.currentScene();
-      if (!(FX_CAM.from as readonly string[]).includes(from))
+      if (!sceneAllows((this.d.scenes ?? defaultSceneLookup)(from), 'fxCam'))
         return failed(
           `FX Cam refusé : pas de caméra sur la scène « ${from} » (aucun remboursement possible : récompense créée par SAMMI)`,
         );

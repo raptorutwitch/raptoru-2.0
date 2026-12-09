@@ -45,17 +45,20 @@ interface Native {
   note: string;
 }
 const NATIVES: Native[] = [
-  { id: 'creepy', note: 'Fullscreen, Just Chatting, PS5, Dessin' },
-  { id: 'brb', note: 'Dessin, Fullscreen, PS5. Nécessite le lecteur.' },
+  { id: 'creepy', note: 'Scènes « Effets écran » (Scènes OBS)' },
+  {
+    id: 'brb',
+    note: 'Scènes « Effets écran » + « Jeu / écran ». Nécessite le lecteur.',
+  },
   {
     id: 'fx_cam',
     chips: [...FX_CAM.effects],
-    note: `${FX_CAM.durationMs / 1000} s · Dessin, Fullscreen`,
+    note: `${FX_CAM.durationMs / 1000} s · scènes « Effets webcam »`,
   },
   {
     id: 'color_cam',
     chips: [...COLOR_CAM_PRESETS.map((c) => c.name), 'aléatoire'],
-    note: `Transition ${COLOR_CAM.transitionMs / 1000} s · Dessin, Fullscreen`,
+    note: `Transition ${COLOR_CAM.transitionMs / 1000} s · scènes « Effets webcam »`,
   },
 ];
 

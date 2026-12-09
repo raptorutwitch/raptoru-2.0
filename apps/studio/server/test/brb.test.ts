@@ -14,7 +14,7 @@ import { AlertMediaStore } from '../src/alerts/media-store.js';
 import { ObsActions, type ObsLike } from '../src/channel-points/obs-actions.js';
 import { ChannelPointsRuntime } from '../src/channel-points/runtime.js';
 import { EffectsPlayer } from '../src/effects/player.js';
-import { BRB, Brb } from '../src/interactions/brb.js';
+import { Brb } from '../src/interactions/brb.js';
 import { localLabCoreClient } from '../src/lab-moderation/proxy.js';
 
 // BRB (P0.2, docs/EFFECTS_PLAYER.md § 10) on a SIMULATED OBS (the real OBS is never touched: no real capture, no real
@@ -157,7 +157,8 @@ describe('BRB — SAMMI timeline on OBS', () => {
   });
 
   it('start condition: only from Dessin, Fullscreen or PS5 — elsewhere nothing (no capture, no mute), the refund impossibility said', async () => {
-    for (const scene of BRB.from) {
+    // The pre-registry list (BRB.from), now given by the built-in scene capabilities.
+    for (const scene of ['Scène Dessin', 'Scène Fullscreen', 'Scène PS5']) {
       const { obs, brb } = await setup();
       obs.program = scene;
       expect((await brb.start().end).event).toBe('completed');

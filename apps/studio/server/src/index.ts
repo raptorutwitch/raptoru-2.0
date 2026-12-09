@@ -104,6 +104,7 @@ import { DragonRuntime } from './dragon/runtime.js';
 import { ChaosRuntime } from './chaos/runtime.js';
 import { ChaosCoreLoop } from './chaos/core-loop.js';
 import { createChatboxHost, type ChatboxHost } from './chatbox/host.js';
+import { SceneCapsStore } from './scenes/store.js';
 import { ProgressionRelay } from './progression/relay.js';
 import {
   createLocalRuntime,
@@ -530,6 +531,8 @@ export interface StudioServerOptions {
   chaos?: ChaosRuntime | null;
   /** Chatbox Raptoru (docs/CHATBOX.md): the OBS chat pages, their editor and the simulator. */
   chatbox?: ChatboxHost | null;
+  /** Capacités des scènes OBS (docs/OBS_SCENES.md): the registry the native interactions ask, and its page's API. */
+  scenes?: SceneCapsStore | null;
 }
 
 export function createStudioServer(o: StudioServerOptions) {
@@ -564,6 +567,7 @@ export function createStudioServer(o: StudioServerOptions) {
     dragon = null,
     chaos = null,
     chatbox = null,
+    scenes = null,
   } = o;
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', `http://${host}`);
@@ -733,6 +737,17 @@ export function createStudioServer(o: StudioServerOptions) {
           () => readJson(req) as Promise<Record<string, unknown>>,
           (status, body) => send(res, status, body),
           profile,
+        ))
+      )
+        return;
+      if (
+        scenes &&
+        (await scenes.handle(
+          req.method ?? 'GET',
+          url.pathname,
+          () => readJson(req),
+          bonk?.obs ?? null,
+          (status, body) => send(res, status, body),
         ))
       )
         return;
@@ -1317,6 +1332,10 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
   // the production bot (Production).
   const broadcasterTokenFile = twitchTokenFiles().broadcaster;
   // On the main Core's Lab too, in its Lab mode (environment 'lab': the Spotify simulator, never the real account).
+  // Capacités des scènes OBS: one registry for every profile (one OBS), read by the native interactions at each start.
+  const sceneCaps = await SceneCapsStore.open(
+    join(paths.runtimeDir, 'scenes', 'scene-capabilities.json'),
+  );
   const points =
     alertsCore && alertsEnv
       ? await ChannelPointsRuntime.create({
@@ -1329,6 +1348,7 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
               ? labModuleDir('channel-points')
               : join(paths.runtimeDir, 'production', 'channel-points'),
           obs: () => bonk?.obs ?? null,
+          scenes: sceneCaps.lookup,
           dragon: async (color) => {
             if (!dragonRef?.sourceConnected) return false;
             await dragonRef.applyPalette(dragonColorPalette(color));
@@ -1574,6 +1594,7 @@ if (process.env.STUDIO_SERVER_NO_LISTEN !== '1') {
     .catch((e: Error) => console.error('[halloween] start failed', e.message));
   halloweenRef = halloween;
   const httpServer = createStudioServer({
+    scenes: sceneCaps,
     lab,
     onShutdown: shutdown,
     extLab,

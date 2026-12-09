@@ -3,12 +3,14 @@ import {
   type ColorCamId,
   ColorCamId as ColorCamIdSchema,
   colorCamSettings,
+  sceneAllows,
 } from '@raptoru/schemas';
 import {
   ObsActionError,
   type ObsActions,
 } from '../channel-points/obs-actions.js';
 import type { EffectEnd } from '../effects/player.js';
+import { defaultSceneLookup, type SceneLookup } from '../scenes/store.js';
 import { InteractionError } from './creepy.js';
 
 // Native interaction Couleur Cam (P0.2, docs/EFFECTS_PLAYER.md § 12) — the SAMMI « Couleur Cam » reward (Deck Principal,
@@ -22,6 +24,8 @@ import { InteractionError } from './creepy.js';
 
 export interface ColorCamDeps {
   obs: ObsActions;
+  /** The scene capabilities (docs/OBS_SCENES.md); absent: the built-in registry. */
+  scenes?: SceneLookup;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -76,7 +80,7 @@ export class ColorCam {
     let started = false;
     try {
       const from = await obs.currentScene();
-      if (!(COLOR_CAM.from as readonly string[]).includes(from))
+      if (!sceneAllows((this.d.scenes ?? defaultSceneLookup)(from), 'colorCam'))
         return failed(
           `Couleur Cam refusée : pas de caméra sur la scène « ${from} » (aucun remboursement possible : récompense créée par SAMMI)`,
         );

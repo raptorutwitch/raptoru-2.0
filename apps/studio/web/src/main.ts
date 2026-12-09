@@ -33,6 +33,7 @@ import './pages/challenges.css';
 import './pages/halloween.css';
 import './pages/chatbox.css';
 import './pages/dragon.css';
+import './pages/scenes.css';
 import { mountExtensionLab } from './pages/labo-extension.js';
 import { mountTestLab } from './pages/labo-tests.js';
 import { mountBonkPage } from './pages/bonk.js';
@@ -64,6 +65,7 @@ import { mountShopPage } from './pages/shop.js';
 import { mountChallengesPage } from './pages/challenges.js';
 import { mountChatboxPage } from './pages/chatbox.js';
 import { mountDragonPage } from './pages/dragon.js';
+import { mountScenesPage } from './pages/scenes.js';
 import { mountShell, shellHtml } from './shell/shell.js';
 import { VIEW_IDS, type ViewId } from './shell/registry.js';
 
@@ -120,6 +122,7 @@ if (app) {
     modules: mountModuleHost(el('modules')),
     chatbox: mountChatboxPage(el('chatbox')),
     dragon: mountDragonPage(el('dragon')),
+    scenes: mountScenesPage(el('scenes')),
   };
   mountUpdateWidget(app.querySelector<HTMLElement>('.update-widget')!);
   // L'entrée Simulation de la barre latérale, avec l'état du live fictif (depuis n'importe quelle page).

@@ -44,6 +44,7 @@ process.env.STUDIO_SERVER_NO_LISTEN = '1';
 process.env.PORT = String(port);
 const { chainRelays, createStudioServer } = await import('../src/index.js');
 const { createChatboxHost } = await import('../src/chatbox/host.js');
+const { SceneCapsStore } = await import('../src/scenes/store.js');
 const { cockpitEvents } = await import('../src/prod-transport/production.js');
 /** The 7TV / BTTV / FFZ answers the chatbox e2e expects: a base emote, two zero-width ones, a BTTV emote. */
 const chatboxEmoteFixture = (url: string): unknown => {
@@ -347,6 +348,10 @@ const raffle = await RaffleRuntime.create({
 });
 // The Lab's tools as `npm run studio` wires them on this Core: the module runtimes in their Lab mode (Spotify simulator,
 // Roue du Sub simulators; no OBS here), the chat simulator (no adapter: the real Twitch chat cannot start), the panel.
+// Capacités des scènes OBS (docs/OBS_SCENES.md): the registry the native interactions ask, and its page.
+const scenes = await SceneCapsStore.open(
+  join(dir, 'scenes', 'scene-capabilities.json'),
+);
 const points = await ChannelPointsRuntime.create({
   core: labCore,
   environment: 'lab',
@@ -354,6 +359,7 @@ const points = await ChannelPointsRuntime.create({
   origin,
   dir: join(dir, 'channel-points'),
   obs: () => null,
+  scenes: scenes.lookup,
   effects: await EffectsPlayer.create({
     dir: await mkdtemp(join(dir, 'effects-')),
     origin,
@@ -413,6 +419,7 @@ const studio = createStudioServer({
   labPanel: new CoreLabPanel(labCore, CHANNEL),
   labChat,
   points,
+  scenes,
   labApi: labProxy({
     channelId: CHANNEL,
     core: labCore,

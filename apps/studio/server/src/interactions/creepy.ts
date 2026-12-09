@@ -1,9 +1,10 @@
-import type { CpInteractionId } from '@raptoru/schemas';
+import { type CpInteractionId, sceneAllows } from '@raptoru/schemas';
 import {
   ObsActionError,
   type ObsActions,
 } from '../channel-points/obs-actions.js';
 import type { EffectEnd, EffectsPlayer } from '../effects/player.js';
+import { defaultSceneLookup, type SceneLookup } from '../scenes/store.js';
 
 // Native interactions (P0.2, docs/EFFECTS_PLAYER.md § 9) — written in code with their legacy parameters; the streamer
 // only picks one for a reward. Creepy = the SAMMI « Creepy » button (deck « Points de chaine », ID28), same timeline
@@ -16,11 +17,10 @@ import type { EffectEnd, EffectsPlayer } from '../effects/player.js';
 //           is still on « Creepy Effect »).
 // Both « until » go through Studio's one revert mechanism (obs-reverts.json): a Studio restart or an OBS outage never
 // replays the effect, it only restores what is due, where nothing changed meanwhile. Start condition: the program
-// scene is one of CREEPY.from (otherwise nothing happens, as in SAMMI). Several Creepy close together run one after the
+// scene allows « creepy » in the scene capabilities (docs/OBS_SCENES.md; otherwise nothing happens, as in SAMMI). Several Creepy close together run one after the
 // other (SAMMI's button is queueable, 6 s long); a few may wait, more are refused.
 
 export const CREEPY = {
-  from: ['Scène Fullscreen', 'Just Chatting', 'Scène PS5', 'Scène Dessin'],
   scene: 'Creepy Effect',
   media: { scene: 'Alerte complète', source: 'Prowler Effect' },
   sound: { id: 'prowler-effect', volume: 29 },
@@ -40,6 +40,8 @@ export class InteractionError extends Error {}
 export interface InteractionsDeps {
   obs: ObsActions;
   effects: EffectsPlayer | null;
+  /** The scene capabilities (docs/OBS_SCENES.md); absent: the built-in registry. */
+  scenes?: SceneLookup;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -85,7 +87,7 @@ export class Interactions {
     const left = (ms: number) => Math.max(500, t0 + ms - this.now());
     try {
       const from = await obs.currentScene();
-      if (!(CREEPY.from as readonly string[]).includes(from))
+      if (!sceneAllows((this.d.scenes ?? defaultSceneLookup)(from), 'creepy'))
         return {
           event: 'failed',
           error: `Creepy ignoré : scène « ${from} » non prévue`.slice(0, 200),
