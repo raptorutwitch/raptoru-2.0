@@ -8,6 +8,21 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (12:30 UTC) — Dragon en service côté Core** (GO d'Antoni « finaliser la mise en service », prime sur
+> les blocs suivants) :
+>
+> - **Achats extension OUVERTS** : `dragon.enabled` = 1, 500 Jetons, cooldown global 300 s (le ZIP n'est pas encore
+>   téléversé : Antoni le fait en dernier, ZIP `388143f86d52` inchangé, SHA-256 `9339b2e0…`).
+> - **Palettes nommées** (PR #151, `1e472647`) : Glace, Enfer, Spectre, Poison, Cosmos, Or, Sakura, Aurore, Océan,
+>   Fantôme ; « Aléatoire » parmi elles ; couleurs simples conservées (« or » = la palette Or). **Core `1e472647`
+>   DÉPLOYÉ** (hors live, aucune migration ; retour `deploy core 7d51c0c8e3f21c3c1ddb68ce65bf111f84fd7c8f --rollback --go`).
+> - **Récompense « Changer la couleur du dragon » CRÉÉE** sur Twitch par Raptoru (id `4a90b730-2aa2-4b77-9b2e-227294c17f8d`,
+>   1 000 points, saisie obligatoire, consigne d'Antoni), règle `dragon_color` active (v1), **MASQUÉE** : Studio 0.1.48
+>   installé ne connaît pas les nouvelles palettes (il signale l'échec → points rendus, jamais bloqué). **Studio 0.1.49
+>   (`1e472647`) non publiée : la publication a été refusée par le garde-fou, il faut le GO explicite d'Antoni** ; ensuite
+>   Antoni met à jour, puis « Rendre visible » (Studio › Récompenses Twitch). Coût modifiable dans Studio.
+> - Pas de rachat de test (il écraserait les couleurs actuelles du dragon et prendrait le tour 5 min).
+>
 > **09/12/2026 (10:29 UTC) — Core `7d51c0c8` DÉPLOYÉ, Studio 0.1.48 installée** (GO d'Antoni du 09/12, prime sur le
 > bloc suivant) : hors live, aucune migration, bot `df3adb5e` inchangé, santé OK ; retour arrière
 > `node scripts/coolify-deploy.mjs deploy core d4db9d0fc9d5e9d4dfa534b1c2d2dfe389fc3b21 --rollback --go`. Antoni a
