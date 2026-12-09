@@ -8,6 +8,28 @@ conversation ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md).
 
 ## 0. Résumé compact
 
+> **09/12/2026 (soir) — lot « Couleur Dragon, Chatbox, presets, placement, scènes »** (prime sur les blocs suivants).
+> Récompense renommée **« Couleur Dragon »** sur Twitch (même id, consigne « Choisis : … »). Fusionnés sur main, CI
+> verte, **rien déployé ni publié** :
+>
+> - **PR #154 Chatbox** : cause des anciens messages = mémoire du relais Core sans limite de temps, renvoyée à chaque
+>   rechargement de source ; « Vider la Chatbox » (marque persistante `display.clearedAt`), « Rafraîchir », option
+>   « vider au début d'un nouveau live » (événement `live` du flux Chatbox du Core, activée par défaut : à confirmer).
+> - **PR #155 Scènes OBS** : capacités par scène (`docs/OBS_SCENES.md`, Studio › Modules › Scènes OBS), Creepy / BRB /
+>   FX Cam / Couleur Cam ne dépendent plus des noms ; « Scène Dofus » déclarée (inactive tant que la scène n'existe pas
+>   dans OBS) ; mise en page proposée § 4 ; **rien créé dans OBS** (GO d'Antoni).
+> - **PR #156 + #158 + #159 Dragon** : roue des couleurs tactile dans l'extension + aperçu local
+>   (`Worktrees\Dragon Extension Apercu.cmd`) ; presets en boutons (enregistrer, renommer, mettre à jour, supprimer) ;
+>   placement dissociable cadre / dragon avec alerte « bouts du corps » recalibrée ; lueur du cadre entière ; planche
+>   des 10 palettes `Worktrees\_recherches\dragon-palettes-2026-12-09\planche-palettes.png`.
+> - **PR #157 Couleur Dragon** : « Changer le coût » réparé (`window.prompt` absent d'Electron → `numberBox`/`textBox`,
+>   5 autres saisies réparées), cooldown partagé modifiable depuis la fiche, messages chat (succès : rien ; invalide :
+>   « @pseudo, couleur invalide. Tes points ont été remboursés. » une fois le remboursement fait ; autres causes
+>   réelles ; une ligne par rachat), alias (Ocean, Fantome, Aura, Random…, § 11.4.1).
+> - **En attente du GO d'Antoni** : déploiement Core (plan PRÊT, aucune migration, bot inchangé ; messages chat, alias,
+>   événement `live`) ; release Studio 0.1.50 ; validation de l'inventaire extension candidat `afcf509c74d4` (63
+>   commits) puis ZIP et téléversement ; création de la scène Dofus dans OBS.
+>
 > **09/12/2026 (12:00 UTC) — DRAGON EN SERVICE** (prime sur tous les blocs Dragon ci-dessous) : Studio **0.1.49**
 > publiée (GO explicite d'Antoni, workflow `48293724203` sur `a856f14`, mise à jour 0.1.48 → 0.1.49 testée à l'octet)
 > et installée par Antoni ; **ZIP `388143f86d52` téléversé** par Antoni ; achats extension ouverts (500 Jetons, 300 s) ;
