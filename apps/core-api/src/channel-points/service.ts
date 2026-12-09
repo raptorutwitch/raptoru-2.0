@@ -21,6 +21,7 @@ import type { Clock } from '../clock.js';
 import type { Db, Queryable } from '../db/db.js';
 import { type EconomyPort, labEconomy } from '../economy/economy.js';
 import { insertWordGameSteps } from '../commands/steps.js';
+import { releaseDragonTurn } from '../modules/dragon.js';
 import {
   refusalText,
   sayRefusal,
@@ -229,6 +230,17 @@ function withViewerText(a: CpAction, text: string | undefined): CpAction {
 
 /** « Changer la couleur du dragon » refused: the shared cooldown (an extension purchase or another redemption). */
 const DRAGON_COOLDOWN = 'dragon_cooldown';
+/** Refused at reception: Studio has not asked for work in the last seconds (closed, offline) — nothing would apply it. */
+const DRAGON_STUDIO_ABSENT = 'dragon_studio_absent';
+/** A « couleur du dragon » redemption refused at reception: nothing happened, its points go back (Raptoru's reward). */
+const DRAGON_REFUSED = new Set([
+  DRAGON_COOLDOWN,
+  DRAGON_STUDIO_ABSENT,
+  'dragon_color_unknown',
+  'dragon_unavailable',
+]);
+const isDragonColor = (a: CpAction) =>
+  a.type === 'interaction' && a.interaction === 'dragon_color';
 
 /** A viewer-text interaction whose text matched nothing: its readable code (fails in Core, never sent to Studio). */
 const unresolved = (a: CpAction) =>
@@ -668,6 +680,7 @@ export class ChannelPointsService {
         let error: string | null = unresolved(a);
         // The dragon's colours change once at a time for the whole channel, extension purchases included: a
         // redemption inside the shared cooldown fails here (refunded below when the reward is Raptoru's).
+        // Studio absent: refused at once (points back) rather than waiting 2 min for the job to expire.
         if (
           !error &&
           a.type === 'interaction' &&
@@ -676,14 +689,16 @@ export class ChannelPointsService {
         )
           error = !this.dragonTurn
             ? 'dragon_unavailable'
-            : (await this.dragonTurn(
-                  q,
-                  e.channel_id,
-                  now,
-                  dragonColorPalette(a.dragon!),
-                )) > 0
-              ? DRAGON_COOLDOWN
-              : null;
+            : !this.studioReady(e.channel_id)
+              ? DRAGON_STUDIO_ABSENT
+              : (await this.dragonTurn(
+                    q,
+                    e.channel_id,
+                    now,
+                    dragonColorPalette(a.dragon!),
+                  )) > 0
+                ? DRAGON_COOLDOWN
+                : null;
         results.push(
           error
             ? { index, type: a.type, status: 'failed', error }
@@ -740,8 +755,10 @@ export class ChannelPointsService {
           reason === 'rule_disabled' ||
           reason === 'automations_off') &&
           !actions.length) ||
-          // The dragon was changing already (shared cooldown): nothing happened, the points go back.
-          (actions.length === 1 && results[0]?.error === DRAGON_COOLDOWN)) &&
+          // The dragon colour refused (shared cooldown, Studio absent, unknown colour): nothing happened, points back.
+          (actions.length === 1 &&
+            isDragonColor(actions[0]!) &&
+            DRAGON_REFUSED.has(results[0]?.error ?? ''))) &&
         !rule!.actions.some(isSongRequest) &&
         this.twitch &&
         (await this.twitch.managed(q, e.channel_id, e.reward.id))
@@ -1274,6 +1291,11 @@ export class ChannelPointsService {
            lease_expires_at = null where job_id = $1`,
         [j.job_id, now, why],
       );
+      // Never started: the dragon's colour did not change (its turn and points go back); started: it may have.
+      const note =
+        j.status === 'claimed'
+          ? await this.dragonUnplayed(q, channelId, j, true)
+          : '';
       await this.setResults(
         channelId,
         j.source,
@@ -1281,7 +1303,10 @@ export class ChannelPointsService {
         j.actions.map((a) => ({
           index: a.index,
           ok: false,
-          error: j.status === 'claimed' ? 'studio_absent' : 'execution_unknown',
+          error:
+            j.status === 'claimed'
+              ? `studio_absent${note}`
+              : 'execution_unknown',
           unknown: j.status === 'running',
         })),
         q,
@@ -1424,6 +1449,7 @@ export class ChannelPointsService {
          where job_id = $1 and status = 'queued'`,
         [j.job_id, now, code],
       );
+      await this.dragonUnplayed(q, channelId, j, false);
       const refund =
         j.source === 'twitch' ? await this.refundExpired(q, channelId, j) : '';
       await this.setResults(
@@ -1438,6 +1464,36 @@ export class ChannelPointsService {
         q,
       );
     }
+  }
+
+  /**
+   * A « couleur du dragon » job that changed nothing (Studio reported it failed, it expired, or was never started): the
+   * channel's colour turn goes back (modules/dragon.ts releaseDragonTurn) and, with `refund`, the points once
+   * (refundExpired's rules: Raptoru's reward, nothing else of the redemption happened). Never for a started job whose
+   * end is unknown (it may have applied). Returns the refund note ('' without one).
+   */
+  private async dragonUnplayed(
+    q: Queryable,
+    channelId: string,
+    j: JobRow,
+    refund: boolean,
+  ) {
+    if (!j.actions.some((x) => isDragonColor(x.action))) return '';
+    const row = (
+      await q.query<{ received_at: Date }>(
+        'select received_at from cp_redemptions where channel_id = $1 and source = $2 and redemption_id = $3',
+        [channelId, j.source, j.redemption_id],
+      )
+    )[0];
+    if (row)
+      await releaseDragonTurn(
+        q,
+        channelId,
+        new Date(row.received_at).getTime(),
+      );
+    return refund && j.source === 'twitch'
+      ? this.refundExpired(q, channelId, j)
+      : '';
   }
 
   /** The refund note of an expired Twitch redemption, after asking Twitch once when it is due and possible. */
@@ -1577,18 +1633,28 @@ export class ChannelPointsService {
         [jobId, final, now, a.error ?? null],
       );
       const given = new Map((a.results ?? []).map((r) => [r.index, r]));
+      const reported = job.actions.map(
+        (x) =>
+          given.get(x.index) ?? {
+            index: x.index,
+            ok: false,
+            error: a.error ?? 'not_reported',
+          },
+      );
+      // Studio could not apply the dragon's colour (overlay off, an older Studio): its turn and points go back, once.
+      const note = reported.every((r) => !r.ok)
+        ? await this.dragonUnplayed(q, job.channel_id, job, true)
+        : '';
       await this.setResults(
         job.channel_id,
         job.source,
         job.redemption_id,
-        job.actions.map(
-          (x) =>
-            given.get(x.index) ?? {
-              index: x.index,
-              ok: false,
-              error: a.error ?? 'not_reported',
-            },
-        ),
+        note
+          ? reported.map((r) => ({
+              ...r,
+              error: `${r.error ?? 'failed'}${note}`,
+            }))
+          : reported,
         q,
       );
       return { status: final };

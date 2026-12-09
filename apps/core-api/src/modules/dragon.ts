@@ -63,16 +63,82 @@ export async function takeDragonTurn(
   )[0];
   const wait = last ? Number(last.value) + cooldown - now.getTime() : 0;
   if (wait > 0) return wait;
-  for (const [key, value] of [
-    ['last_at', now.getTime()],
-    ['palette', palette],
-  ] as const)
+  await saveTurn(q, channelId, now, palette);
+  return 0;
+}
+
+async function readState(q: Queryable, channelId: string) {
+  const rows = await q.query<{ key: string; value: unknown }>(
+    `select key, value from module_state where channel_id = $1 and module_id = 'dragon'
+        and key in ('last_at', 'palette', 'prev')`,
+    [channelId],
+  );
+  return Object.fromEntries(rows.map((r) => [r.key, r.value])) as {
+    last_at?: number;
+    palette?: unknown;
+    prev?: { last_at?: unknown; palette?: unknown };
+  };
+}
+
+async function writeState(
+  q: Queryable,
+  channelId: string,
+  key: string,
+  value: unknown,
+  now: Date,
+) {
+  if (value === null || value === undefined)
+    await q.query(
+      `delete from module_state where channel_id = $1 and module_id = 'dragon' and key = $2`,
+      [channelId, key],
+    );
+  else
     await q.query(
       `insert into module_state (channel_id, module_id, key, value, updated_at) values ($1, 'dragon', $2, $3, $4)
        on conflict (channel_id, module_id, key) do update set value = $3, updated_at = $4`,
       [channelId, key, JSON.stringify(value), now],
     );
-  return 0;
+}
+
+/** A turn taken (under the cooldown lock): its time and combination, and what they replace (`prev`, for a release). */
+async function saveTurn(
+  q: Queryable,
+  channelId: string,
+  now: Date,
+  palette: Record<string, string>,
+) {
+  const old = await readState(q, channelId);
+  await writeState(
+    q,
+    channelId,
+    'prev',
+    { last_at: old.last_at ?? null, palette: old.palette ?? null },
+    now,
+  );
+  await writeState(q, channelId, 'last_at', now.getTime(), now);
+  await writeState(q, channelId, 'palette', palette, now);
+}
+
+/**
+ * A turn that changed nothing (Studio absent or the overlay off: failed, expired, never started) gives the channel its
+ * turn back: the cooldown and the « current » combination are those of before — only if no other turn was taken since
+ * (`last_at` still this one's time). Never for a change that was, or may have been, applied.
+ */
+export async function releaseDragonTurn(
+  q: Queryable,
+  channelId: string,
+  takenAt: number,
+): Promise<boolean> {
+  await q.query('select pg_advisory_xact_lock(hashtext($1))', [
+    `module:${channelId}:dragon:lock:cooldown`,
+  ]);
+  const s = await readState(q, channelId);
+  if (s.last_at === undefined || Number(s.last_at) !== takenAt) return false;
+  const now = new Date();
+  await writeState(q, channelId, 'last_at', s.prev?.last_at, now);
+  await writeState(q, channelId, 'palette', s.prev?.palette, now);
+  await writeState(q, channelId, 'prev', null, now);
+  return true;
 }
 
 export const dragon: ModuleDefinition = {
@@ -92,6 +158,10 @@ export const dragon: ModuleDefinition = {
     'supervision',
   ],
   expireQueuedMs: DRAGON_APPLY_MS,
+  // A purchase Studio did not apply (expired, failed): refunded by the host, and the channel gets its turn back.
+  onFailed: async (_ctx, q, channelId, a) => {
+    await releaseDragonTurn(q, channelId, a.createdAt.getTime());
+  },
   settings: {
     prix: {
       label: 'Prix d’une personnalisation',
@@ -186,9 +256,8 @@ export const dragon: ModuleDefinition = {
           throw new ModuleError(409, 'global_cooldown', {
             retry_after_ms: wait,
           });
-        await ctx.state.set(q, channelId, 'last_at', now.getTime());
         // The last combination bought: where the extension's preview starts from.
-        await ctx.state.set(q, channelId, 'palette', palette);
+        await saveTurn(q, channelId, now, palette);
         return {
           status: 'queued',
           result: { palette, by: viewer.display_name },
