@@ -584,5 +584,5 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
 - **09/12 : palettes nommées** (`DRAGON_PALETTES`) : Glace, Enfer, Spectre, Poison, Cosmos, Or, Sakura, Aurore, Océan,
   Fantôme ; « aléatoire » en tire une au hasard ; les couleurs simples restent (« or » = la palette Or). Ponctuation
   ignorée aussi. Le Core reconnaît le nom ; Studio applique la palette par son nom : une palette inconnue d'un Studio
-  plus ancien échoue proprement (points rendus). Récompense créée le 09/12 (1 000 points), masquée jusqu'à Studio 0.1.49.
+  plus ancien échoue proprement (points rendus). Récompense créée le 09/12 (1 000 points), rendue visible le 09/12 après l'installation de Studio 0.1.49.
 - Limite connue : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace).
