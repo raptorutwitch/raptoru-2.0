@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -19,6 +19,7 @@ import {
   type Trigger,
 } from '../src/dragon/director.js';
 import { decodePng } from '../src/dragon/png.js';
+import { layoutOf } from '../src/dragon/layout.js';
 import { DragonRuntime } from '../src/dragon/runtime.js';
 /* eslint-disable @typescript-eslint/no-explicit-any -- the API and SSE bodies are read loosely here */
 // @ts-expect-error -- plain JS module of the OBS page
@@ -558,7 +559,12 @@ describe('runtime', () => {
       labDir: LAB_DIR,
     });
     await again.reload();
-    expect(again.settings.place).toEqual({ x: 100, y: 50, scale: 80 });
+    expect(again.settings.place).toMatchObject({
+      x: 100,
+      y: 50,
+      scale: 80,
+      linked: true,
+    });
     expect(again.settings.auto.events).toEqual(['follow', 'raid']);
     // The presets and the last colours applied (by Studio or a viewer) survive too.
     expect(again.settings.presets).toEqual([{ name: 'Nuit', palette }]);
@@ -650,6 +656,187 @@ describe('runtime', () => {
     expect(calls[3]![1]).toMatchObject({ activity_id: 'a2', status: 'failed' });
     expect(runtime!.settings.look).toMatchObject({ color1: '#112233' });
     ac.abort();
+  }, 120_000);
+
+  it('presets: save, apply, rename, update, delete; kept after a restart', async () => {
+    const dir = await tmp();
+    const { origin, api } = await start(dir);
+    const pal = (c: string) => ({
+      color1: c,
+      color2: '#000000',
+      line: '#ffffff',
+      mode: 'gradient',
+      frame1: c,
+      frame2: '#ffffff',
+      frameMode: 'solid',
+    });
+    const put = async (presets: unknown) =>
+      api('/api/dragon/settings', { presets });
+    // Saved from the screen: the current combination under a name (the whole list is sent back each time).
+    expect(
+      (await put([{ name: 'Glace perso', palette: pal('#a0e0ff') }])).status,
+    ).toBe(200);
+    await put([
+      { name: 'Glace perso', palette: pal('#a0e0ff') },
+      { name: 'Braise', palette: pal('#ff6020') },
+    ]);
+    // Applied in one click: the colours glide there in 2 s.
+    const applied = await api('/api/dragon/palette', {
+      palette: pal('#ff6020'),
+    });
+    expect(applied.body.settings.look.color1).toBe('#ff6020');
+    expect(runtime!.pageState().fade?.ms).toBe(2000);
+    // Renamed, updated with other colours, a name taken twice refused (any case), one deleted.
+    expect(
+      (
+        await put([
+          { name: 'braise', palette: pal('#a0e0ff') },
+          { name: 'Braise', palette: pal('#ff6020') },
+        ])
+      ).status,
+    ).toBe(400);
+    await put([
+      { name: 'Glace douce', palette: pal('#a0e0ff') },
+      { name: 'Braise', palette: pal('#ff6020') },
+    ]);
+    await put([
+      { name: 'Glace douce', palette: pal('#a0e0ff') },
+      { name: 'Braise', palette: pal('#cc2200') },
+    ]);
+    const last = await put([{ name: 'Braise', palette: pal('#cc2200') }]);
+    expect(last.body.settings.presets).toEqual([
+      { name: 'Braise', palette: pal('#cc2200') },
+    ]);
+    // 40 at most.
+    expect(
+      (
+        await put(
+          Array.from({ length: 41 }, (_, i) => ({
+            name: `P${i}`,
+            palette: pal('#ffffff'),
+          })),
+        )
+      ).status,
+    ).toBe(400);
+    runtime!.stop();
+    const again = await DragonRuntime.create({
+      origin,
+      dir,
+      playerDir: PLAYER_DIR,
+      labDir: LAB_DIR,
+    });
+    expect(again.settings.presets).toEqual([
+      { name: 'Braise', palette: pal('#cc2200') },
+    ]);
+    expect(again.settings.look.color1).toBe('#ff6020');
+    again.stop();
+  }, 120_000);
+
+  it('placement: older settings stay linked and draw as before; dissociated, the mask follows the real webcam', async () => {
+    const dir = await tmp();
+    // Settings saved before the dissociation existed (Studio 0.1.49).
+    await writeFile(
+      join(dir, 'settings.json'),
+      JSON.stringify({ place: { x: 100, y: 50, scale: 80 } }),
+    );
+    const { api } = await start(dir);
+    const r = runtime!;
+    expect(r.settings.place).toEqual({
+      x: 100,
+      y: 50,
+      scale: 80,
+      linked: true,
+      w: 1022,
+      h: 575,
+      lock: true,
+      dx: 0,
+      dy: 0,
+      dscale: 100,
+    });
+    // Linked: exactly the page's own placement (pixel for pixel as before), the frame state unchanged by the layout.
+    const page = r.pageState();
+    const pl = model.placement(page.place, AUTHORED_CAM);
+    expect(page.layout).toEqual({ xf: [pl.tx, pl.ty, pl.k], cam: pl.cam });
+    const meta = { cam: AUTHORED_CAM, clips: { idle: [{ f: 0, b: 0, u: 0 }] } };
+    const t = Date.UTC(2026, 11, 9, 12);
+    const plain = model.frameState(
+      { ...page, layout: undefined },
+      meta,
+      t,
+      'front',
+    );
+    expect({ ...plain, ...page.layout }).toEqual(plain);
+    expect((await api('/api/dragon/state')).body.reveal).toBeNull();
+
+    // Dissociated: the webcam and its frame on their own rectangle, the dragon from the webcam's corner at its scale.
+    for (const bad of [
+      { linked: 'no' },
+      { w: 10 },
+      { dscale: 500 },
+      { dx: 9000 },
+    ])
+      expect((await api('/api/dragon/settings', { place: bad })).status).toBe(
+        400,
+      );
+    let st = await api('/api/dragon/settings', {
+      place: {
+        linked: false,
+        w: 800,
+        h: 450,
+        dx: 10,
+        dy: -5,
+        dscale: 78.3,
+      },
+    });
+    expect(st.body.webcam).toEqual({ x: 100, y: 50, w: 800, h: 450 });
+    const lay = r.pageState().layout;
+    expect(lay.cam).toEqual([100, 50, 800, 450]);
+    expect(lay.xf[2]).toBeCloseTo(0.783, 6);
+    // The drawn-for webcam's corner lands 10, -5 px from the real one.
+    expect(456 * lay.xf[2] + lay.xf[0]).toBeCloseTo(110, 6);
+    expect(321 * lay.xf[2] + lay.xf[1]).toBeCloseTo(45, 6);
+    // What the page draws: the dragon at its own transform, the body masked by the real webcam (the frame around it).
+    const fs = { ...model.frameState(page, meta, t, 'front'), ...lay };
+    expect(fs.cam).toEqual([100, 50, 800, 450]);
+
+    // Warnings, from the bake: the placeholder body continues behind the webcam near its corners.
+    const reveal = async (place: Record<string, unknown>) =>
+      (await api('/api/dragon/settings', { place })).body.reveal;
+    // The dragon drawn for exactly this webcam: nothing cut shows.
+    st = await api('/api/dragon/settings', {
+      place: { w: 1022, h: 575, dx: 0, dy: 0, dscale: 100 },
+    });
+    expect(
+      st.body.reveal.clips.map((c: any) => [c.name, c.frames, c.total]),
+    ).toEqual([
+      ['idle', 0, 4],
+      ['rotation', 0, 6],
+    ]);
+    expect(st.body.reveal.zones).toEqual([]);
+    // A smaller dragon: its body passes behind the webcam earlier, nothing cut shows.
+    expect((await reveal({ dscale: 85, dx: 77, dy: 43 })).zones).toEqual([]);
+    // A larger dragon, or a smaller webcam: the ends drawn behind it show, outside the real webcam.
+    for (const place of [
+      { dscale: 125, dx: -128, dy: -72 },
+      { dscale: 100, dx: 0, dy: 0, w: 800, h: 450 },
+    ]) {
+      const v = await reveal(place);
+      expect(v.clips.every((c: any) => c.frames > 0)).toBe(true);
+      expect(v.zones.length).toBeGreaterThan(0);
+      // Every zone lies (at least partly) outside the real webcam.
+      const [cx, cy, cw, ch] = r.pageState().layout.cam;
+      for (const [bx, by, bw, bh] of v.zones as number[][])
+        expect(
+          bx! < cx || by! < cy || bx! + bw! > cx + cw || by! + bh! > cy + ch,
+        ).toBe(true);
+    }
+    // Linked again: the placement before the dissociation, nothing to warn about.
+    st = await api('/api/dragon/settings', { place: { linked: true } });
+    expect(st.body.webcam).toEqual({ x: 100, y: 50, w: 817.6, h: 460 });
+    expect(st.body.reveal).toBeNull();
+    expect(layoutOf(r.settings.place, AUTHORED_CAM)).toEqual(
+      r.pageState().layout,
+    );
   }, 120_000);
 
   it('sends the whole state to a page on connection, then every change', async () => {

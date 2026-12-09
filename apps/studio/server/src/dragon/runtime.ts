@@ -18,6 +18,13 @@ import {
   type BakeMeta,
 } from './baked.js';
 import { Director, LEAD_MS, type Link } from './director.js';
+import {
+  buildCutMap,
+  layoutOf,
+  revealOf,
+  type CutMap,
+  type DragonPlace,
+} from './layout.js';
 
 // Dragon Overlay in Studio (docs/DRAGON_OVERLAY.md § 10) — local only: no Core call, nothing public. Two transparent
 // OBS browser sources (1920 × 1080, at 0,0): « avant » (head + tail + the webcam frame, above the webcam) and
@@ -71,13 +78,7 @@ export interface WebcamFrame {
   color2: string;
   mode: ColorMode;
 }
-/** One placement for the dragon, its frame and the webcam: the webcam's top-left in OBS and its scale. */
-export interface DragonPlace {
-  x: number;
-  y: number;
-  /** % of the webcam the animation was drawn for (1022 × 575): the OBS webcam is that size × scale. */
-  scale: number;
-}
+export type { DragonPlace };
 export interface DragonAuto {
   /** Alert families that turn the dragon when their alert starts on stream. */
   events: AlertFamily[];
@@ -128,7 +129,19 @@ const fresh = (): DragonSettings => ({
     color2: '#db93ff',
     mode: 'gradient',
   },
-  place: { x: AUTHORED_CAM[0], y: AUTHORED_CAM[1], scale: 100 },
+  // Linked by default (dragon, frame and webcam together); the dissociated fields start on the same rectangle.
+  place: {
+    x: AUTHORED_CAM[0],
+    y: AUTHORED_CAM[1],
+    scale: 100,
+    linked: true,
+    w: AUTHORED_CAM[2],
+    h: AUTHORED_CAM[3],
+    lock: true,
+    dx: 0,
+    dy: 0,
+    dscale: 100,
+  },
   auto: {
     events: [...ALERT_FAMILIES],
     spontaneous: false,
@@ -237,6 +250,13 @@ export const cleanPlace = (v: unknown, base: DragonPlace) =>
     x: range(-4000, 4000),
     y: range(-4000, 4000),
     scale: range(10, 400),
+    linked: bool,
+    w: range(40, 7680),
+    h: range(40, 4320),
+    lock: bool,
+    dx: range(-4000, 4000),
+    dy: range(-4000, 4000),
+    dscale: range(10, 400),
   });
 export function cleanAuto(v: unknown, base: DragonAuto) {
   const out = cleanSection(v, base, {
@@ -406,16 +426,33 @@ export class DragonRuntime {
     return join(this.d.dir, 'placeholders');
   }
 
+  /** Where the pages draw the dragon and mask its body: the real webcam's rectangle (layout.ts). */
+  layout() {
+    return layoutOf(this.settings.place, this.meta?.cam ?? AUTHORED_CAM);
+  }
+
   /** The webcam's rectangle in OBS for the current placement (where Antoni puts his webcam source). */
   webcamRect() {
-    const k = this.settings.place.scale / 100;
-    const [, , w, h] = AUTHORED_CAM;
-    return {
-      x: this.settings.place.x,
-      y: this.settings.place.y,
-      w: round(w * k),
-      h: round(h * k),
-    };
+    const [x, y, w, h] = this.layout().cam;
+    return { x, y, w: round(w), h: round(h) };
+  }
+
+  /** Per bake: where each body drawing continues behind the webcam (its cut ends), for the placement warning. */
+  private cuts: { key: string; map: CutMap } | null = null;
+  private async loadCuts(meta: BakeMeta) {
+    try {
+      const map = await buildCutMap(meta, join(this.d.dir, 'bake', meta.key));
+      if (this.meta?.key === meta.key) this.cuts = { key: meta.key, map };
+    } catch (e) {
+      console.error('[dragon] cut map failed', (e as Error).message);
+    }
+  }
+  /** The cut ends the current placement shows (null: linked, or the bake not read yet). */
+  reveal() {
+    const m = this.meta;
+    if (this.settings.place.linked || !m || this.cuts?.key !== m.key)
+      return null;
+    return revealOf(m, this.cuts.map, this.layout());
   }
 
   /** Bakes the folder again if it changed (« Recharger ») and hands the result to the pages. */
@@ -438,6 +475,7 @@ export class DragonRuntime {
           progress: (step) => (this.bake = { state: 'baking', step }),
         });
         this.manifest = this.toManifest(this.meta);
+        if (this.cuts?.key !== this.meta.key) await this.loadCuts(this.meta);
         this.bake = { state: 'ready' };
       } catch (e) {
         this.meta = null;
@@ -506,6 +544,8 @@ export class DragonRuntime {
       frame: s.frame,
       fade: this.fade,
       place: s.place,
+      // The dragon's transform and the real webcam (the pages' placement() reads `place` only when this is absent).
+      layout: this.layout(),
       now: Date.now(),
     };
   }
@@ -900,6 +940,7 @@ export class DragonRuntime {
         nextAutoAt: this.nextAutoAt,
       },
       webcam: this.webcamRect(),
+      reveal: this.reveal(),
       sources: { front: count('front'), back: count('back') },
       viewers: { connected: !!this.d.purchases, last: this.lastPurchase },
     };

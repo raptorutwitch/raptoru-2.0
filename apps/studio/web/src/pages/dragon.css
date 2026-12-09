@@ -275,31 +275,94 @@
 .drg-preset-go:hover {
   border-color: var(--ink3);
 }
-.drg-preset-go i {
-  flex: none;
-  width: 26px;
-  height: 14px;
-  border-radius: 4px;
+.drg-preset-go.on {
+  border-color: var(--mod);
+  background: var(--fill);
 }
 .drg-preset-go span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.drg-preset-new {
-  display: flex;
-  gap: 6px;
+.drg-preset-more {
+  padding: 4px 6px;
 }
-.drg-preset-new input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--hair2);
+.drg-preset-save {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* A preset in small: the frame's ring, the dragon inside, the line between them. */
+.drg-sw {
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border: 3px solid transparent;
   border-radius: 6px;
-  background: var(--fill);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
+  background:
+    linear-gradient(90deg, var(--c1), var(--c2)) padding-box,
+    linear-gradient(90deg, var(--f1), var(--f2)) border-box;
+  box-shadow: inset 0 0 0 2px var(--ln);
+}
+.drg-ask {
+  margin-top: 12px;
+}
+.drg-ask input {
+  flex: 1;
+}
+.drg-ask-err {
+  display: block;
+  min-height: 18px;
+  margin-top: 4px;
+  color: var(--red);
+  font-size: 12.5px;
+}
+
+/* Placement (Réglages): linked or dissociated, the warning when the body's cut ends show. */
+.drg-sub {
+  margin: 10px 0 2px;
+  color: var(--ink3);
+  font: 600 11.5px var(--num);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.drg-lock input {
+  width: 16px;
+  height: 16px;
+}
+.drg-reveal {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.drg-bad {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--red) !important;
+  font-weight: 500;
+}
+.drg-ov {
+  pointer-events: none;
+  z-index: 2;
+}
+.drg-ov-box {
+  position: absolute;
+  border: 4px dashed #ff5a5a;
+  border-radius: 8px;
+  background: rgb(255 90 90 / 0.14);
+}
+.drg-ov-box span {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #ff5a5a;
+  color: #fff;
+  font: 600 26px var(--num);
+  white-space: nowrap;
 }
 
 .drg-side {

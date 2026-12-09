@@ -83,6 +83,9 @@ function frame() {
     meta && meta.key === state?.bake?.key
       ? frameState(state, meta, tick * TICK, layer)
       : null;
+  // Studio's placement (linked: the same as frameState's; dissociated: the dragon apart from the webcam and its frame).
+  // The renderer masks the body with `cam`: the real webcam's rectangle, in every frame.
+  if (fs && state.layout) Object.assign(fs, state.layout);
   if (!fs) {
     if (!blank) R.draw(null);
     blank = true;

@@ -151,7 +151,9 @@ d'Antoni, après la mise en service dans OBS) ; il n'est pas exposé dans l'écr
 
 ## 5. Tests et mesures (module)
 
-- `apps/studio/server/test/dragon.test.ts` (13 tests) : décodeur PNG (simple et Adam7), précalcul des placeholders
+- `apps/studio/server/test/dragon.test.ts` (17 tests ; 09/12 : presets créés, appliqués, renommés, mis à jour,
+  supprimés et relus après redémarrage ; placement lié migré au pixel près, dissocié masqué par la vraie webcam,
+  avertissements calculés sur le précalcul) : décodeur PNG (simple et Adam7), précalcul des placeholders
   puis lecture du cache, frise / raccords / effets / déclencheurs du directeur, API (jeton, en-tête, précalcul servi en
   gzip, réglages refusés champ par champ, persistance après redémarrage, flux SSE), **rotations** (familles, rafale
   sans empilement, spontanée seulement au repos, l'événement remplace une spontanée pas commencée, désactivé), modèle
@@ -445,7 +447,7 @@ descente))` (`dragon-lab/prep.js`, testé) : `lookWeight` vaut 0 sur la 1ʳᵉ e
 5. Test : Studio › « Lancer une rotation (test) », ou une alerte de test depuis l'écran Alertes.
 
 Les deux sources ne se règlent jamais séparément : tout placement passe par Studio (dragon, cadre et webcam bougent
-ensemble). Le cadre webcam se désactive sans toucher au dragon.
+ensemble, ou dissociés depuis le 09/12, § 11.1 bis). Le cadre webcam se désactive sans toucher au dragon.
 
 **Aucun filtre OBS sur une seule des deux sources** (correction des couleurs, LUT, masque…) : la tête et le corps ne
 seraient plus traités pareil et la jonction apparaîtrait (cas réel du 08/12 : « Correction des couleurs » sur
@@ -522,10 +524,41 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   propres couleurs (un ancien réglage sans couleurs de cadre reprend celles du dragon).
 - **Cadre corrigé** : les couleurs ne sont plus blanchies (le cœur du néon reste teinté), l'épaisseur et l'intensité
   agissent sur le trait et sur le halo ; le néon reste fin et diffus.
-- **Presets** : enregistrer la combinaison courante sous un nom, appliquer, supprimer (40 au plus, noms uniques),
-  dans les réglages du Dragon.
+- **Presets** (refaits le 09/12, `web/src/pages/dragon-presets.ts`) : un bouton par preset avec son aperçu (anneau =
+  dégradé du cadre, intérieur = dégradé du dragon, liseré = couleur du trait), celui des couleurs actuelles encadré ; un
+  clic l'applique (fondu de 2 s). « Enregistrer les couleurs actuelles » demande un nom dans une fenêtre de Studio (pas
+  de `window.prompt`, absent d'Electron) qui refuse un nom vide ou déjà pris ; le menu « ⋯ » d'un preset : Renommer,
+  Mettre à jour avec les couleurs actuelles (annulable), Supprimer (confirmé). 40 au plus, noms uniques sans tenir
+  compte de la casse, gardés dans les réglages du Dragon (testé après redémarrage). Un preset garde la palette (sept
+  valeurs), pas l'épaisseur, l'intensité ni les vitesses.
 - **Transition** : tout changement de palette (Studio, preset, viewer) est un fondu de 2 s interpolé en OKLab dans
   `frameState` (`state.fade`), sans toucher à l'horloge : Idle, rotation et raccords continuent.
+
+### 11.1 bis Placement indépendant (09/12, développé, non validé par Antoni)
+
+- **Lié** (défaut, comportement de dragon.5 inchangé) : coin haut-gauche de la webcam et une échelle ; dragon, cadre et
+  webcam bougent ensemble. **« Dissocier le dragon du cadre »** (Réglages › Placement) part du même rectangle (rien ne
+  bouge) : **cadre et webcam** ont leur position et leur taille (verrou 16:9 optionnel, appliqué à la saisie), le
+  **dragon** son décalage depuis le coin du cadre et sa propre échelle. « Recaler le dragon sur le cadre » : décalage 0,
+  échelle = largeur ÷ 1022. « Lier » revient au placement lié d'avant (Gauche, Haut, Échelle).
+- Réglages : `place { x, y, scale, linked, w, h, lock, dx, dy, dscale }`. Un ancien `place { x, y, scale }` est lu lié,
+  avec les valeurs par défaut des nouveaux champs : **le rendu reste identique au pixel** (testé : la mise en place
+  envoyée aux pages est exactement celle de `placement()` de `model.js`).
+- Moteur : Studio calcule la mise en place (`src/dragon/layout.ts`) et l'envoie aux pages (`layout { xf, cam }` dans
+  l'état) ; `player.js` la passe au moteur. Le moteur (`model.js`, `render.js`, copiés dans l'extension) est inchangé :
+  il avait déjà la transformation du dragon et le rectangle de la webcam séparés. Le corps est masqué par **la vraie
+  webcam** (`cam`, le rectangle que Studio donne pour OBS), à chaque frame, Idle et rotation par le même chemin ; le
+  cadre l'entoure. Une source, une horloge, mêmes règles de jonction (§ 10.1 bis/quater). Le retrait de 3 px du masque
+  suit l'échelle du dragon (petit écart si l'échelle du dragon diffère beaucoup de celle de la webcam).
+- **Avertissement** (`revealOf`) : une fois par précalcul, Studio relève dans le corps (`bb`, cellules de 4 px) ce qui
+  est dessiné **derrière la webcam d'origine** ; pour un placement dissocié, il compte par animation les frames où plus
+  de 600 px² de ce corps caché tombe hors de la vraie webcam (mesure de cohérence du Lab, § 7.7). Studio l'affiche sous
+  l'aperçu, dans Réglages › Placement et en zones rouges sur l'aperçu (une par côté de la webcam). C'est un « peut
+  montrer » : la mesure compte aussi le corps qui continue simplement un peu avant de passer derrière. Sur ses assets
+  (rendu réel, 09/12) : même rectangle ou dragon plus petit / décalé à droite → rien ; webcam 87 % → Idle 48/48,
+  rotation 50/62 (rendu propre à l'œil sur les frames regardées, le corps coupé net au bord de la vraie webcam).
+- Le kit d'aperçu de l'extension est **inchangé** (il ne porte pas le placement) : l'aperçu de l'extension montre le
+  dragon lié à sa webcam fictive.
 
 ### 11.2 Extension (module `dragon`)
 
