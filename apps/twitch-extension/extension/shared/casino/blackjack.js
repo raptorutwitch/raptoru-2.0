@@ -8,6 +8,7 @@ import { SIDE_LABEL, SIDE_SPOTS, betProblem, oddsText, sideReturn } from './bj-p
 import { avatarHTML, repairAvatars } from './bj-avatar.js';
 import { Sfx } from './bj-sfx.js';
 import { createReactions, pickDealerReaction } from './bj-reactions.js';
+import { createWatchReactions } from './bj-watch-reactions.js';
 import * as Frame from './frame.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ');
@@ -139,10 +140,10 @@ let uidN = 0;
 const RULES = [
   ['Blackjack', 'Approche <b>21</b> sans le dépasser et fais mieux que la banque. Un <b>blackjack</b>, c’est un As et une carte qui vaut 10, en 2 cartes : payé <b>3:2</b> (100 → +150). Une main gagnée est payée 1:1, une égalité te rend ta mise. Mise principale dès 100, par pas de 10.'],
   ['Valeur des cartes', 'De 2 à 10 : leur valeur. Valet, Dame et Roi valent <b>10</b>. L’As vaut <b>11</b>, ou <b>1</b> si 11 te ferait dépasser 21 : « 7/17 » veut dire que ta main vaut 7 ou 17.'],
-  ['Tour de la banque', 'Elle joue après tous les joueurs : elle <b>tire jusqu’à 16</b> et <b>reste dès 17</b>, même un 17 avec un As. Si elle dépasse 21, toutes les mains encore en jeu gagnent. Avec un As ou une carte de 10 visible, elle regarde d’abord si elle a blackjack : si oui, la manche est réglée aussitôt.'],
+  ['Tour de la banque', 'Elle joue après tous les joueurs : elle <b>tire jusqu’à 16</b> et <b>reste dès 17</b>, même un 17 avec un As. Si elle dépasse 21, toutes les mains encore en jeu gagnent. Si plus aucune main n’attend son résultat (toutes ont sauté ou sont déjà payées) et qu’aucun pari sur la banque n’est en jeu, elle <b>ne tire pas</b> : la manche se termine aussitôt. Avec un As ou une carte de 10 visible, elle regarde d’abord si elle a blackjack : si oui, la manche est réglée aussitôt.'],
   ['Tirer / Rester', '<b>Tirer</b> : une carte de plus. <b>Rester</b> : tu gardes ta main. Au-delà de 21, ta main est perdue (bust), même si la banque saute ensuite. Sans réponse à temps, ta main reste.'],
   ['Doubler', 'Sur tes 2 premières cartes : ta mise double et tu reçois <b>une seule carte</b>, puis ta main s’arrête. Permis après un Split, sauf sur des As splittés.'],
-  ['Split', 'Deux cartes de même valeur (deux 8, ou un Roi et une Dame) : sépare-les en deux mains, chacune avec la même mise. Chaque main reçoit <b>automatiquement sa 2ᵉ carte</b> : la main 1 tout de suite, la main 2 quand vient son tour. Tu joues ensuite <b>une main à la fois</b> (celle au premier plan, les autres attendent derrière) : Tirer, Rester et Doubler ne touchent qu’elle. Jusqu’à <b>4 mains</b>. As splittés : une seule carte chacun, ni nouveau Split ni Doubler. Un 21 fait après un Split n’est pas un blackjack (payé 1:1).'],
+  ['Split', 'Deux cartes de même valeur (deux 8, ou un Roi et une Dame) : sépare-les en deux mains, chacune avec la même mise. Chaque main reçoit <b>automatiquement sa 2ᵉ carte</b> : la main 1 tout de suite, la main 2 quand vient son tour. Tu joues ensuite <b>une main à la fois</b> (celle au premier plan, les autres attendent derrière) : Tirer, Rester et Doubler ne touchent qu’elle. Jusqu’à <b>4 mains</b>. As splittés : tu peux <b>tirer plusieurs cartes</b> sur chaque main, comme une main normale, mais ni nouveau Split ni Doubler. Un 21 fait après un Split n’est pas un blackjack (payé 1:1).'],
   ['Assurance', 'Proposée quand la banque montre un <b>As</b>. Tu mises jusqu’à <b>la moitié</b> de ta mise principale ; elle paie <b>2:1 seulement si la banque a blackjack</b>, sinon tu la perds et ta main continue.<span class="ex">Exemple : mise 200, assurance 100. Banque blackjack : ta main perd 200, l’assurance rapporte +200 net (payée 2:1 : 300 rendus), bilan 0. Pas de blackjack : l’assurance perd 100, ta main se joue normalement.</span>Elle ne protège que du blackjack de la banque, jamais d’une défaite.'],
   ['Gain assuré (Even money)', 'Tu as un blackjack et la banque montre un As. <b>Gain assuré</b> : ta main est payée <b>1:1 tout de suite</b> (mise 200 → +200), quoi qu’ait la banque. Sinon, tu gardes ta chance du <b>3:2</b> (+300)… mais si la banque a aussi blackjack, c’est une égalité (+0, mise rendue).'],
   ['Paris sur le score de la banque', `Avant la donne, en plus de ta main, parie sur le résultat final de la banque : ${SIDE_SPOTS.map((k) => `${SIDE_LABEL[k]} <b>${oddsText(k)}</b>`).join(' · ')}. « 11:2 » = 11 gagnés pour 2 misés (100 → +550). Dès 10 par pari.`],
@@ -202,17 +203,20 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
   const sig = { signal: life.signal };
   repairAvatars(host, life.signal);
   // Les réactions (bj-reactions.js) : activées seulement quand le Core les annonce avec l'état de la table.
+  const rxPrefs = Frame.prefs('casino:bj:reactions', { muted: false });
   const rx = createReactions({
     root: bj,
     felt,
     seatsEl,
     seatEl: (seat) => host.querySelector(`.seat[data-seat="${seat}"]`),
     mySeat: () => mine()?.seat ?? null,
-    send: (id) => client.react(id),
+    // Un spectateur de cette table (pas de place ici) : la table regardée part avec l'émote (bj-watch-reactions.js).
+    send: (id) => client.react(id, mine()?.status === 'seated' ? null : tableId),
     toast: (t, bad) => toast(t, bad),
-    prefs: Frame.prefs('casino:bj:reactions', { muted: false }),
+    prefs: rxPrefs,
     signal: life.signal,
   });
+  const wrx = createWatchReactions({ felt, prefs: rxPrefs });
   // Le cadre change de taille (format panneau) : places et arc des paris banque se recalculent.
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => st && mode === 'table' && paint(null, false)) : null;
   ro?.observe(felt);
@@ -404,7 +408,8 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     st = null;
     layout = [];
     rx.reset();
-    await client.watch(id, onState, (R) => tableId === id && rx.receive(R), () => {
+    wrx.reset();
+    await client.watch(id, onState, (R) => tableId === id && (rx.receive(R), wrx.receive(R)), () => {
       // Une table vide fermée par le Core (mandat du 21/11, B) : retour au salon, sans rien perdre.
       if (tableId !== id || destroyed) return;
       toast('Cette table vient de fermer (plus personne n’y jouait).');
@@ -438,9 +443,9 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     // Split (retour d'Antoni du 21/11) : la 2ᵉ carte de chaque main est une règle du moteur, distribuée sans clic — on le dit.
     const ev = next.last;
     // Une seule fois par manche (mandat du 21/11, A2 : pas de répétition) — la pile montre ensuite chaque main.
-    // As séparés (retour d'Antoni du 23/11) : la règle (une carte chacun, mains closes sans clic) est dite au Split, puis
-    // la clôture des deux mains, une fois le premier message lu — l'ancien « tu joues la main 1 d'abord » était faux ici.
-    const aces = me?.hands[0]?.splitAces;
+    // As séparés : depuis le 09/12 le Core les laisse jouer comme toute main (messages du Split ordinaire). Ces deux
+    // messages (retour d'Antoni du 23/11) ne restent que face à un Core d'avant, qui clôt les deux mains sans clic.
+    const aces = me?.hands[0]?.splitAces && me.hands[ev?.hand]?.done;
     if (animate && me && ev?.seat === me.seat && aces) {
       if (ev.type === 'split') toast('As séparés : une seule carte supplémentaire par main.', false, 3000);
       else if (ev.type === 'card' && ev.auto && ev.hand === 1) acesT = setTimeout(() => toast('As séparés : tes deux mains sont complètes.', false, 2200), 900);
@@ -957,10 +962,12 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     let key;
     let html;
     if (!me) {
-      key = `spect:${s.seats.includes(null)}`;
+      // Réagir (09/12) : un spectateur identifié aussi, quand le Core relaie les émotes des spectateurs.
+      const react = wrx.canSend() ? `<button type="button" class="btn rxb" data-rx-open title="Réagir" aria-label="Réagir avec une émote">${icon('smile')}</button>` : '';
+      key = `spect:${s.seats.includes(null)}:${!!react}`;
       // BJ-02/A3 : « S'asseoir » rejoint CETTE table (data-join=tableId), jamais le salon — l'ancien bug partageait
       // `data-lobby` avec le bouton « Tables » juste à côté, et renvoyait toujours au salon.
-      html = `<div class="state"><b>Spectateur</b><small>table ${s.no} en direct · tu ne peux ni miser ni jouer</small></div><button type="button" class="btn" data-lobby>${icon('tables')}Tables</button>${!spectator && s.seats.includes(null) ? `<button type="button" class="btn go" data-join="${tableId}">S’asseoir</button>` : ''}`;
+      html = `<div class="state"><b>Spectateur</b><small>table ${s.no} en direct · tu ne peux ni miser ni jouer</small></div>${react}<button type="button" class="btn" data-lobby>${icon('tables')}Tables</button>${!spectator && s.seats.includes(null) ? `<button type="button" class="btn go" data-join="${tableId}">S’asseoir</button>` : ''}`;
     } else if (me.status === 'seated' && s.phase === 'betting' && !me.bet?.ready) {
       const total = draftTotal();
       const left = spendable() - total;
@@ -1559,6 +1566,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
       clearTimeout(lobbyT);
       life.abort();
       rx.destroy();
+      wrx.destroy();
       ro?.disconnect();
       client.unwatch();
     },
@@ -1639,7 +1647,7 @@ function coreClient(api, { onMoney = () => {} } = {}) {
       return r;
     },
     announce: (tableId) => call(api.bjAnnounce(tableId)),
-    react: (id) => call(api.bjReact(id)),
+    react: (id, table = null) => call(api.bjReact(id, table)),
     // A9/A10 : l'historique du viewer et le partage, génériques au Casino (déjà utilisés par les autres jeux).
     history: (limit = 50) => call(api.casinoHistory('blackjack', limit)),
     share: (roundId) => call(api.casinoShare(roundId)),

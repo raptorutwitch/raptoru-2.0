@@ -17,6 +17,40 @@ const game = q.get('game') || 'blackjack';
 const stateId = q.get('state') || 'several';
 const open = q.get('open');
 
+/**
+ * ?rx=1 — the Core's `reactions` with the table's state (spectators' emotes: bj-watch-reactions.js), as the real Core
+ * sends them; `window.__bench.react({ r, name })` is a spectator's emote arriving (`seat`: a player's instead).
+ */
+function fixtureReactions() {
+  let n = 1000;
+  const list = [];
+  const R = {
+    waiters: [],
+    sent: [],
+    push(x) {
+      list.push({ n: ++n, at: Date.now(), ...x });
+      for (const ok of R.waiters.splice(0)) ok();
+    },
+    view() {
+      const now = Date.now();
+      const of = (x) => ({ ...x, at: undefined, age_ms: now - x.at });
+      return {
+        on: true,
+        dealer: true,
+        ids: ['r1', 'r8', 'r9', 'r2', 'r4', 'r3', 'r11', 'r12', 'r13', 'r7'],
+        sub: 'no',
+        watch_on: true,
+        watch_can: true,
+        seq: n,
+        list: list.filter((x) => x.seat != null).map(of),
+        watch: list.filter((x) => x.seat == null).map(of),
+      };
+    },
+  };
+  return R;
+}
+const reactions = q.get('rx') === '1' ? fixtureReactions() : null;
+
 function fixtureFor(game, stateId) {
   if (game === 'blackjack') {
     const snapshot = (F.BJ_STATES[stateId] ?? F.BJ_STATES.several)();
@@ -29,6 +63,7 @@ function fixtureFor(game, stateId) {
         tables: F.BJ_TABLES,
         mine: 'bench',
         history: F.BJ_HISTORY,
+        reactions,
       }),
       casino: { me: { balance: 50_000 }, limits: F.CASINO_LIMITS },
     };
@@ -98,7 +133,7 @@ async function main() {
   await useSheets(D, game);
   Frame.useRoot(D); // casino.js does it before mounting a game: drawers, toasts and cards find their root through it
   const view = mountFn(D, { client, casino, follow: null, onLeave: () => {} });
-  window.__bench = { view, D };
+  window.__bench = { view, D, react: (x) => reactions?.push(x), reactions };
   if (game === 'blackjack' && open) {
     await new Promise((r) => setTimeout(r, 150)); // the table paints once, async, before any class toggle sticks
     // The real tabs, clicked: opening a panel also paints it (a class toggle left « Cette table » empty).

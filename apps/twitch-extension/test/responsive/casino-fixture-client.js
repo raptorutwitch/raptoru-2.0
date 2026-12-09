@@ -23,8 +23,19 @@ export function buildClient(game, data) {
         tables: data.tables ?? [],
         mine: data.mine ?? null,
       }),
-      bjState: async (table, after) =>
-        after >= 0 ? hang() : { state: data.snapshot },
+      // `data.reactions` (the harness's ?rx=1, bj-watch-reactions check): the Core's `reactions` joined to the state,
+      // and a later poll answered at each new reaction — the state itself never changes.
+      bjState: async (table, after) => {
+        const R = data.reactions;
+        if (!R) return after >= 0 ? hang() : { state: data.snapshot };
+        if (after >= 0) await new Promise((ok) => R.waiters.push(ok));
+        return { state: data.snapshot, reactions: R.view() };
+      },
+      bjReact: async (r, tableId) => {
+        data.reactions?.sent.push({ r, tableId });
+        data.reactions?.push({ r, name: 'Toi_le_viewer' });
+        return { ok: true };
+      },
       bjJoin: async () => ({
         table: data.snapshot.table,
         seat: 0,

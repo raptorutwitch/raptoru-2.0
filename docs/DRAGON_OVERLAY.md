@@ -590,10 +590,37 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   reste valide : l'aperçu garde alors ses propres valeurs (3,2 px, 130 %, 150 %, 100 %), champ par champ
   (`previewState` dans `shared/dragon-preview.js`, testé dans les deux cas). Le kit est reconstruit et renvoyé au Core
   quand l'un de ces réglages change (sa version change).
-- Réglage par curseurs (teinte, saturation, luminosité) : `<input type="color">` n'ouvre pas toujours la palette du
-  système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles montrent les couleurs.
-- « Réinitialiser » revient à la dernière combinaison appliquée sur le stream ; « Appliquer au dragon » est le bouton
-  d'achat de la maison (deux appuis, clé d'intention).
+- **Écran (09/12, v2)** : aperçu recentré (dragon, cadre et halos au milieu, marges resserrées), puis « Mes presets »,
+  puis trois groupes : **Dragon** (couleur 1, couleur 2, « Dégradé »), **Trait et halo** (une couleur), **Cadre**
+  (couleur 1, couleur 2, « Dégradé ») ; pastilles carrées identiques, jamais étirées ; sans dégradé la couleur 2 est
+  masquée sans agrandir la 1. Roue des couleurs (`shared/dragon-wheel.js`, HSV : teinte autour, saturation depuis le
+  centre ; doigt, souris ou flèches) avec curseurs **Saturation** et **Luminosité** alignés. `<input type="color">`
+  n'ouvre pas toujours la palette du système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles
+  montrent les couleurs.
+- Dès 500 px de large (lecteur Twitch 563 × 376 et plus) : aperçu et presets à gauche, couleurs, roue et achat à droite,
+  sans défilement ; panneau et mobile : une colonne (on défile jusqu'à la roue et à l'achat).
+- « Réinitialiser » (petit lien) revient à la dernière combinaison appliquée sur le stream ; « Appliquer · 500 ◆ » est
+  le bouton d'achat de la maison (deux appuis, clé d'intention, prix lu au Core, icône du Jeton : option `coin` de
+  `purchase.js`). Délai affiché sous le bouton selon `cooldown_mode` de l'état (absent = `global`) : `global` → « pour
+  tout le monde », `individual` → « pour toi », `off` → rien.
+- **Mes presets** (gratuits ; seul « Appliquer » est un achat) : enregistrer sous un nom, charger dans l'aperçu d'un
+  clic, renommer, mettre à jour (les couleurs de l'aperçu), supprimer (deux appuis). Carrousel compact
+  (`shared/dragon-presets.js`) : flèches, molette sur PC, glisser au doigt (défilement natif avec points d'arrêt).
+  Gardés par le Core **pour le compte du viewer**, donc sur tous ses appareils, **sans migration** : une clé
+  `presets_<viewer_id>` dans `module_state` du module `dragon` (`apps/core-api/src/modules/dragon-presets.ts`).
+  Actions viewer gratuites `preset_enregistrer` (`{ id, name, palette }` : création ou mise à jour par id, choisi par
+  l'extension) et `preset_supprimer` (`{ id }`) ; pas réservées au live, possibles pendant le délai ; liste dans l'état
+  (`presets`, `null` sans identité partagée : l'extension le dit). Le viewer est toujours celui du jeton vérifié (jamais
+  l'entrée) ; validations : couleurs hex, modes, nom de 1 à 24 caractères, 60 presets au plus, 30 écritures par minute ;
+  une intention renvoyée est rejouée par le socle. Tests : `apps/core-api/test/dragon-presets.test.ts` (droits entre
+  deux viewers, validation, plafond, limite, idempotence).
+- Compatibilité : l'action `appliquer`, sa charge et les champs de l'état sont inchangés (une extension plus ancienne
+  ignore `presets` et les nouvelles actions) ; une extension nouvelle face à un Core sans `presets` montre un carrousel
+  vide.
+- **Aperçu local** : `Documents\Raptoru 2.0 - Worktrees\Dragon Extension Apercu.cmd` construit le kit à partir du
+  précalcul de Studio (lecture seule, hors du dépôt) et ouvre `lab-modules/dragon/apercu.html` : la vraie extension aux
+  7 tailles Twitch, faux Core local (prix, délai et son mode, identité partagée ou non, presets d'exemple gardés dans le
+  navigateur). Rien n'est débité ni envoyé.
 
 ### 11.3 Économie (Core, module `dragon` du socle)
 
@@ -642,6 +669,47 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   plus ancien échoue proprement (points rendus). Récompense créée le 09/12 (1 000 points), rendue visible le 09/12 après l'installation de Studio 0.1.49.
 - Limite connue : la création ne règle pas le cooldown natif de Twitch (le délai partagé du Core le remplace).
 
+#### 11.4.0 Palettes v2 : dix palettes officielles, le Core source de vérité (09/12, branche feat/dragon-palettes-admin, non validé par Antoni)
+
+- **Dix palettes officielles**, chacune une combinaison complète `{color1, color2, mode, line, frame1, frame2,
+frameMode}` (valeurs par défaut : `DRAGON_PALETTES`, `packages/schemas/src/dragon-colors.ts`) : **Émeraude,
+  Turquoise, Pourpre, Ivoire, Ébène, Ocre** (les six Dofus primordiaux et leurs dragons : Aerafal, Aguabrial, Ignemikal,
+  Dardondakal, Grougalorasalar, Terrakourial), **Cosmos, Aurore, Fantôme** (gardées) et **Glace** (bleu ciel froid,
+  sans blanc dominant). Trait/halo et cadre varient : trait coloré, cadre uni ou d'une autre teinte selon la palette.
+- **Source de vérité = le Core** : état `palettes` du module `dragon` (`module_state`, pas de migration ; absent ou
+  illisible → valeurs par défaut). Logique : `apps/core-api/src/modules/dragon-palettes.ts`, action admin `palettes`
+  (entrée `null` = lecture, `{ palettes }` = enregistrement validé, `{ reset: true }` = valeurs par défaut).
+  Validation : les dix identifiants, nom de 1 à 24 caractères, 8 autres noms au plus, noms et autres noms uniques après
+  normalisation, jamais une couleur simple (ni ses alias) ni « aléatoire », couleurs hex.
+- **À la réception**, le Core résout le texte du viewer contre les noms et autres noms **actuels** des palettes, puis les
+  alias fixes (`DRAGON_ALIASES`, anciens noms compris), puis les couleurs simples ; « aléatoire » tire parmi les dix.
+  L'action garde `dragon` (identifiant) et ajoute `palette` (valeurs complètes) ; le tour partagé enregistre cette même
+  palette (`viewer-state.palette`, vue par l'extension).
+- **Studio** applique `action.palette` s'il est présent, sinon la palette par défaut du nom (anciens rachats).
+  Éditeur : page Dragon › « Palettes « Couleur Dragon » » (`apps/studio/web/src/pages/dragon-palettes.ts`), lecture et
+  écriture par le relais des modules ; une modification vaut dès le rachat suivant, sans release.
+- **Anciens noms** : toujours acceptés (rachats, règles et historique continuent de passer le parse ; les identifiants
+  restent dans `DragonColorId`) et reliés à une palette v2 :
+
+  | Ancien nom (v1)            | Devient                          |
+  | -------------------------- | -------------------------------- |
+  | Enfer (feu, hell…)         | Pourpre                          |
+  | Spectre (spectral…)        | Aurore                           |
+  | Poison (toxique…)          | Émeraude                         |
+  | Or (gold, doré…)           | Ocre                             |
+  | Sakura (cerisier, cherry)  | Rose (couleur simple)            |
+  | Océan (mer, sea)           | Turquoise                        |
+  | Turquoise (couleur simple) | Turquoise (la palette, même id)  |
+  | Glace (blanc → bleu)       | Glace (bleu ciel, même id)       |
+  | Cyan                       | Turquoise ; Noir / black → Ébène |
+
+- **Compatibilité** : Studio 0.1.50 ignore `palette` (le job n'est pas re-validé côté Studio) et applique par nom : les
+  ids qu'il connaît (glace, turquoise, cosmos, aurore, fantome, couleurs simples) donnent ses anciennes couleurs ; les
+  nouveaux (emeraude, pourpre, ivoire, ebene, ocre) échouent proprement (Studio déclare l'échec → tour et points rendus).
+  Le nouveau Studio est donc à installer avant d'annoncer les nouvelles palettes. L'extension publiée n'est pas touchée.
+- **Texte proposé pour la récompense** : « Choisis : Émeraude, Turquoise, Pourpre, Ivoire, Ébène, Ocre, Cosmos,
+  Aurore, Fantôme, Glace ou Aléatoire. Pour personnaliser librement le dragon et son cadre, utilise l'extension ! »
+
 #### 11.4.1 « Couleur Dragon » : noms, chat, cooldown (09/12, PR feat/dragon-reward)
 
 La récompense s'appelle **« Couleur Dragon »** sur Twitch (renommée le 09/12, id `4a90b730-…`, 1 000 points, règle =
@@ -681,7 +749,7 @@ une action `dragon_color`).
   - couleur appliquée → aucun message ;
   - couleur inconnue → « @pseudo, couleur invalide. Tes points ont été remboursés. » **seulement après** que Twitch a
     accepté le remboursement (CANCELED) ;
-  - cooldown partagé → « @pseudo, la couleur du dragon vient de changer, prochain changement possible dans 3 min 20 s.
+  - cooldown partagé → « @pseudo, délai du dragon en cours, prochain changement possible dans 3 min 20 s.
     … » ; Studio absent ou action expirée → « … (Studio du streamer absent). … » ; overlay non connecté dans OBS ou
     échec de Studio → « … (overlay du dragon non connecté dans OBS). … » ;
   - la fin dit le vrai résultat : « Tes points ont été remboursés. » (Twitch a accepté), « Le remboursement automatique
@@ -699,3 +767,41 @@ une action `dragon_color`).
   l'extension l'affiche à sa prochaine lecture, sans redémarrage.
 - **Cooldown natif de Twitch : laissé coupé.** Le délai partagé du Core le remplace (un rachat refusé pour ce délai est
   remboursé) ; régler aussi celui de Twitch bloquerait les viewers sans tenir compte des achats de l'extension.
+
+## 12. Modération et délais (09/12, développé, non validé par Antoni)
+
+Code : `apps/core-api/src/modules/dragon-moderation.ts` (Core), `apps/studio/web/src/pages/moderation-dragon.ts`
+(Studio › Modération › Autres modules › Dragon). Aucune migration : `module_state`, `module_activity`, `cp_*`.
+
+**Un seul point de décision.** `takeDragonTurn` (un verrou `module:<ch>:dragon:lock:cooldown`) décide pour l'achat
+de l'extension (`appliquer`) ET la récompense « Couleur Dragon ». Réglage `dragon.cooldown_mode` :
+
+| Valeur                  | Mode            | Effet                                                                                 |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------- |
+| 0 (défaut, comme avant) | toute la chaîne | un changement à la fois, `dragon.cooldown_s` (300 s) pour tout le monde               |
+| 1                       | par viewer      | chacun attend après son propre changement (clé `cd_<viewer_id>`) ; les autres passent |
+| 2                       | aucun           | aucune attente                                                                        |
+
+Prix (`dragon.prix`, 500 Jetons) et durée inchangés par défaut. Une demande refusée, en échec, expirée ou annulée rend
+son tour (le délai de la chaîne et/ou celui du viewer) si aucun autre n'a été pris depuis. `viewer-state` ajoute
+`cooldown_mode` (absent = global pour l'ancienne extension) ; `retry_after_ms` est celui du viewer qui lit. Le code
+d'erreur reste `global_cooldown` dans tous les modes (l'extension publiée ne lit que `retry_after_ms`). La phrase de
+chat de la récompense dit « délai du dragon en cours, prochain changement possible dans … » (vraie dans chaque mode).
+
+**Actions des modérateurs** (`POST /v1/lab/modules/<ch>/dragon/admin/<action>`, motif obligatoire, opérateur et motif
+dans le journal `module_activity` + audit ; les lectures ne sont pas journalisées) :
+
+| Action                                           | Permission        | Rôle minimal | Effet                                                                                                                                                                           |
+| ------------------------------------------------ | ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `historique` {viewer_id?, limit?}                | `viewer.read`     | modérateur   | les deux sources, du plus récent : viewer, date, palette ou couleur nommée, origine (extension / points / rejeu), montant et monnaie, statut, refus/échec, remboursement Twitch |
+| `delais`                                         | `viewer.read`     | modérateur   | mode, durée, prix, délai de la chaîne restant, viewers en attente (mode par viewer)                                                                                             |
+| `reset_delai` {viewer_id?, reason}               | `viewer.cooldown` | modérateur   | tous les délais, ou celui d'un viewer                                                                                                                                           |
+| `annuler` {activity_id, reason}                  | `queue.cancel`    | modérateur   | demande en attente non prise par Studio : échec → Jetons rendus une fois, tour rendu ; `being_applied` si Studio la tient (30 s)                                                |
+| `rejouer` {activity_id \| redemption_id, reason} | `refund`          | modérateur   | nouvelle demande gratuite (0 Jeton, aucun délai pris) que Studio applique comme un achat                                                                                        |
+
+Remboursement : celui du socle (`POST /modules/<ch>/refund`, une fois, jamais par soi-même) pour les Jetons ; le
+chemin existant Twitch (`redemptions/twitch/<id>/refund`) pour les points. Un viewer reçoit `forbidden` partout.
+
+Tests : `apps/core-api/test/dragon-moderation.test.ts` (modes et simultanéité, croisement extension / points, tour
+rendu, resets, annulation concurrente remboursée une fois, rejeu sans débit, historique, permissions viewer /
+modérateur / Studio). Studio : section testée par typecheck seulement ; extension (`modules/moderation/`) : non faite.

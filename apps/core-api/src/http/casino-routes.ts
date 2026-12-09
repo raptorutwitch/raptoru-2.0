@@ -172,7 +172,9 @@ export function casinoRoutes(
     ),
     bj('leave', (ch, b) => blackjack.leave(ch, b.viewer)),
     bj('announce', (ch, b) => blackjack.announce(ch, b.viewer, b.table_id)),
-    bj('react', (ch, b) => blackjack.react(ch, b.viewer, { r: b.r })),
+    bj('react', (ch, b) =>
+      blackjack.react(ch, b.viewer, { r: b.r, table_id: b.table_id }),
+    ),
     bj('rig', (ch, b) => blackjack.rig(ch, b.viewer, b.rig)),
     {
       method: 'GET',

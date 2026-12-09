@@ -398,7 +398,7 @@ du prototype validé, versionné dans `prototypes/casino-blackjack` (il se lance
 
 - **Le Core décide tout** (`apps/core-api/src/casino/blackjack/`) : le sabot de 8 paquets, les cartes, les tours, les
   timers, l'assurance, les gains. `rules.ts` et `paytable.ts` sont le prototype à l'identique (test de parité sur
-  20 000 mains) ; `engine.ts` est la machine de table ; `service.ts` la porte vers Postgres et le Wallet.
+  20 000 mains), sauf deux règles changées le 09/12 (« Règles modifiées le 09/12 », plus bas) ; `engine.ts` est la machine de table ; `service.ts` la porte vers Postgres et le Wallet.
 - **Une ligne par table** (`casino_bj_tables`, migration `20261204130000_casino_v1.sql`) : tout l'état de la table,
   modifié seulement sous le verrou de sa ligne, dans la même transaction que les mouvements du Wallet. Chaque mouvement
   a sa clé (`casino:bj:bet|unbet|double|split|ins|insp|pay|side:…`) : un double clic, deux onglets ou une requête
@@ -485,6 +485,57 @@ Tout est dans son `README.md`. Validé par Antoni le 20/11 (mandat Casino V1).
   titre courbe abaissé ; historique avec un résumé par manche (ma main, mes paris banque ✓/✗, l'assurance).
 - **Tests :** 47 tests et 95 contrôles Chromium.
 
+### Règles modifiées le 09/12 : As splittés, manche sans tirage inutile
+
+Mandat d'Antoni du 09/12. Deux règles du Core changent. Les mises, les cotes, les plafonds, le Double, le re-split et
+le règlement ne changent pas. Le prototype (`prototypes/casino-blackjack`) garde les anciennes règles : sur ces deux
+points, il n'est plus la référence.
+
+- **As splittés :** une main issue d'un Split d'As se joue comme une main ordinaire. On peut tirer plusieurs cartes,
+  rester quand on veut, et sauter au-delà de 21. Avant, chaque As recevait une seule carte et la main était close.
+  - Inchangé : pas de nouveau Split sur des As, pas de Doubler sur un As splitté, 4 mains au plus.
+  - As + carte de 10 après un Split : c'est un 21 ordinaire, payé 1:1, jamais 3:2.
+  - Code : `rules.ts` (`actions()` autorise Tirer) et `engine.ts` (la main n'est plus close à sa 2ᵉ carte).
+- **Manche sans tirage inutile :** quand plus rien ne dépend du total final de la banque, elle retourne sa carte
+  cachée et ne tire pas. La manche est réglée aussitôt et la suivante s'ouvre comme d'habitude.
+  - Condition : toutes les mains de la manche ont sauté ou sont déjà décidées (blackjack naturel, « Gain assuré »),
+    **et** aucun joueur de la manche n'a de pari sur le score de la banque.
+  - La banque joue normalement dès qu'une main est encore en jeu (un 21 en plusieurs cartes compris) ou qu'un pari
+    banque attend son résultat. Ces paris se règlent donc toujours sur une main complète de la banque, et leur
+    probabilité ne dépend toujours d'aucune décision.
+  - Un naturel est déjà gagné à ce moment-là : la banque a vérifié son blackjack avant les décisions.
+  - Règlement inchangé (`settle()`, mêmes clés) : main sautée perdue, naturel payé 3:2, « Gain assuré » payé 1:1,
+    assurance perdue. Le résultat et l'historique montrent le total des deux cartes de la banque (« Banque 16 »).
+  - Code : `engine.ts`, `dealerNeeded()`, lu par `dealerStep`. Aucune nouvelle étape, phase ni événement : la suite
+    « carte retournée, puis règlement » est celle d'une banque qui reste sur ses deux cartes.
+- **Compatibilité :** aucune migration, aucun réglage, même contrat.
+  - Ancienne extension et nouveau Core : la manche sans tirage s'affiche normalement. Sur des As splittés, l'ancien
+    écran garde « Tirer » grisé et annonce encore « une seule carte » : le joueur clique Rester sur chaque main, sinon
+    le délai reste pour lui. Rien ne casse ; tirer sur des As splittés arrive avec la nouvelle extension.
+  - Nouvelle extension et ancien Core (retour arrière) : le Core clôt les As splittés, l'écran garde ses deux messages
+    d'avant.
+  - Une table enregistrée en pleine manche par l'ancien Core reprend normalement.
+- **Effet sur l'économie :**
+  - As splittés : **+0,18 point de RTP** sur la mise principale (± 0,001). Mesure : 3 millions de paires d'As jouées
+    sous les deux règles avec `rules.ts` et sa stratégie de base. Un Split d'As rapporte en moyenne +0,64 mise au lieu
+    de +0,32, et la paire d'As arrive dans 0,57 % des donnes. L'ordre de grandeur publié pour cette règle est +0,19
+    point (Wizard of Odds, « Blackjack rule variations »).
+  - Le jeu principal passe d'environ 99,6 % à environ 99,8 % de RTP en stratégie de base (prototype : 99,62 % ± 0,14).
+    L'avantage de la banque reste positif, autour de 0,2 %. Pour 1 000 000 de Jetons misés au jeu principal, les
+    joueurs récupèrent environ 1 800 Jetons de plus.
+  - Manche sans tirage : aucun effet. Les cartes non tirées ne changeaient aucun paiement, et les paris banque gardent
+    leur RTP (89,9 à 95,8 %).
+  - Plafond de gain inchangé : le pire cas reste 8 mises (`MAIN_EXPOSURE`), car des As splittés ne se doublent pas.
+- **Tests** (`casino-blackjack.test.ts`, « split Aces play on… », 3 tests, 10 manches truquées par le `rig` du Lab) :
+  - As splittés : plusieurs Tirer, Rester, bust, re-split et Doubler refusés, As + 10 payé 1:1 ;
+  - un Tirer renvoyé et cinq Tirer simultanés sur le même tour : une seule carte ;
+  - fin sans tirage : un joueur saute, deux joueurs sautent (fin au second), Split d'As dont les deux mains sautent,
+    naturel seul, naturel et bust, « Gain assuré » et assurance perdue ;
+  - la banque joue : une main encore en jeu, un 21 à comparer, un pari banque ;
+  - chaque règlement au Jeton près, rejoué sans second paiement, aucune clé du Wallet en double.
+- **Non vérifié ici :** l'écran réel (PC et téléphone) et le test sur vrai Postgres à deux Cores, faute de base locale.
+  Le verrou de la table et les clés ne changent pas ; `casino-blackjack.integration.test.ts` les couvre dans la CI.
+
 ## 13. Machine à émotes — Casino V1 (20/11)
 
 Le prototype validé (`prototypes/casino-emotes`, versionné) est la deuxième machine de la tuile Mini-jeux.
@@ -510,7 +561,8 @@ Corrections du premier retour des viewers (audit `_recherches/casino-audit-2026-
 seule** : aucune règle, cote, mise ni limite du Core modifiée ; le Core en Production (`1f05b97c`) suffit.
 
 - **Split, règles réelles du moteur** (`blackjack/rules.ts`, `actions()`) : 4 mains au plus ; re-split permis sur une
-  nouvelle paire de même valeur ; As splittés : une carte chacun, jamais de re-split ni de double, et un 21 obtenu ainsi
+  nouvelle paire de même valeur ; As splittés : une carte chacun (règle changée le 09/12 : on peut tirer, voir § 12),
+  jamais de re-split ni de double, et un 21 obtenu ainsi
   n'est pas un blackjack ; doubler après un Split est permis (sauf sur As splittés). Chaque main est réglée et payée
   sur sa propre clé (test de bout en bout : `casino-blackjack.test.ts` « split »).
 - **Affichage** : une place montre toutes ses mains (cartes, total, mise ; la main à jouer entourée) ; des verdicts
@@ -949,8 +1001,8 @@ Deux livraisons séparées :
   commence déjà à monter ; la montée est continue (aucun arrêt, aucune accélération brutale), dérive un peu à gauche ou
   à droite et s'efface pendant la fin de sa montée (≈ 3 s), avant d'atteindre le centre de la table. Plusieurs émotes coexistent (un petit nuage, 6 au plus par place),
   chacune sa trajectoire et sa durée. Les GIF et WebP animés gardent leur animation ; mouvement réduit : un fondu sur
-  place. Les spectateurs ne réagissent pas eux-mêmes en
-  V1 (pas de place où l'afficher, moins de bruit). Rien ne capte le toucher ni ne masque durablement cartes, scores
+  place. Les spectateurs réagissent aussi depuis le 09/12 (§ 18.10) : leur émote n'a pas de place, elle apparaît dans
+  une petite bulle avec leur pseudo, à l'écart du jeu. Rien ne capte le toucher ni ne masque durablement cartes, scores
   ou boutons.
 - **Téléphone, carrousel** : une réaction d'un joueur hors écran affiche un repère sur le bord (‹ émote, ou émote ›) ;
   le toucher fait défiler jusqu'à sa place. Jamais de défilement automatique.
@@ -1058,6 +1110,48 @@ Deux livraisons séparées :
 age_ms }] }`.
 - `POST /casino/bj/react { r }` → `{ ok, n }`, ou 400 `bad_reaction`, 409 `not_seated` / `reactions_off` /
   `viewer_blocked`, 429 `react_rate` (`retry_in_ms`).
+
+### 18.10 Émotes des spectateurs (mandat du 09/12 ; Core `reactions.ts`, extension `bj-watch-reactions.js`)
+
+État au 09/12 : **développé, testé automatiquement, non validé par Antoni** (aucun essai manuel).
+
+- **Qui** : un viewer **identifié** qui regarde une table sans y être assis (œil du salon, « Parties en direct », ou
+  assis à une autre table). Le bouton « Réagir » apparaît dans sa barre « Spectateur » ; la bulle de choix est celle des
+  joueurs (10 classiques, page des abonnés pour un abonné, masquage pour soi). Un spectateur anonyme voit les émotes,
+  sans bouton.
+- **Mêmes droits que les joueurs, décidés par le Core** : identifiants `r…` / `s…` seulement ; émotes d'abonnés
+  vérifiées à chaque envoi sur l'identité vérifiée (`sub_only`, `sub_unknown`, jamais sur la parole de l'écran) ; viewer
+  bloqué par la modération refusé ; pseudo = celui de l'identité vérifiée (25 caractères au plus), jamais un texte
+  envoyé par l'écran ; aucun Jeton, rien en base.
+- **Rythme** : le **même réservoir** que les joueurs, un par viewer, assis ou non (5 d'affilée, puis 1 toutes les 2 s ;
+  `react_rate`). Le Core garde au plus 12 émotes de spectateurs par table (10 s), à part des 32 des joueurs : une foule
+  de spectateurs ne chasse jamais la réaction d'un joueur.
+- **Affichage** (`bj-watch-reactions.js`) : une petite bulle (émote + pseudo) ≈ 2,8 s, légère apparition, petite montée,
+  fondu ; mouvement réduit : un fondu. Sa place est tirée au hasard parmi les endroits **libres** du tapis, les plus
+  éloignés du centre d'abord (coins, bords) : jamais sur la banque, les cartes, les scores, les paris sur le score de
+  la banque, la consigne du centre, les places, le sabot, les onglets, l'historique ouvert ni une autre bulle (marge de
+  8 à 16 px) ; la barre d'actions est hors du tapis. **Aucune place libre : l'émote n'est pas affichée.** Elle ne capte
+  jamais le toucher et passe sous les cartes en vol, les onglets et la bulle de choix.
+- **Plafond** : 4 bulles à la fois (2 sur un tapis de moins de 480 px : panneau, téléphone), 1 par spectateur ; le
+  surplus n'est pas affiché (jamais mis en attente). Rien n'est rejoué à l'ouverture ni à la reconnexion (3,5 s).
+- **PC → mobile** : adapté — même code, place calculée sur la disposition réelle (carrousel, zoom du composant vidéo
+  compris), bulle plus courte et plafond de 2 sous 480 px.
+- **Arrêt** : `casino.bj_watch_reactions` (1 par défaut ; Studio › Casino à la prochaine version de Studio, sinon l'API
+  des réglages) coupe les seuls spectateurs ; `casino.bj_reactions` à 0 coupe tout. Aucune migration.
+- **Contrat (additif)** : `POST /casino/bj/react { r, table_id }` — `table_id` : la table regardée ; assis à cette table
+  ou sans `table_id` : réaction de joueur, comme avant (`not_seated` pour un spectateur sans `table_id`). Refus en plus :
+  400 `invalid_table`, 404 `no_table`. `GET /casino/bj/state` → `reactions` reçoit `watch_on`, `watch_can` (ce viewer
+  peut envoyer ici) et `watch: [{ n, r, name, age_ms }]` ; `list` ne contient toujours que les joueurs ; `seq` couvre
+  les deux (le long-poll répond aussi pour une émote de spectateur).
+- **Versions mêlées** : une extension d'avant le 09/12 ne lit ni `watch` ni `watch_on` — elle n'affiche rien de plus,
+  son bouton reste réservé aux joueurs assis, son long-poll est seulement réveillé un peu plus souvent ; la nouvelle
+  extension face à un Core d'avant n'affiche ni bouton ni bulle pour les spectateurs.
+- **Tests** : `casino-blackjack-lobby.test.ts` (droits, abonnés, blocage, rythme, plafond du Core, long-poll),
+  `casino-ext-blackjack.test.ts` (seuls `r` et `table_id` passent, anonyme refusé), `bj-watch-reactions.test.js`
+  (plafond d'affichage, place libre, ancien écran), `node test/responsive/bj-watch-reactions.mjs` (navigateur sans
+  fenêtre, 11 tailles PC et téléphone × 6 états : aucune bulle sur une zone protégée).
+- **Reste à faire** : le simulateur du banc (`casino-demo/local-core.js`) n'envoie pas encore d'émotes de spectateurs ;
+  validation manuelle d'Antoni (PC et téléphone réels).
 
 ### 18.9 Dernière passe du 22/11
 

@@ -1,5 +1,15 @@
 import type { Queryable } from '../db/db.js';
+import {
+  dragonModerationActions,
+  dragonViewerCooldowns,
+  dragonWait,
+  releaseDragonTurn,
+  saveDragonTurn,
+  takeDragonTurn,
+} from './dragon-moderation.js';
+import { dragonPalettesAction } from './dragon-palettes.js';
 import { type ModuleDefinition, ModuleError } from './kit.js';
+import { dragonPresetActions, dragonPresets } from './dragon-presets.js';
 
 // Dragon Overlay — the viewers' colours (docs/DRAGON_OVERLAY.md § 11). A viewer pays Jetons in the extension to apply a
 // whole combination of colours (dragon, line, webcam frame) to the real overlay; Raptoru Studio, on the streamer's PC,
@@ -36,110 +46,18 @@ export function cleanDragonPalette(v: unknown): Record<string, string> | null {
   return out;
 }
 
-/**
- * The channel-points reward « Couleur Dragon » takes the SAME turn as an extension purchase: one
- * cooldown for the whole channel, under the same lock. Returns 0 (taken: the time and the combination are recorded)
- * or the milliseconds left. The keys are the module's own (host.ts `lock` and `state`).
- */
-export async function takeDragonTurn(
-  q: Queryable,
-  settings: {
-    get(q: Queryable, channelId: string, key: string): Promise<number>;
-  },
-  channelId: string,
-  now: Date,
-  palette: Record<string, string>,
-): Promise<number> {
-  await q.query('select pg_advisory_xact_lock(hashtext($1))', [
-    `module:${channelId}:dragon:lock:cooldown`,
-  ]);
-  const cooldown =
-    (await settings.get(q, channelId, 'dragon.cooldown_s')) * 1000;
-  const last = (
-    await q.query<{ value: number }>(
-      `select value from module_state where channel_id = $1 and module_id = 'dragon' and key = 'last_at'`,
-      [channelId],
-    )
-  )[0];
-  const wait = last ? Number(last.value) + cooldown - now.getTime() : 0;
-  if (wait > 0) return wait;
-  await saveTurn(q, channelId, now, palette);
-  return 0;
-}
+// The turn (cooldown modes, release, resets) and the moderation live in dragon-moderation.ts: ONE lock and ONE decision
+// point for the extension's purchase and the channel-points reward « Couleur Dragon ».
+export { releaseDragonTurn, takeDragonTurn } from './dragon-moderation.js';
 
-async function readState(q: Queryable, channelId: string) {
-  const rows = await q.query<{ key: string; value: unknown }>(
-    `select key, value from module_state where channel_id = $1 and module_id = 'dragon'
-        and key in ('last_at', 'palette', 'prev')`,
-    [channelId],
-  );
-  return Object.fromEntries(rows.map((r) => [r.key, r.value])) as {
-    last_at?: number;
-    palette?: unknown;
-    prev?: { last_at?: unknown; palette?: unknown };
-  };
-}
-
-async function writeState(
-  q: Queryable,
-  channelId: string,
-  key: string,
-  value: unknown,
-  now: Date,
-) {
-  if (value === null || value === undefined)
-    await q.query(
-      `delete from module_state where channel_id = $1 and module_id = 'dragon' and key = $2`,
-      [channelId, key],
-    );
-  else
-    await q.query(
-      `insert into module_state (channel_id, module_id, key, value, updated_at) values ($1, 'dragon', $2, $3, $4)
-       on conflict (channel_id, module_id, key) do update set value = $3, updated_at = $4`,
-      [channelId, key, JSON.stringify(value), now],
-    );
-}
-
-/** A turn taken (under the cooldown lock): its time and combination, and what they replace (`prev`, for a release). */
-async function saveTurn(
+/** A turn taken under the cooldown lock (kept for the module's own actions): see saveDragonTurn. */
+export const saveTurn = (
   q: Queryable,
   channelId: string,
   now: Date,
   palette: Record<string, string>,
-) {
-  const old = await readState(q, channelId);
-  await writeState(
-    q,
-    channelId,
-    'prev',
-    { last_at: old.last_at ?? null, palette: old.palette ?? null },
-    now,
-  );
-  await writeState(q, channelId, 'last_at', now.getTime(), now);
-  await writeState(q, channelId, 'palette', palette, now);
-}
-
-/**
- * A turn that changed nothing (Studio absent or the overlay off: failed, expired, never started) gives the channel its
- * turn back: the cooldown and the « current » combination are those of before — only if no other turn was taken since
- * (`last_at` still this one's time). Never for a change that was, or may have been, applied.
- */
-export async function releaseDragonTurn(
-  q: Queryable,
-  channelId: string,
-  takenAt: number,
-): Promise<boolean> {
-  await q.query('select pg_advisory_xact_lock(hashtext($1))', [
-    `module:${channelId}:dragon:lock:cooldown`,
-  ]);
-  const s = await readState(q, channelId);
-  if (s.last_at === undefined || Number(s.last_at) !== takenAt) return false;
-  const now = new Date();
-  await writeState(q, channelId, 'last_at', s.prev?.last_at, now);
-  await writeState(q, channelId, 'palette', s.prev?.palette, now);
-  await writeState(q, channelId, 'prev', null, now);
-  return true;
-}
+  viewer?: { id: string; name?: string } | null,
+) => saveDragonTurn(q, channelId, now, palette, viewer);
 
 export const dragon: ModuleDefinition = {
   id: 'dragon',
@@ -160,7 +78,13 @@ export const dragon: ModuleDefinition = {
   expireQueuedMs: DRAGON_APPLY_MS,
   // A purchase Studio did not apply (expired, failed): refunded by the host, and the channel gets its turn back.
   onFailed: async (_ctx, q, channelId, a) => {
-    await releaseDragonTurn(q, channelId, a.createdAt.getTime());
+    const v = (
+      await q.query<{ viewer_id: string | null }>(
+        'select viewer_id from module_activity where activity_id = $1',
+        [a.activityId],
+      )
+    )[0];
+    await releaseDragonTurn(q, channelId, a.createdAt.getTime(), v?.viewer_id);
   },
   settings: {
     prix: {
@@ -177,13 +101,28 @@ export const dragon: ModuleDefinition = {
       min: 0,
       max: 86_400,
     },
+    // 0 global (as before), 1 individual (per viewer), 2 off — the extension and the reward alike.
+    cooldown_mode: {
+      label: 'Mode du délai (0 : toute la chaîne, 1 : par viewer, 2 : aucun)',
+      unit: '',
+      default: 0,
+      min: 0,
+      max: 2,
+    },
   },
   moderation: {
     visible: true,
     refund: 'moderator',
-    note: 'Une personnalisation payée peut être remboursée par un modérateur (le débit d’origine, une fois), avec un motif.',
+    note: 'Une personnalisation payée peut être remboursée par un modérateur (le débit d’origine, une fois), avec un motif ; une demande en attente peut être annulée (remboursée une fois), une personnalisation rejouée sans débit, les délais remis à zéro.',
   },
   admin: {
+    ...dragonModerationActions,
+    // The ten official palettes of « Couleur Dragon », edited in Studio (dragon-palettes.ts).
+    palettes: {
+      label: 'Palettes officielles du dragon',
+      run: (ctx, q, { channelId, input }) =>
+        dragonPalettesAction(ctx, q, channelId, input),
+    },
     // Raptoru Studio sends the extension's preview (one frame of the baked dragon, kit.ts in Studio) in parts: a
     // request body is small. The parts are read back only once the last one is there, under their version.
     kit: {
@@ -246,30 +185,43 @@ export const dragon: ModuleDefinition = {
       async run(ctx, q, { channelId, viewer, input, now }) {
         const palette = cleanDragonPalette(input);
         if (!palette) throw new ModuleError(400, 'invalid_palette');
-        // The shared cooldown, decided under the lock: the second of two simultaneous requests waits here, then reads
-        // the first one's time and is refused — before any debit is kept.
-        await ctx.lock(q, channelId, 'cooldown');
-        const cooldown = (await ctx.setting(q, channelId, 'cooldown_s')) * 1000;
-        const last = await ctx.state.get<number>(q, channelId, 'last_at');
-        const wait = last === null ? 0 : last + cooldown - now.getTime();
+        // The cooldown (its mode), decided under THE lock shared with the reward: the second of two simultaneous
+        // requests waits here, then reads the first one's time and is refused — before any debit is kept. The code
+        // stays « global_cooldown » in every mode (the published extension reads only retry_after_ms).
+        const wait = await takeDragonTurn(
+          q,
+          ctx.settings,
+          channelId,
+          now,
+          palette,
+          {
+            id: viewer.id,
+            name: viewer.display_name,
+          },
+        );
         if (wait > 0)
           throw new ModuleError(409, 'global_cooldown', {
             retry_after_ms: wait,
           });
-        // The last combination bought: where the extension's preview starts from.
-        await saveTurn(q, channelId, now, palette);
         return {
           status: 'queued',
           result: { palette, by: viewer.display_name },
         };
       },
     },
+    // « Mes presets » (dragon-presets.ts): free, outside the cooldown, the verified viewer's own.
+    ...dragonPresetActions(cleanDragonPalette),
   },
-  async viewerState(ctx, channelId) {
-    const cooldown =
-      (await ctx.setting(ctx.db, channelId, 'cooldown_s')) * 1000;
-    const last = await ctx.state.get<number>(ctx.db, channelId, 'last_at');
-    const now = ctx.clock.now().getTime();
+  async viewerState(ctx, channelId, viewer) {
+    const cooldown = await ctx.setting(ctx.db, channelId, 'cooldown_s');
+    // The wait of THIS viewer in the current mode (anonymous: the channel's, none in individual mode).
+    const { mode, wait } = await dragonWait(
+      ctx.db,
+      ctx.settings,
+      channelId,
+      ctx.clock.now(),
+      viewer?.id,
+    );
     const kit = await ctx.state.get<{ version: string }>(
       ctx.db,
       channelId,
@@ -282,8 +234,10 @@ export const dragon: ModuleDefinition = {
         channelId,
         'palette',
       ),
-      cooldown_s: cooldown / 1000,
-      retry_after_ms: last === null ? 0 : Math.max(0, last + cooldown - now),
+      cooldown_s: cooldown,
+      cooldown_mode: mode,
+      retry_after_ms: wait,
+      presets: await dragonPresets(ctx, channelId, viewer),
     };
   },
   async status(ctx, channelId) {
@@ -296,12 +250,41 @@ export const dragon: ModuleDefinition = {
       (r) =>
         ctx.clock.now().getTime() - new Date(r.created_at).getTime() > 30_000,
     );
+    const now = ctx.clock.now();
+    const { mode, wait } = await dragonWait(
+      ctx.db,
+      ctx.settings,
+      channelId,
+      now,
+    );
+    const viewers =
+      mode === 'individual'
+        ? await dragonViewerCooldowns(ctx.db, ctx.settings, channelId, now)
+        : [];
+    const cooling =
+      mode === 'off'
+        ? 'délai désactivé'
+        : mode === 'global'
+          ? wait > 0
+            ? `délai de la chaîne : encore ${Math.ceil(wait / 1000)} s`
+            : 'délai de la chaîne écoulé'
+          : `délai par viewer : ${viewers.length} viewer(s) en attente${
+              viewers.length
+                ? ` (${viewers
+                    .slice(0, 5)
+                    .map(
+                      (v) =>
+                        `${v.viewer_name} ${Math.ceil(v.retry_after_ms / 1000)} s`,
+                    )
+                    .join(', ')})`
+                : ''
+            }`;
     return {
       intention: 'on',
       observed: late ? 'waiting' : 'ready',
       summary: w.length
-        ? `${w.length} personnalisation(s) à appliquer`
-        : 'Aucune personnalisation en attente',
+        ? `${w.length} personnalisation(s) à appliquer · ${cooling}`
+        : `Aucune personnalisation en attente · ${cooling}`,
       reasons: late
         ? [
             'Raptoru Studio n’applique pas les personnalisations (plus de 30 s d’attente) : Studio fermé ou dragon désactivé. Elles sont remboursées après 2 minutes.',

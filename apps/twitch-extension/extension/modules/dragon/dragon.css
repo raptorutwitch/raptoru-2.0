@@ -1,18 +1,19 @@
-/* Dragon — the viewers' colours (shared/dragon.js). Its own classes only (rp-dragon…); the payment button is the
-   house's (rl-pay). Sized by its container: the same sheet for the video overlay, the panel and mobile. One column
-   (panel, mobile); from 500 px wide (the Twitch player, 563 × 376 by default) the preview on the left and the controls
-   on the right, so the wheel and the price are seen without scrolling. */
+/* Dragon — the viewers' colours (shared/dragon.js, dragon-wheel.js, dragon-presets.js). Its own classes only
+   (rp-dragon…); the payment button is the house's (rl-pay). Sized by its container: the same sheet for the video
+   overlay, the panel and mobile. One column (panel, mobile); from 500 px wide (the Twitch player, 563 × 376 by default)
+   the preview and « Mes presets » on the left, the colours, the wheel and the purchase on the right. */
 .rp-dragon {
   container-type: inline-size;
+  font-size: 12px;
 }
 .rp-dragon__body {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .rp-dragon__stage {
   position: relative;
   aspect-ratio: 16 / 9;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   background: #101216;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -28,50 +29,71 @@
   margin: 0;
   padding: 0 10px;
   text-align: center;
-  font-size: 12px;
   color: rgba(255, 255, 255, 0.7);
 }
-.rp-dragon__slots {
+
+/* The three groups: label, compact square swatches (never stretched), gradient switch. */
+.rp-dragon__groups {
+  display: grid;
+  gap: 4px;
+}
+.rp-dragon__group {
+  display: grid;
+  grid-template-columns: 82px auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.rp-dragon__glabel {
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+}
+.rp-dragon__swatches {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
 }
-.rp-dragon__slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 4px 10px 4px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
+.rp-dragon__sw {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
   cursor: pointer;
 }
-.rp-dragon__slot.is-on {
-  border-color: #d49bff;
-  background: rgba(139, 92, 246, 0.22);
+.rp-dragon__sw[hidden] {
+  display: none;
 }
-.rp-dragon__slot i {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+.rp-dragon__sw.is-on {
+  outline: 2px solid #d49bff;
+  outline-offset: 2px;
 }
+.rp-dragon__grad {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rp-dragon__grad input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #8b5cf6;
+}
+
+/* The wheel (shared/dragon-wheel.js): hue around, saturation from the white centre; brightness dims the disc. */
 .rp-dragon__picker {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
   align-items: center;
-  gap: 8px 14px;
+  gap: 14px;
 }
-/* The wheel (shared/dragon-wheel.js): hue around, saturation from the white centre; brightness dims the disc. */
 .rp-dragon__wheel {
   position: relative;
-  grid-row: span 2;
-  width: 124px;
+  width: 132px;
   aspect-ratio: 1;
   touch-action: none; /* a finger drags the colour, the page does not scroll */
   cursor: crosshair;
@@ -87,9 +109,9 @@
 }
 .rp-dragon__thumb {
   position: absolute;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
   border: 3px solid #fff;
   border-radius: 50%;
   box-shadow:
@@ -102,15 +124,18 @@
     0 0 0 2px #d49bff,
     0 2px 6px rgba(0, 0, 0, 0.5);
 }
+.rp-dragon__tune {
+  display: grid;
+  gap: 10px;
+}
 .rp-dragon__bright {
   display: grid;
-  gap: 6px;
-  align-self: end;
-  font-size: 12px;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.78);
 }
 .rp-dragon__bright input {
   width: 100%;
-  height: 14px;
+  height: 12px;
   margin: 6px 0;
   border-radius: 999px;
   background: var(--rp-dragon-bright, linear-gradient(90deg, #000, #fff));
@@ -120,8 +145,8 @@
   cursor: pointer;
 }
 .rp-dragon__bright input::-webkit-slider-thumb {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border: 3px solid #fff;
   border-radius: 50%;
   background: transparent;
@@ -129,84 +154,216 @@
   -webkit-appearance: none;
 }
 .rp-dragon__bright input::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border: 3px solid #fff;
   border-radius: 50%;
   background: transparent;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
 }
-.rp-dragon__modes {
-  display: grid;
-  align-self: start;
-  gap: 2px;
-  font-size: 12px;
-}
-.rp-dragon__modes label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  cursor: pointer;
-}
-.rp-dragon__modes input {
-  width: 18px;
-  height: 18px;
-  accent-color: #8b5cf6;
-}
+
+/* Reset (small, discreet) and « Appliquer · 500 ◆ ». */
 .rp-dragon__actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
 }
 .rp-dragon__actions > [data-slot='buy'] {
-  flex: 1 1 190px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .rp-dragon .rl-pay__cta {
   width: 100%;
-  white-space: normal;
+  white-space: nowrap;
+}
+.rp-dragon .rl-pay__coin {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a6, #e0a83a 60%, #9a6512);
+  color: #6b4208;
+  font-size: 8px;
+  vertical-align: -3px;
 }
 .rp-dragon.is-cooling .rl-pay__hint {
   display: none;
 }
 .rp-dragon__reset {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 10px;
+  flex: none;
+  padding: 4px 6px;
+  border: 0;
   background: none;
-  color: inherit;
+  color: rgba(255, 255, 255, 0.6);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
+.rp-dragon__cool {
+  margin: 0;
+  color: #f0c86e;
+  font-variant-numeric: tabular-nums;
+}
+.rp-dragon__cool:empty,
 .rp-dragon .rp-feedback:empty {
   display: none;
 }
+
+/* « Mes presets »: a compact carousel (native scroll with snap points: finger swipe; arrows and wheel on PC). */
+.rp-dragon__presets {
+  display: grid;
+  gap: 4px;
+}
+.rp-dragon__phead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.78);
+}
+.rp-dragon__plink,
+.rp-dragon__ptools button,
+.rp-dragon__pform button {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.rp-dragon__ptools button.is-armed {
+  border-color: #ff6b81;
+  color: #ffb3be;
+}
+.rp-dragon__carousel {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 4px;
+}
+.rp-dragon__arrow {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.rp-dragon__track {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 5px 4px;
+}
+.rp-dragon__track::-webkit-scrollbar {
+  display: none;
+}
+.rp-dragon__card {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 54px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 10px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+.rp-dragon__card i {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.rp-dragon__card span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-dragon__card.is-on span {
+  color: #e9d5ff;
+  font-weight: 600;
+}
+.rp-dragon__card.is-on i {
+  outline: 2px solid #d49bff;
+  outline-offset: 5px;
+}
+.rp-dragon__pempty {
+  margin: 0;
+  padding: 8px 2px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+.rp-dragon__pform,
+.rp-dragon__ptools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rp-dragon__pform[hidden],
+.rp-dragon__ptools[hidden] {
+  display: none;
+}
+.rp-dragon__pform input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.3);
+  color: inherit;
+  font: inherit;
+}
+.rp-dragon__pnote {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.6);
+}
+.rp-dragon__pnote:empty {
+  display: none;
+}
+.rp-dragon__presets.is-off .rp-dragon__carousel,
+.rp-dragon__presets.is-off [data-p='new'] {
+  display: none;
+}
+
 /* Wide surfaces (see the header): last, so it wins over the one-column rules above. */
 @container (min-width: 500px) {
   .rp-dragon__body {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     grid-auto-flow: dense;
     align-items: start;
-    column-gap: 14px;
+    column-gap: 12px;
   }
   .rp-dragon__body > * {
     grid-column: 2;
   }
   .rp-dragon__body > .rp-dragon__stage {
     grid-column: 1;
-    grid-row: 1 / span 5;
+    grid-row: 1 / span 2;
   }
-  .rp-dragon__slot {
-    min-height: 32px;
+  .rp-dragon__body > .rp-dragon__presets {
+    grid-column: 1;
+    grid-row: 3 / span 3;
   }
   .rp-dragon__wheel {
-    width: 104px;
+    width: 112px;
   }
-  .rp-dragon__actions > [data-slot='buy'] {
-    flex-basis: 130px;
+  .rp-dragon__group {
+    grid-template-columns: 76px auto 1fr;
+    min-height: 28px;
   }
 }

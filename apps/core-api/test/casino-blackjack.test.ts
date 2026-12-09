@@ -543,3 +543,321 @@ describe('emote machine service — one intent, one round, paid once', () => {
     expect(forced.round.outcome.feature).not.toBeNull();
   });
 });
+
+// 09/12 (Antoni): split Aces are played like any hand (several hits, a stand, a bust; Ace + 10 stays a plain 21; no
+// re-split and no double, as before), and the dealer draws nothing when no hand and no bank bet waits for its total.
+describe('blackjack — split Aces play on; the dealer stops when nobody is left to beat', () => {
+  type Viewer = typeof A;
+  interface Rig {
+    seats: Record<string, number[]>;
+    dealer: number[];
+    then?: number[];
+  }
+  async function seat(players: Viewer[]) {
+    const core = await lab(players);
+    let t = '';
+    for (const p of players) t = (await core.blackjack.join(CH, p, {})).table;
+    return { core, t };
+  }
+  /** One rigged round (Lab): everyone bets 100 (+ the first player's bank bets) and says PRÊT. `net()` = each
+   * player's Jetons won or lost since. */
+  async function round(
+    core: TestCore,
+    t: string,
+    players: Viewer[],
+    rig: Rig,
+    side?: Record<string, number>,
+  ) {
+    const open = await until(core, players, t, (x) => x.phase === 'betting');
+    const before = await Promise.all(players.map((p) => tokens(core, p)));
+    await core.blackjack.rig(CH, players[0]!, rig);
+    for (const [k, p] of players.entries())
+      await core.blackjack.bet(CH, p, {
+        main: 100,
+        ...(k === 0 && side ? { side } : {}),
+        ready: true,
+      });
+    return {
+      dealt: open.shoe.dealt,
+      net: () =>
+        Promise.all(
+          players.map(async (p, k) => (await tokens(core, p)) - before[k]!),
+        ),
+    };
+  }
+  const turnOrEnd = (core: TestCore, players: Viewer[], t: string) =>
+    until(core, players, t, (x) => x.phase === 'settled' || !!x.turn);
+  /** Plays the round to its settlement: `decide` answers every turn. */
+  async function play(
+    core: TestCore,
+    players: Viewer[],
+    t: string,
+    decide: (seat: number, hand: number) => string,
+  ) {
+    for (;;) {
+      const s = await turnOrEnd(core, players, t);
+      if (s.phase === 'settled') return s;
+      const who = players.find((p) => p.id === s.seats[s.turn!.seat]!.user)!;
+      await core.blackjack.act(CH, who, {
+        type: decide(s.turn!.seat, s.turn!.hand),
+        token: s.turn!.token,
+        action_id: s.turn!.token,
+      });
+    }
+  }
+  const hands = (s: Awaited<ReturnType<typeof play>>, i: number) =>
+    s.seats[i]!.hands.map((h) => [h.cards.length, h.total, h.verdict]);
+
+  it('split Aces: several hits and a stand; no re-split, no double; Ace + 10 is a plain 21 paid 1:1; resent and concurrent hits draw ONE card', async () => {
+    const { core, t } = await seat([A]);
+    // A/A against 10 + 7 (17). Hand 1: A, then 2, 10, 4 (18, stands). Hand 2 receives a 10: 21, not a blackjack.
+    const r = await round(core, t, [A], {
+      seats: { '0': [1, 1] },
+      dealer: [10, 7],
+      then: [1, 2, 10, 4, 10],
+    });
+    const send = async (type: string, id: string) => {
+      const s = await turnOrEnd(core, [A], t);
+      return core.blackjack.act(CH, A, {
+        type,
+        token: s.turn!.token,
+        action_id: id,
+      });
+    };
+    await send('split', 'split');
+    let s = await turnOrEnd(core, [A], t);
+    // The hand is NOT closed by its second card any more: it is the player's turn on it.
+    expect(s.turn).toMatchObject({ seat: 0, hand: 0 });
+    expect(
+      s.seats[0]!.hands.map((h) => [h.cards.length, h.total, h.splitAces]),
+    ).toEqual([
+      [2, 12, true],
+      [1, 11, true],
+    ]);
+    expect(s.seats[0]!.hands.every((h) => !h.done)).toBe(true);
+    // Unchanged rules: Aces are split once and a split Ace is never doubled — refused, nothing debited.
+    expect(await code(send('split', 'resplit'))).toBe('not_allowed');
+    expect(await code(send('double', 'double'))).toBe('not_allowed');
+    expect(await r.net()).toEqual([-200]);
+    // A resent hit (same intent): the same reply, never a second card.
+    const hit1 = { type: 'hit', token: s.turn!.token, action_id: 'hit1' };
+    await core.blackjack.act(CH, A, hit1);
+    await core.blackjack.act(CH, A, hit1);
+    s = await turnOrEnd(core, [A], t);
+    expect(s.turn).toMatchObject({ seat: 0, hand: 0 });
+    expect(hands(s, 0)[0]).toEqual([3, 14, null]);
+    // Five different clicks on the same turn at once: ONE card, the others refused.
+    const token = s.turn!.token;
+    const clicks = await Promise.all(
+      Array.from({ length: 5 }, (_, k) =>
+        code(
+          core.blackjack.act(CH, A, {
+            type: 'hit',
+            token,
+            action_id: `hit2-${k}`,
+          }),
+        ),
+      ),
+    );
+    expect(clicks.filter((c) => c === 'ok')).toHaveLength(1);
+    s = await turnOrEnd(core, [A], t);
+    expect(hands(s, 0)[0]).toEqual([4, 14, null]);
+    await send('hit', 'hit3');
+    s = await turnOrEnd(core, [A], t);
+    expect(s.turn).toMatchObject({ seat: 0, hand: 0 });
+    expect(hands(s, 0)[0]).toEqual([5, 18, null]);
+    await send('stand', 'stand');
+    s = await until(core, [A], t, (x) => x.phase === 'settled');
+    expect(
+      s.seats[0]!.hands.map((h) => [h.total, h.natural, h.verdict, h.payout]),
+    ).toEqual([
+      [18, false, 'win', 200],
+      [21, false, 'win', 200], // Ace + 10 after a split: 1:1, never 3:2
+    ]);
+    expect(s.seats[0]!.hands[1]!.cards).toHaveLength(2);
+    expect(s.outcome).toBe(17);
+    expect(await r.net()).toEqual([200]);
+    expect(s.history.at(-1)!.players[0]).toMatchObject({ bj: false, net: 200 });
+    const rows = await core.db.query<{ bet: number; payout: number }>(
+      "select bet, payout from casino_rounds where game = 'blackjack' and viewer_id = $1",
+      [A.id],
+    );
+    expect(rows).toEqual([{ bet: 200, payout: 400 }]);
+    const ops = await wallOps(core);
+    await run(core, 2000, [A], t);
+    expect(await wallOps(core)).toBe(ops);
+  });
+
+  it('alone at the table: a bust ends the round at once (no dealer card), a bank bet keeps the dealer playing, a natural is paid without a draw, split Aces may both bust', async () => {
+    const { core, t } = await seat([A]);
+    // 1. 16 against 10 + 6: a hit (10) busts. The dealer shows its 16 and draws nothing.
+    let r = await round(core, t, [A], {
+      seats: { '0': [10, 6] },
+      dealer: [10, 6],
+      then: [10],
+    });
+    let s = await turnOrEnd(core, [A], t);
+    const bust = { type: 'hit', token: s.turn!.token, action_id: 'bust' };
+    await core.blackjack.act(CH, A, bust);
+    const at = core.clock.now().getTime();
+    await core.blackjack.act(CH, A, bust); // resent: nothing more
+    s = await until(core, [A], t, (x) => x.phase === 'settled');
+    // The card, the hole card turned, the settlement: no dealer draw in between.
+    expect(core.clock.now().getTime() - at).toBeLessThan(1500);
+    expect(hands(s, 0)).toEqual([[3, 26, 'bust']]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.dealer.cards[1]).not.toMatchObject({ hidden: true });
+    expect([s.dealer.total, s.outcome]).toEqual([16, 16]);
+    expect(s.shoe.dealt - r.dealt).toBe(5);
+    expect(s.seats[0]!.result).toMatchObject({ staked: 100, paid: 0 });
+    expect(await r.net()).toEqual([-100]);
+    const ops = await wallOps(core);
+    await run(core, 2000, [A], t);
+    expect(await wallOps(core)).toBe(ops);
+    expect(
+      await core.db.query<{ bet: number; payout: number }>(
+        "select bet, payout from casino_rounds where game = 'blackjack' and viewer_id = $1",
+        [A.id],
+      ),
+    ).toEqual([{ bet: 100, payout: 0 }]);
+    // 2. The same bust with a bank bet: the dealer completes its hand (26), « Bust » pays 12:5 (10 → 34).
+    r = await round(
+      core,
+      t,
+      [A],
+      { seats: { '0': [10, 6] }, dealer: [10, 6], then: [10, 10] },
+      { BUST: 10 },
+    );
+    s = await play(core, [A], t, () => 'hit');
+    expect(s.round).toBe(2); // the next round opened as usual after the early end
+    expect(hands(s, 0)).toEqual([[3, 26, 'bust']]);
+    expect(s.dealer.cards).toHaveLength(3);
+    expect(s.outcome).toBe('BUST');
+    expect(await r.net()).toEqual([-100 - 10 + 34]);
+    // 3. A natural against a 9: already won 3:2 (the dealer cannot have a blackjack), no dealer card.
+    r = await round(core, t, [A], {
+      seats: { '0': [1, 10] },
+      dealer: [9, 7],
+    });
+    s = await play(core, [A], t, () => 'stand');
+    expect(hands(s, 0)).toEqual([[2, 21, 'blackjack']]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.shoe.dealt - r.dealt).toBe(4);
+    expect(await r.net()).toEqual([150]);
+    // 4. Split Aces, both hands bust (A 5 10 10, A 6 10 9): nothing left to beat, the dealer keeps its 16.
+    r = await round(core, t, [A], {
+      seats: { '0': [1, 1] },
+      dealer: [10, 6],
+      then: [5, 10, 10, 6, 10, 9],
+    });
+    const script = ['split', 'hit', 'hit', 'hit', 'hit'];
+    s = await play(core, [A], t, () => script.shift()!);
+    expect(script).toHaveLength(0);
+    expect(hands(s, 0)).toEqual([
+      [4, 26, 'bust'],
+      [4, 26, 'bust'],
+    ]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.shoe.dealt - r.dealt).toBe(10);
+    expect(await r.net()).toEqual([-200]);
+  });
+
+  it('two players: the round ends when the LAST hand busts; a live hand or a 21 keeps the dealer playing; a natural or even money needs no draw', async () => {
+    const { core, t } = await seat([A, Bo]);
+    const P2 = [A, Bo];
+    // 1. Both bust (16 + 10, 15 + 10) against 9 + 7: the round goes on after the first bust, ends at the second.
+    let r = await round(core, t, P2, {
+      seats: { '0': [10, 6], '1': [10, 5] },
+      dealer: [9, 7],
+      then: [10, 10],
+    });
+    let s = await turnOrEnd(core, P2, t);
+    await core.blackjack.act(CH, A, {
+      type: 'hit',
+      token: s.turn!.token,
+      action_id: 'a',
+    });
+    s = await turnOrEnd(core, P2, t);
+    expect(s.phase).toBe('players');
+    expect(s.turn).toMatchObject({ seat: 1, hand: 0 });
+    expect(s.dealer.cards[1]).toMatchObject({ hidden: true });
+    await core.blackjack.act(CH, Bo, {
+      type: 'hit',
+      token: s.turn!.token,
+      action_id: 'b',
+    });
+    s = await until(core, P2, t, (x) => x.phase === 'settled');
+    expect([hands(s, 0), hands(s, 1)]).toEqual([
+      [[3, 26, 'bust']],
+      [[3, 25, 'bust']],
+    ]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.outcome).toBe(16);
+    expect(await r.net()).toEqual([-100, -100]);
+    // 2. A busts, B stands on 15: the dealer plays normally (16 + 2 = 18) and beats B.
+    r = await round(core, t, P2, {
+      seats: { '0': [10, 6], '1': [10, 5] },
+      dealer: [9, 7],
+      then: [10, 2],
+    });
+    s = await play(core, P2, t, (i) => (i === 0 ? 'hit' : 'stand'));
+    expect([hands(s, 0), hands(s, 1)]).toEqual([
+      [[3, 26, 'bust']],
+      [[2, 15, 'lose']],
+    ]);
+    expect(s.dealer.cards).toHaveLength(3);
+    expect(s.outcome).toBe(18);
+    expect(await r.net()).toEqual([-100, -100]);
+    // 3. A busts, B draws to 21 (5 + 6 + 10): a 21 still has to be compared — the dealer draws to 21, a push.
+    r = await round(core, t, P2, {
+      seats: { '0': [10, 6], '1': [5, 6] },
+      dealer: [9, 7],
+      then: [10, 10, 5],
+    });
+    s = await play(core, P2, t, () => 'hit');
+    expect([hands(s, 0), hands(s, 1)]).toEqual([
+      [[3, 26, 'bust']],
+      [[3, 21, 'push']],
+    ]);
+    expect(s.dealer.cards).toHaveLength(3);
+    expect(s.outcome).toBe(21);
+    expect(await r.net()).toEqual([-100, 0]);
+    // 4. A has a natural (paid 3:2 whatever the dealer draws), B busts: no dealer card.
+    r = await round(core, t, P2, {
+      seats: { '0': [1, 10], '1': [10, 6] },
+      dealer: [9, 7],
+      then: [10],
+    });
+    s = await play(core, P2, t, () => 'hit');
+    expect([hands(s, 0), hands(s, 1)]).toEqual([
+      [[2, 21, 'blackjack']],
+      [[3, 26, 'bust']],
+    ]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.shoe.dealt - r.dealt).toBe(7);
+    expect(await r.net()).toEqual([150, -100]);
+    // 5. An Ace up (A + 5, no blackjack): A takes even money on its natural, B insures 50 then busts. No dealer
+    //    card; even money stays paid 1:1, the insurance stays lost.
+    r = await round(core, t, P2, {
+      seats: { '0': [1, 10], '1': [10, 6] },
+      dealer: [1, 5],
+      then: [10],
+    });
+    await until(core, P2, t, (x) => x.phase === 'insurance');
+    await core.blackjack.insure(CH, A, { even: true, action_id: 'even' });
+    await core.blackjack.insure(CH, Bo, { stake: 50, action_id: 'ins' });
+    s = await play(core, P2, t, () => 'hit');
+    expect([hands(s, 0), hands(s, 1)]).toEqual([
+      [[2, 21, 'even']],
+      [[3, 26, 'bust']],
+    ]);
+    expect(s.dealer.cards).toHaveLength(2);
+    expect(s.seats[1]!.result!.insurance).toEqual({ stake: 50, payout: 0 });
+    expect(await r.net()).toEqual([100, -150]);
+    // Every credit of these five rounds has its own key: none paid twice.
+    const dup = await core.db.query(
+      "select reason from lab_wallet_ledger where reason like 'casino:bj:%' group by reason having count(*) > 1",
+    );
+    expect(dup).toHaveLength(0);
+  });
+});

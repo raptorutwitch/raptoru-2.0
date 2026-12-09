@@ -226,6 +226,11 @@ export class BlackjackService {
           ? [...REACTION_IDS, ...(sub === 'yes' ? SUB_REACTION_IDS : [])]
           : [],
         sub,
+        // Spectators' reactions (09/12): `watch_on` — this Core relays them (casino.bj_watch_reactions); `watch_can` —
+        // this viewer may send one here (a verified identity; anonymous: never). A screen that does not know these
+        // fields, or the `watch` list, ignores them.
+        watch_on: lim.bj_reactions && lim.bj_watch_reactions,
+        watch_can: !!viewer && lim.bj_reactions && lim.bj_watch_reactions,
         ...this.reactions.view(tableId, this.clock.now().getTime()),
       },
     };
@@ -622,17 +627,42 @@ export class BlackjackService {
   }
 
   /**
-   * A reaction (§ 18): one of the allowed ids, from a viewer SEATED at a table; every screen following that table gets
-   * it with the state. No Jetons, no text; the streamer's switch (casino.bj_reactions), the moderation block and the
-   * per-viewer pace (reactions.ts) apply. Never written to the database.
+   * A reaction (§ 18): one of the allowed ids, from a viewer SEATED at a table — or, with `table_id` (09/12), from a
+   * viewer WATCHING that table (not seated at it): the same ids, the same checks, the same per-viewer pace; shown with
+   * the sender's verified pseudo, away from the game. Every screen following that table gets it with the state. No
+   * Jetons, no text; the streamer's switches (casino.bj_reactions, casino.bj_watch_reactions), the moderation block and
+   * the per-viewer pace (reactions.ts) apply. Never written to the database. A screen that sends no `table_id` keeps
+   * the previous contract (409 not_seated for a spectator).
    */
-  async react(channelId: string, viewer: CasinoViewer, req: { r?: unknown }) {
+  async react(
+    channelId: string,
+    viewer: CasinoViewer,
+    req: { r?: unknown; table_id?: unknown },
+  ) {
     if (!isReactionId(req.r)) throw new CasinoError(400, 'bad_reaction');
+    if (
+      req.table_id != null &&
+      (typeof req.table_id !== 'string' ||
+        !/^[0-9a-f-]{36}$/.test(req.table_id))
+    )
+      throw new CasinoError(400, 'invalid_table');
     this.touch(channelId, viewer.id);
     const lim = await this.casino.limits(this.db, channelId);
     if (!lim.bj_reactions) throw new CasinoError(409, 'reactions_off');
-    const t = this.where(await this.rows(this.db, channelId), viewer.id);
-    if (!t) throw new CasinoError(409, 'not_seated');
+    const rows = await this.rows(this.db, channelId);
+    const mine = this.where(rows, viewer.id);
+    // Seated at the table named (or no table named): a player's reaction, above the seat. Else: a spectator's.
+    const t =
+      req.table_id == null || mine?.table_id === req.table_id
+        ? mine
+        : rows.find((x) => x.table_id === req.table_id);
+    if (!t)
+      throw req.table_id == null
+        ? new CasinoError(409, 'not_seated')
+        : new CasinoError(404, 'no_table');
+    const watching = t !== mine;
+    if (watching && !lim.bj_watch_reactions)
+      throw new CasinoError(409, 'reactions_off');
     const now = this.clock.now();
     if (await activeBlock(this.db, channelId, viewer.id, 'all', now))
       throw new CasinoError(409, 'viewer_blocked');
@@ -649,9 +679,10 @@ export class BlackjackService {
     const n = this.reactions.push(
       t.table_id,
       viewer.id,
-      seatOf(t.state, viewer.id),
+      watching ? -1 : seatOf(t.state, viewer.id),
       req.r,
       now.getTime(),
+      watching ? viewer.display_name : undefined,
     );
     this.wake(t.table_id);
     return { ok: true, n };

@@ -135,11 +135,50 @@ describe('dragon (extension)', () => {
       pal,
     ).layout;
     expect(moved.xf[2]).toBeCloseTo(0.9 * 1.28, 6);
-    expect(456 * moved.xf[2] + moved.xf[0]).toBeCloseTo(470 + 20 * 1.28, 6);
+    expect(456 * moved.xf[2] + moved.xf[0]).toBeCloseTo(
+      now.state.place.x + 20 * 1.28,
+      6,
+    );
     expect(moved.cam[3]).toBeCloseTo(moved.cam[2] * 0.5, 6);
     // The engine takes it as it comes (the stand-in webcam where the layout says).
     const meta = { cam, clips: { idle: [{ f: 0, b: 0, u: 0 }] } };
     const fs = { ...frameState(now.state, meta, 0, 'preview'), ...moved };
     expect(fs.cam).toEqual(moved.cam);
+  });
+});
+
+describe('dragon (extension) — cooldown modes and presets', () => {
+  it('the cooldown line follows the server’s mode (absent = global)', async () => {
+    const { cooldownLine } = await import('../extension/shared/dragon.js');
+    expect(cooldownLine(undefined, 61_000)).toBe(
+      'Prochain changement dans 1:01 · pour tout le monde',
+    );
+    expect(cooldownLine('global', 1_000)).toContain('pour tout le monde');
+    expect(cooldownLine('individual', 1_000)).toContain('pour toi');
+    expect(cooldownLine('off', 60_000)).toBe('');
+    expect(cooldownLine('global', 0)).toBe('');
+  });
+
+  it('a preset card shows its colours; new ids fit the Core’s format', async () => {
+    const { presetLook, newPresetId } =
+      await import('../extension/shared/dragon-presets.js');
+    const look = presetLook({
+      ...DEFAULT_PALETTE,
+      mode: 'solid',
+      color1: '#112233',
+    });
+    expect(look).toContain('linear-gradient(135deg,#112233,#112233)');
+    expect(newPresetId(1_765_000_000_000, 0.5)).toMatch(
+      /^[A-Za-z0-9_-]{6,40}$/,
+    );
+  });
+});
+
+describe('dragon (extension) — inside « Interactions »', () => {
+  it('Interactions groups Dragon with Bonk: its Hub card leaves only while Interactions is offered', async () => {
+    const { sessionModule } =
+      await import('../extension/shared/module-registry.js');
+    await import('../extension/modules/interactions/module.js');
+    expect(sessionModule('interactions').groups).toEqual(['bonk', 'dragon']);
   });
 });

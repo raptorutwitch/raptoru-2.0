@@ -72,6 +72,35 @@ describe('casino-ext: Blackjack tables and reactions', () => {
     );
   });
 
+  it('a spectator’s reaction carries the table watched and the verified viewer; anonymous: refused', async () => {
+    const { core, calls } = fakeCore();
+    const t = '00000000-0000-4000-8000-000000000001';
+    await casinoExt(
+      core,
+      CH,
+      'POST',
+      '/casino/bj/react',
+      { r: 's1', table_id: t, name: 'Usurpé', sub: 'yes', viewer: { id: '1' } },
+      viewer,
+    );
+    expect(calls).toEqual([
+      {
+        path: `/v1/lab/casino/${CH}/bj/react`,
+        body: { viewer, table_id: t, r: 's1' },
+      },
+    ]);
+    const out = await casinoExt(
+      core,
+      CH,
+      'POST',
+      '/casino/bj/react',
+      { r: 'r1', table_id: t },
+      null,
+    );
+    expect(out.status).toBe(403);
+    expect(calls.length).toBe(1);
+  });
+
   it('an anonymous viewer may watch but never react', async () => {
     const { core, calls } = fakeCore();
     const out = await casinoExt(

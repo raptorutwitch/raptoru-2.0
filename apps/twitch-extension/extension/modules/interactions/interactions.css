@@ -138,6 +138,7 @@
   white-space: nowrap;
   transition: color .2s;
 }
+.ix-switch__tab[hidden] { display: none; }
 .ix-switch__tab .ix-ico { width: calc(14 * var(--g)); height: calc(14 * var(--g)); }
 .ix-switch__tab:hover { color: var(--ix-ink); }
 .ix-switch__tab[aria-selected="true"] { color: #fff; }
@@ -158,6 +159,11 @@
 :root:not([data-surface="video"]) .ix-switch__tab:not([aria-selected="true"]) { padding: 0 calc(9 * var(--g)); }
 :root:not([data-surface="video"]) .ix-switch__tab:not([aria-selected="true"]) .ix-switch__count { display: none; }
 :root[data-touch] .ix-switch__tab { min-height: calc(32 * var(--g)); }
+/* Trois onglets (Dragon proposé) dans un en-tête étroit (Tombola ouverte, mobile) : onglets resserrés pour rester
+   entre le raccourci Tombola et le solde. Sans Dragon, rien ne change. */
+@container ixhead (max-width: 150px) {
+  .ix-switch:has(> [data-tab="dragon"]:not([hidden])) > .ix-switch__tab { padding: 0 calc(4 * var(--g)); }
+}
 
 /* --- Volets ---------------------------------------------------------------------------------------------------- */
 .ix-panes { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
@@ -1019,6 +1025,8 @@
 /* --- Bonk embarqué --------------------------------------------------------------------------------------------- */
 .ix-bonk { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .ix-bonk > .jdm-module__body { flex: 1 1 auto; min-height: 0; padding: 0; }
+/* --- Dragon embarqué : sa propre feuille (modules/dragon/dragon.css) ; le volet défile ------------------------- */
+.ix-pane--dragon { display: block; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* --- Aperçu (scène stylisée ; approximation, jamais le rendu du moteur) ---------------------------------------- */
 /* Les variables viennent des VALEURS RÉELLES du réglage (preview.js) : --a amplitude, --period rythme, --zf zoom,

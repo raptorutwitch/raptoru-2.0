@@ -156,6 +156,14 @@ export const CASINO_SETTINGS = {
     max: 1,
     help: 'un joueur assis peut faire apparaître une émote au-dessus de sa place (6 émotes fixes, aucun texte libre, une toutes les 2 s au plus). 0 : le bouton disparaît des tables.',
   },
+  bj_watch_reactions: {
+    label: 'Blackjack : réactions des spectateurs (émotes)',
+    unit: '0 / 1',
+    default: 1,
+    min: 0,
+    max: 1,
+    help: 'un viewer qui regarde une table peut envoyer les mêmes émotes que les joueurs ; elles apparaissent un instant avec son pseudo, à l’écart du jeu. 0 : seuls les joueurs assis réagissent. Sans effet si les réactions des joueurs sont à 0.',
+  },
   bj_dealer_reactions: {
     label: 'Blackjack : réactions de la banque',
     unit: '0 / 1',
@@ -388,6 +396,7 @@ export class CasinoService {
       bj_announce_gap_s: v('bj_announce_gap_s'),
       bj_reactions: v('bj_reactions') === 1,
       bj_dealer_reactions: v('bj_dealer_reactions') === 1,
+      bj_watch_reactions: v('bj_watch_reactions') === 1,
       slot_min_bet: slotMin,
       slot_max_bet: Math.max(slotMin, slotMax),
       roulette_max_total: rouletteMax,

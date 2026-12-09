@@ -35,12 +35,15 @@
     <h1>Dragon <small>· le vrai module de l'extension, faux Core local</small></h1>
     <div class="ctl"><span>Stream</span><div class="seg" data-k="dgLive"><button data-v="1">En live</button><button data-v="0">Hors live</button></div></div>
     <div class="ctl"><span>Aperçu</span><div class="seg" data-k="dgKit"><button data-v="1">Ton dragon</button><button data-v="0">Kit absent</button></div></div>
-    <div class="ctl"><span>Délai partagé</span><button class="act" data-cool="300">Lancer (5:00)</button><button class="act" data-cool="20">Presque fini (0:20)</button><button class="act" data-cool="0">Remettre à zéro</button></div>
+    <div class="ctl"><span>Mode du délai</span><div class="seg" data-k="dgCool"><button data-v="global">Toute la chaîne</button><button data-v="individual">Par viewer</button><button data-v="off">Aucun</button></div></div>
+    <div class="ctl"><span>Identité</span><div class="seg" data-k="dgAnon"><button data-v="0">Partagée</button><button data-v="1">Non partagée</button></div></div>
+    <div class="ctl"><span>Presets</span><button class="act" data-demo="presets">Exemples</button><button class="act" data-demo="nopresets">Vider</button></div>
+    <div class="ctl"><span>Délai</span><button class="act" data-cool="300">Lancer (5:00)</button><button class="act" data-cool="20">Presque fini (0:20)</button><button class="act" data-cool="0">Remettre à zéro</button></div>
   </header>
   <h2>PC</h2>
   <main data-group="pc"></main>
   <h2>Mobile (appli Twitch)</h2>
   <main data-group="mobile"></main>
-  <p class="note">Chaque cadre est la vraie extension (shell v2, mode démo) à la taille que Twitch lui donne, ouverte sur le module Dragon. L'aperçu est ton vrai dragon (la première image de l'Idle, le kit que Studio envoie au Core), dessiné par le moteur de la source OBS autour d'une webcam fictive. Change une couleur : l'aperçu suit en direct. « Appliquer au dragon » (deux appuis) lance le délai de 5 min pour tous les cadres, comme sur la chaîne ; rien n'est débité, rien n'est envoyé. Aucun appel au Core, à Twitch, à OBS ni au Studio installé. Le cadre iPhone est une simulation (taille, toucher), pas Safari.</p>
+  <p class="note">Chaque cadre est la vraie extension (shell v2, mode démo) à la taille que Twitch lui donne, ouverte sur le module Dragon. L'aperçu est ton vrai dragon (la première image de l'Idle, le kit que Studio envoie au Core), dessiné par le moteur de la source OBS autour d'une webcam fictive. Change une couleur : l'aperçu suit en direct. « Mes presets » (gratuits) : enregistrer, charger d'un clic, renommer, mettre à jour, supprimer ; gardés dans ce navigateur pour l'aperçu (le vrai Core les garde par compte). « Appliquer » (deux appuis) lance le délai de 5 min pour tous les cadres, comme sur la chaîne ; rien n'est débité, rien n'est envoyé. Aucun appel au Core, à Twitch, à OBS ni au Studio installé. Le cadre iPhone est une simulation (taille, toucher), pas Safari.</p>
 </body>
 </html>

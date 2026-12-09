@@ -33,8 +33,12 @@ const settings = JSON.parse(
   readFileSync(join(data, 'settings.json'), 'utf8'),
 ) as {
   idle?: string;
-  look?: Record<string, string>;
-  frame?: Record<string, string>;
+  look?: Record<string, string> & { speed?: number };
+  frame?: Record<string, string> & {
+    thickness?: number;
+    intensity?: number;
+    speed?: number;
+  };
 };
 // The bake Studio uses: the most recent one (Studio keeps only its current bake, older ones are deleted).
 const bakes = readdirSync(join(data, 'bake'))
@@ -51,7 +55,17 @@ const dir = join(data, 'bake', bakes[0]!.k);
 const meta = JSON.parse(
   readFileSync(join(dir, 'meta.json'), 'utf8'),
 ) as BakeMeta;
-const kit = await buildPreviewKit(meta, dir, settings.idle ?? 'idle');
+// The frame and pulse of the stream, as Studio sends them (runtime.ts). ponytail: a dragon dissociated from its webcam
+// (`rel`) is not carried here: the preview shows it linked; add it if the Lab must show that placement.
+const style = {
+  thickness: settings.frame?.thickness,
+  intensity: settings.frame?.intensity,
+  frameSpeed: settings.frame?.speed,
+  speed: settings.look?.speed,
+};
+const kit = await buildPreviewKit(meta, dir, settings.idle ?? 'idle', {
+  style,
+});
 if (!kit) {
   console.error(`Pas d’Idle « ${settings.idle} » dans le précalcul.`);
   process.exit(1);
