@@ -8,7 +8,8 @@ import {
   cooldownText,
 } from '../extension/shared/dragon.js';
 import { hexHsv, hsvHex, wheelHs } from '../extension/shared/dragon-wheel.js';
-import { parseKit } from '../extension/shared/dragon-preview.js';
+import { parseKit, previewState } from '../extension/shared/dragon-preview.js';
+import { frameState, placement } from '../extension/shared/dragon/model.js';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const text = (p) => readFileSync(at(p), 'utf8').replace(/\r\n/g, '\n');
@@ -88,5 +89,57 @@ describe('dragon (extension)', () => {
     expect([...kit.arrays.fb]).toEqual([1, 2]);
     expect([...kit.arrays.un]).toEqual([3, 4, 5]);
     expect(kit.meta.files.fb).toEqual({});
+  });
+
+  it('preview: Studio’s frame and pulse from the kit when present, its own values for an older kit', () => {
+    const cam = [456, 321, 1022, 575];
+    const pal = { ...DEFAULT_PALETTE };
+    // An older kit (no style, no rel): the preview's own values and the linked placement.
+    const old = previewState({ cam }, pal);
+    expect(old.layout).toBeNull();
+    expect(old.state.frame).toMatchObject({
+      thickness: 3.2,
+      intensity: 130,
+      speed: 150,
+    });
+    expect(old.state.look.speed).toBe(100);
+    // Studio's settings carried by the kit.
+    const style = { thickness: 6, intensity: 200, frameSpeed: 315, speed: 300 };
+    const now = previewState({ cam, style }, pal);
+    expect(now.state.frame).toMatchObject({
+      thickness: 6,
+      intensity: 200,
+      speed: 315,
+    });
+    expect(now.state.look.speed).toBe(300);
+    expect(now.layout).toBeNull();
+    // A damaged field falls back alone.
+    expect(
+      previewState({ cam, style: { ...style, thickness: 'x' } }, pal).state
+        .frame.thickness,
+    ).toBe(3.2);
+    // Dissociated on stream: the same offsets and scale, in webcam units, around the stand-in webcam.
+    const same = previewState(
+      { cam, style, rel: { dx: 0, dy: 0, k: 1, ratio: 575 / 1022 } },
+      pal,
+    ).layout;
+    const pl = placement(now.state.place, cam);
+    expect(same.xf[0]).toBeCloseTo(pl.tx, 6);
+    expect(same.xf[1]).toBeCloseTo(pl.ty, 6);
+    expect(same.xf[2]).toBeCloseTo(pl.k, 6);
+    expect(same.cam.map((v) => +v.toFixed(6))).toEqual(
+      pl.cam.map((v) => +v.toFixed(6)),
+    );
+    const moved = previewState(
+      { cam, rel: { dx: 20, dy: -10, k: 0.9, ratio: 0.5 } },
+      pal,
+    ).layout;
+    expect(moved.xf[2]).toBeCloseTo(0.9 * 1.28, 6);
+    expect(456 * moved.xf[2] + moved.xf[0]).toBeCloseTo(470 + 20 * 1.28, 6);
+    expect(moved.cam[3]).toBeCloseTo(moved.cam[2] * 0.5, 6);
+    // The engine takes it as it comes (the stand-in webcam where the layout says).
+    const meta = { cam, clips: { idle: [{ f: 0, b: 0, u: 0 }] } };
+    const fs = { ...frameState(now.state, meta, 0, 'preview'), ...moved };
+    expect(fs.cam).toEqual(moved.cam);
   });
 });

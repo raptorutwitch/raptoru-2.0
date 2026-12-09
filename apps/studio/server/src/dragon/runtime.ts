@@ -1,4 +1,4 @@
-import { buildPreviewKit } from './kit.js';
+import { buildPreviewKit, type KitRel, type KitStyle } from './kit.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
@@ -551,15 +551,36 @@ export class DragonRuntime {
   }
 
   private kit: { key: string; data: Buffer } | null = null;
-  /** The extension's preview kit (kit.ts): the Idle's first frame of the current bake, built once per bake. */
+  /**
+   * The extension's preview kit (kit.ts): the Idle's first frame of the current bake, with the frame and pulse settings
+   * and a dissociated placement (optional fields), built again when one of them changes.
+   */
   async previewKit() {
     if (!this.meta) return null;
-    const key = `${this.meta.key}-${this.settings.idle}`;
+    const { frame, look, place } = this.settings;
+    const style: KitStyle = {
+      thickness: frame.thickness,
+      intensity: frame.intensity,
+      frameSpeed: frame.speed,
+      speed: look.speed,
+    };
+    const kc = place.w / AUTHORED_CAM[2];
+    const rel: KitRel | undefined = place.linked
+      ? undefined
+      : {
+          dx: round(place.dx / kc, 2),
+          dy: round(place.dy / kc, 2),
+          k: round(place.dscale / 100 / kc, 4),
+          ratio: round(place.h / place.w, 4),
+        };
+    const extra = rel ? { style, rel } : { style };
+    const key = `${this.meta.key}-${this.settings.idle}-${JSON.stringify(extra)}`;
     if (this.kit?.key !== key) {
       const data = await buildPreviewKit(
         this.meta,
         join(this.d.dir, 'bake', this.meta.key),
         this.settings.idle,
+        extra,
       );
       if (!data) return null;
       this.kit = { key, data };
@@ -705,7 +726,7 @@ export class DragonRuntime {
   /** The kit version the Core is known to hold (sent or found there). */
   private kitSent: string | null = null;
 
-  /** Sends the extension's preview kit to the Core when the bake changed (in parts: a request body is small). */
+  /** Sends the extension's preview kit to the Core when it changed: bake, Idle, frame or placement (in parts: a request body is small). */
   private async syncKit(base: string) {
     const p = this.d.purchases!;
     const kit = await this.previewKit();

@@ -549,6 +549,27 @@ describe('runtime', () => {
     expect(head.parts.map((p) => p.name)).toEqual(
       expect.arrayContaining(['fb', 'fm', 'un']),
     );
+    // Optional fields (09/12): Studio's frame and pulse; no placement while linked.
+    const kitMeta = head.meta as unknown as Record<string, unknown>;
+    expect(kitMeta.style).toEqual({
+      thickness: 2.5,
+      intensity: 120,
+      frameSpeed: 100,
+      speed: 150,
+    });
+    expect(kitMeta.rel).toBeUndefined();
+    // Dissociated: the dragon's offset and scale in webcam units; the kit is built again.
+    await api('/api/dragon/settings', {
+      place: { linked: false, w: 511, h: 287.5, dx: 10, dy: -5, dscale: 40 },
+    });
+    const kit2 = (await runtime!.previewKit())!;
+    expect(kit2.data.equals(kit.data)).toBe(false);
+    const kb2 = gunzipSync(kit2.data);
+    const meta2 = JSON.parse(
+      kb2.subarray(4, 4 + kb2.readUInt32LE(0)).toString(),
+    ).meta;
+    expect(meta2.rel).toEqual({ dx: 20, dy: -10, k: 0.8, ratio: 0.5626 });
+    await api('/api/dragon/settings', { place: { linked: true } });
 
     // A restarted Studio finds everything again (same URLs, same settings, the bake from its cache).
     runtime!.stop();

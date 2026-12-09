@@ -557,8 +557,9 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
   montrer » : la mesure compte aussi le corps qui continue simplement un peu avant de passer derrière. Sur ses assets
   (rendu réel, 09/12) : même rectangle ou dragon plus petit / décalé à droite → rien ; webcam 87 % → Idle 48/48,
   rotation 50/62 (rendu propre à l'œil sur les frames regardées, le corps coupé net au bord de la vraie webcam).
-- Le kit d'aperçu de l'extension est **inchangé** (il ne porte pas le placement) : l'aperçu de l'extension montre le
-  dragon lié à sa webcam fictive.
+- Kit d'aperçu de l'extension : champ facultatif `meta.rel` (seulement quand le dragon est dissocié) = décalage du
+  dragon depuis le coin de la webcam et son échelle, en unités de webcam, plus le rapport hauteur/largeur de la webcam.
+  L'aperçu de l'extension place le dragon de la même façon autour de sa webcam fictive ; lié, rien ne change (§ 11.2).
 
 ### 11.2 Extension (module `dragon`)
 
@@ -568,6 +569,12 @@ l'interrupteur `dragon.enabled` est à 0 (défaut) ; le moteur à source unique 
 - **Kit d'aperçu** : Studio découpe cette image dans son précalcul (`dragon/kit.ts`, ≈ 150 Ko compressé), l'envoie au
   Core par morceaux de 40 000 caractères (action d'administration `kit`, quand la version change), l'extension le lit
   par `GET /modules/v3/dragon/asset/kit`. L'art de l'artiste n'entre donc ni dans le dépôt public ni dans le ZIP.
+- Champs facultatifs du kit (09/12, `meta.style` et `meta.rel`, voir `KitStyle` / `KitRel` dans `kit.ts`) : Studio y
+  met l'épaisseur, l'intensité et la vitesse du cadre et la vitesse de la pulsation du corps (avant, l'aperçu dessinait
+  un cadre plus fin et moins lumineux que sur le stream), et le placement dissocié. Un kit plus ancien sans ces champs
+  reste valide : l'aperçu garde alors ses propres valeurs (3,2 px, 130 %, 150 %, 100 %), champ par champ
+  (`previewState` dans `shared/dragon-preview.js`, testé dans les deux cas). Le kit est reconstruit et renvoyé au Core
+  quand l'un de ces réglages change (sa version change).
 - Réglage par curseurs (teinte, saturation, luminosité) : `<input type="color">` n'ouvre pas toujours la palette du
   système dans l'application Twitch mobile. Sans WebGL 2 : message, les pastilles montrent les couleurs.
 - « Réinitialiser » revient à la dernière combinaison appliquée sur le stream ; « Appliquer au dragon » est le bouton
