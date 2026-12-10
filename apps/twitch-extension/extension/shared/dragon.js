@@ -8,6 +8,8 @@ import { registerViewerModule } from './module-registry.js';
 import { createPurchaseButton } from './purchase.js';
 import { createDragonWheel, hexHsv, hsvHex } from './dragon-wheel.js';
 import { createDragonPresets } from './dragon-presets.js';
+// The moderators' side (console section « Dragon », Dragon block of the viewer card): its own file.
+import './dragon-moderation.js';
 
 export const DEFAULT_PALETTE = {
   color1: '#7dede3',

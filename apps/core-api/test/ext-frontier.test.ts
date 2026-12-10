@@ -1137,6 +1137,85 @@ describe('module host through the real Production doors (architecture socle)', (
     ).toBe('self_refund');
   });
 
+  it('the team moderates the Dragon from the extension: the Core checks every action, never a viewer, never the configuration', async () => {
+    const { ext, studio } = await fixture();
+    await studio(`/v1/studio/cockpit/module-settings/${CHANNEL}`, {
+      key: 'dragon.enabled',
+      value: 1,
+    });
+    const jwt = viewer('4247');
+    const palette = {
+      color1: '#112233',
+      color2: '#445566',
+      line: '#ffffff',
+      mode: 'gradient',
+      frame1: '#00ff00',
+      frame2: '#0000ff',
+      frameMode: 'solid',
+    };
+    const before = (await ext('/session', jwt)).body.wallet.available;
+    const bought = await ext('/modules/v3/dragon/appliquer', jwt, {
+      input: palette,
+    });
+    expect(bought.body.ok).toBe(true);
+    const id = bought.body.activity.activity_id;
+    const admin = (name: string, who: string, input: unknown) =>
+      ext(`/modules/v3/moderation/dragon/admin/${name}`, who, { input });
+    // A viewer (even the buyer): refused before the Core, for reads and actions alike.
+    for (const name of ['historique', 'delais', 'annuler', 'reset_delai'])
+      expect(
+        (await admin(name, jwt, { activity_id: id, reason: 'x' })).status,
+      ).toBe(403);
+    const mod = viewer('9002', 'moderator');
+    const hist = (await admin('historique', mod, { limit: 10 })).body;
+    expect(hist.result.items[0]).toMatchObject({
+      id,
+      origin: 'extension',
+      status: 'queued',
+      cancelable: true,
+    });
+    expect((await admin('delais', mod, null)).body.result.mode).toBe('global');
+    // The streamer's configuration (palettes, preview kit) is Studio's: refused from the extension, even to him.
+    expect((await admin('palettes', mod, null)).status).toBe(403);
+    expect(
+      (await admin('palettes', viewer('77', 'broadcaster'), null)).status,
+    ).toBe(403);
+    // Unknown module or action: nothing reached.
+    expect(
+      (await ext('/modules/v3/moderation/objectif_soiree/admin/x', mod, {}))
+        .status,
+    ).toBe(404);
+    // Cancel: the Jetons back once, a second cancel refused.
+    expect((await admin('annuler', mod, { activity_id: id })).body.error).toBe(
+      'reason_required',
+    );
+    expect(
+      (await admin('annuler', mod, { activity_id: id, reason: 'doublon' }))
+        .body,
+    ).toMatchObject({ ok: true, result: { status: 'refunded' } });
+    expect(
+      (await admin('annuler', mod, { activity_id: id, reason: 'encore' })).body
+        .error,
+    ).toBe('not_pending');
+    expect((await ext('/session', jwt)).body.wallet.available).toBe(before);
+    // A moderator never replays nor resets their own personalisation.
+    const own = await ext('/modules/v3/dragon/appliquer', mod, {
+      input: palette,
+    });
+    expect(
+      (
+        await admin('rejouer', mod, {
+          activity_id: own.body.activity.activity_id,
+          reason: 'moi',
+        })
+      ).body.error,
+    ).toBe('self_moderation');
+    expect(
+      (await admin('reset_delai', mod, { viewer_id: '9002', reason: 'moi' }))
+        .body.error,
+    ).toBe('self_moderation');
+  });
+
   it('the cockpit never buys for a viewer; a purchase at a price the viewer did not confirm is refused before any debit', async () => {
     const { ext, studio } = await fixture();
     await studio(`/v1/studio/cockpit/module-settings/${CHANNEL}`, {

@@ -552,6 +552,9 @@ export function createClient({
     moduleModerationActivity: (id) => call('GET', `/modules/v3/moderation/${encodeURIComponent(id)}/activity`),
     moduleModerationRefund: (activityId, reason) =>
       call('POST', '/modules/v3/moderation/refund', { body: { activity_id: activityId, reason } }),
+    /** A module's own moderation action (e.g. the Dragon's history, delays, cancel, replay): the Core checks its permission. */
+    moduleModerationAdmin: (id, action, input) =>
+      call('POST', `/modules/v3/moderation/${encodeURIComponent(id)}/admin/${encodeURIComponent(action)}`, { body: { input } }),
     /** Casino (docs/CASINO.md): state (availability, limits, the tables, the rounds in progress), one round (spectators,
      *  Replay), the viewer's history; a spin with the intent's key (a resent spin replays the round: the Core decides). */
     casinoState: () => call('GET', '/casino/state'),
