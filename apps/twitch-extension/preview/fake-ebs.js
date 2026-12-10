@@ -20,6 +20,7 @@ import {
 import * as F from './fixtures.js';
 import { interactionsCall } from './fixtures-interactions.js';
 import { withShell } from './fixtures-shell.js';
+import { hubRoute, hubSession } from './fixtures-hub.js';
 
 const query = new URLSearchParams(location.search);
 const ROLE = ['viewer', 'moderator', 'broadcaster'].includes(
@@ -66,13 +67,15 @@ async function session(path) {
     chaos: { enabled: true },
   });
   if (out.moderation?.tts) out.moderation.tts.can_moderate = team;
-  return withShell(out, { joined }); // history and Tombola (fixtures-shell.js)
+  return withShell(hubSession(out, query), { joined }); // favourites (fixtures-hub.js), history and Tombola (fixtures-shell.js)
 }
 
 let joined = false;
 let seeded = false;
 async function route(method, path, body, rawPath, key) {
   if (path === '/session' || path === '/state') return session(path);
+  const hub = hubRoute(method, path, body);
+  if (hub) return hub;
   // Chaos moderation (console section, viewer card): ./fixtures-interactions.js.
   const ix = await interactionsCall(method, path, body, key, calibration);
   if (ix) return ix;
@@ -270,11 +273,12 @@ await registry.loadHostModules({
 });
 
 // ?previewOpen=: opened as a viewer would, by a tap — profile: the mini-profile (the avatar right of the wallet);
-// profilehist: its Historique tab; bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
+// profilehist: its Historique tab; favoris: the « Tous » list; bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
 const OPEN = {
   profile: ['.mp-avatar-btn'],
   profilehist: ['.mp-avatar-btn', '[data-tab="hist"]'],
   bjwatch: ['[data-watch]'],
+  favoris: ['.rh-all-toggle'],
 };
 const taps = OPEN[query.get('previewOpen')];
 /** `sel` in the page or in an open shadow root (the casino draws in its own). */

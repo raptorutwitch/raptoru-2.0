@@ -30,6 +30,8 @@ export function hostModules() {
       label: views.get(m.id).presentation.label ?? m.label,
       description: views.get(m.id).presentation.description ?? m.description,
       icon: views.get(m.id).presentation.icon ?? '✨',
+      // Other modules its view offers inside it (Mini-jeux: Tombola, Jeu des mots): their cards leave the Hub (panel.js).
+      groups: views.get(m.id).presentation.groups ?? null,
       host: true,
       server: m,
     }));

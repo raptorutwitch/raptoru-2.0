@@ -1,0 +1,362 @@
+/* Hub favourites (shared/hub-favorites.js, docs/extension/HUB_FAVORIS.md). Two places only:
+   - the dock: icon pins in the bottom bar's right half, after the « Tous » button (no height taken from the carousel;
+     the left half keeps the Tombola bubble); the name shows on hover (PC); what does not fit goes behind « +n »;
+   - the manager: the top of the « Tous » list (named chips; « Modifier »: reorder ‹ ›, remove ×, add ☆ by module).
+   Colours: each pin is its module's own gradient (--m, --m2), as the cards. Sizes follow the shell's scale (--g). */
+
+/* --- Dock ------------------------------------------------------------------------------------------------------ */
+.rh-favs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(5 * var(--g));
+  padding-left: calc(8 * var(--g));
+  border-left: 1px solid rgba(214, 170, 255, 0.18);
+}
+.rh-favs[hidden] {
+  display: none;
+}
+.rh-fav {
+  position: relative;
+  display: grid;
+  width: calc(28 * var(--g));
+  height: calc(28 * var(--g));
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background:
+    radial-gradient(120% 90% at 30% 12%, rgba(255, 255, 255, 0.32), transparent 55%),
+    linear-gradient(150deg, var(--m, #8b5cf6), var(--m2, #6366f1));
+  box-shadow: 0 3px 10px -3px color-mix(in srgb, var(--m, #8b5cf6) 70%, transparent);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+.rh-fav[hidden] {
+  display: none;
+}
+.rh-fav .rh-icon {
+  width: calc(15 * var(--g));
+  height: calc(15 * var(--g));
+}
+.rh-fav:active {
+  transform: scale(0.94);
+}
+.rh-fav:focus-visible {
+  outline: 2px solid #dcc4ff;
+  outline-offset: 2px;
+}
+/* « +n » and the empty state: quiet, outlined, never a colour of a module. */
+.rh-fav--more,
+.rh-fav--add {
+  border: 1px dashed rgba(214, 170, 255, 0.45);
+  background: rgba(168, 85, 247, 0.1);
+  box-shadow: none;
+  color: #e6d6ff;
+  font-size: var(--fsm-10);
+  font-weight: 800;
+}
+.rh-fav--add .rh-icon {
+  width: calc(14 * var(--g));
+  height: calc(14 * var(--g));
+}
+/* The name, on hover only (a pointer that can hover): a small bubble above the pin, never moving the bar. */
+@media (hover: hover) and (pointer: fine) {
+  .rh-fav:hover {
+    transform: translateY(calc(-2 * var(--g)));
+    box-shadow: 0 6px 14px -4px color-mix(in srgb, var(--m, #8b5cf6) 85%, transparent);
+  }
+  .rh-fav[data-label]::after {
+    position: absolute;
+    bottom: calc(100% + calc(7 * var(--g)));
+    left: 50%;
+    padding: calc(3 * var(--g)) calc(8 * var(--g));
+    border: 1px solid color-mix(in srgb, var(--m, #a855f7) 55%, transparent);
+    border-radius: calc(999 * var(--g));
+    background: rgba(27, 19, 49, 0.96);
+    color: #fff;
+    content: attr(data-label);
+    font-size: var(--fs-10_5);
+    font-weight: 700;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 3px);
+    transition: opacity 0.12s, transform 0.12s;
+  }
+  .rh-fav:hover::after,
+  .rh-fav:focus-visible::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* --- Manager (top of the « Tous » list) --------------------------------------------------------------------------- */
+.rh-fv {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: calc(6 * var(--g));
+  min-width: 0;
+  padding: calc(4 * var(--g)) calc(4 * var(--g)) 0;
+}
+.rh-fv__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10 * var(--g));
+}
+.rh-fv__title {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5 * var(--g));
+  color: #f3eaff;
+  font-size: var(--fs-11);
+  font-weight: 800;
+}
+.rh-fv__title .rh-icon {
+  width: calc(13 * var(--g));
+  height: calc(13 * var(--g));
+  color: #ffd166;
+}
+.rh-fv__count {
+  color: var(--rh-faint, #7a6f93);
+  font-size: var(--fs-10);
+  font-weight: 700;
+}
+.rh-fv__edit {
+  height: calc(22 * var(--g));
+  padding: 0 calc(10 * var(--g));
+  border: 1px solid rgba(214, 170, 255, 0.36);
+  border-radius: calc(999 * var(--g));
+  background: rgba(168, 85, 247, 0.14);
+  color: #eee2ff;
+  font-size: var(--fs-10_5);
+  font-weight: 800;
+  cursor: pointer;
+}
+.rh-fv__edit:hover,
+.rh-fv__edit[aria-pressed='true'] {
+  border-color: rgba(214, 170, 255, 0.7);
+  background: rgba(168, 85, 247, 0.3);
+  color: #fff;
+}
+.rh-fv__empty,
+.rh-fv__note {
+  margin: 0;
+  color: var(--rh-muted, #a99cc4);
+  font-size: var(--fs-10_5);
+  line-height: 1.35;
+}
+.rh-fv__note {
+  color: var(--rh-faint, #7a6f93);
+  font-size: var(--fs-10);
+}
+.rh-fv__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(5 * var(--g));
+}
+/* A favourite: its icon in its colours, its name; the chip is as wide as its content. */
+.rh-fv__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(2 * var(--g));
+  padding: calc(2 * var(--g));
+  border: 1px solid color-mix(in srgb, var(--m) 40%, transparent);
+  border-radius: calc(999 * var(--g));
+  background: color-mix(in srgb, var(--m) 14%, rgba(255, 255, 255, 0.03));
+}
+.rh-fv__open,
+.rh-fv__opt {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(6 * var(--g));
+  padding: 0 calc(9 * var(--g)) 0 0;
+  border: 0;
+  background: none;
+  color: #f3eaff;
+  font-size: var(--fs-10_5);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rh-fv__open:disabled {
+  cursor: default;
+}
+.rh-fv__ic {
+  display: grid;
+  width: calc(22 * var(--g));
+  height: calc(22 * var(--g));
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--m), var(--m2, var(--m)));
+  color: #fff;
+}
+.rh-fv__ic .rh-icon {
+  width: calc(12 * var(--g));
+  height: calc(12 * var(--g));
+}
+.rh-fv__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rh-fv__chip:hover:not(:has(.rh-fv__open:disabled)) {
+  background: color-mix(in srgb, var(--m) 24%, rgba(255, 255, 255, 0.04));
+}
+/* Edit mode: ‹ and › around the name, × at the end — small round buttons, their own hit area. */
+.rh-fv__mini {
+  display: grid;
+  width: calc(20 * var(--g));
+  height: calc(20 * var(--g));
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6ddf5;
+  cursor: pointer;
+}
+.rh-fv__mini .rh-icon {
+  width: calc(11 * var(--g));
+  height: calc(11 * var(--g));
+}
+.rh-fv__mini:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.rh-fv__mini:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.rh-fv__mini--rm {
+  margin-left: calc(2 * var(--g));
+  background: rgba(255, 92, 122, 0.16);
+  color: #ffb3c1;
+}
+.is-editing .rh-fv__open {
+  padding: 0 calc(4 * var(--g));
+}
+/* Add: one line per module, its sub-modules after it (Interactions › Chaos, Bonk, Overlay Dragon…). */
+.rh-fv__add {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--g));
+  padding-top: calc(6 * var(--g));
+  border-top: 1px solid rgba(214, 170, 255, 0.14);
+}
+.rh-fv__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(4 * var(--g));
+}
+.rh-fv__opt {
+  height: calc(26 * var(--g));
+  box-sizing: border-box;
+  padding: 0 calc(7 * var(--g)) 0 calc(2 * var(--g));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: calc(999 * var(--g));
+  background: rgba(255, 255, 255, 0.04);
+  color: #d9cff0;
+  font-weight: 600;
+}
+.rh-fv__opt--head {
+  color: #fff;
+  font-weight: 800;
+}
+.rh-fv__opt:not(.rh-fv__opt--head) .rh-fv__ic {
+  width: calc(18 * var(--g));
+  height: calc(18 * var(--g));
+  opacity: 0.9;
+}
+.rh-fv__opt:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--m) 55%, transparent);
+  background: color-mix(in srgb, var(--m) 14%, transparent);
+}
+.rh-fv__opt.is-on {
+  border-color: color-mix(in srgb, var(--m) 60%, transparent);
+  background: color-mix(in srgb, var(--m) 20%, transparent);
+  color: #fff;
+}
+.rh-fv__opt:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.rh-fv__star {
+  width: calc(12 * var(--g)) !important;
+  height: calc(12 * var(--g)) !important;
+  color: rgba(255, 255, 255, 0.45);
+}
+.rh-fv__opt.is-on .rh-fv__star {
+  color: #ffd166;
+}
+.rh-fv__open:focus-visible,
+.rh-fv__opt:focus-visible,
+.rh-fv__mini:focus-visible,
+.rh-fv__edit:focus-visible {
+  outline: 2px solid #dcc4ff;
+  outline-offset: 2px;
+}
+/* « Tous les modules »: the label of the tiles that follow. */
+.rh-fv__label {
+  margin-top: calc(2 * var(--g));
+  color: var(--rh-faint, #7a6f93);
+  font-size: var(--fs-9_5);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* While editing, the list is the manager only (the module tiles come back with « Terminé »). */
+.rh-all.is-fv-editing > .rh-all__item {
+  display: none;
+}
+.rh-all.is-fv-editing {
+  width: min(calc(560 * var(--g)), calc(100% - calc(16 * var(--g))));
+  align-content: flex-start;
+}
+
+/* --- Phone held upright: the room is vertical, the favourites are named ------------------------------------------- */
+/* A row of named chips above the dots, as wide as their content, centred; one line that scrolls sideways when long.
+   The bar's pins step aside then (same favourites, never shown twice). Elsewhere (PC, panel, landscape): the pins. */
+.rh-favshelf {
+  display: none;
+}
+@media (orientation: portrait) {
+  :root[data-surface='mobile'] .rh-favshelf:not([hidden]) {
+    display: flex;
+    gap: calc(6 * var(--g));
+    margin: 0 calc(-10 * var(--g));
+    padding: calc(2 * var(--g)) calc(10 * var(--g)) calc(4 * var(--g));
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: safe center;
+  }
+  :root[data-surface='mobile'] .rh-favshelf::-webkit-scrollbar {
+    display: none;
+  }
+  :root[data-surface='mobile'] .rh-favshelf .rh-fv__chip {
+    flex: none;
+  }
+  :root[data-surface='mobile'] .rh-favshelf .rh-fv__open {
+    height: calc(30 * var(--g));
+    padding-right: calc(11 * var(--g));
+    font-size: var(--fs-11);
+  }
+  :root[data-surface='mobile'] .rh-favshelf .rh-fv__ic {
+    width: calc(26 * var(--g));
+    height: calc(26 * var(--g));
+  }
+  :root[data-surface='mobile'] .rh-favshelf .rh-fv__ic .rh-icon {
+    width: calc(14 * var(--g));
+    height: calc(14 * var(--g));
+  }
+  :root[data-surface='mobile'] .rh-favs.has-shelf {
+    display: none;
+  }
+}

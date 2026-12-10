@@ -23,6 +23,9 @@ import {
   formatWalletExactValue,
 } from '../shared/ui-primitives.js';
 import { createHubCarousel, hubIcon } from '../shared/hub-carousel.js';
+// Hub: each module's look and the carousel's order; the viewer's favourites (docs/extension/HUB_FAVORIS.md).
+import { HUB_DEFAULT_STYLE, HUB_MODULE_STYLES, orderHubModules } from '../shared/hub-shortcuts.js';
+import { createHubFavorites } from '../shared/hub-favorites.js';
 import { attachProfilePanel, isProfileOpen, profileAvatar } from '../shared/mini-profile.js';
 import { readTutorialDisabled, writeTutorialDisabled } from '../shared/tutorial-prefs.js';
 // v2 : Soundboard, Bonk, TTS (V2 puis V1) et Modération (D4 puis V1) ne sont plus importés ici : app/lazy-views.js les
@@ -119,25 +122,6 @@ const ACTIONS_MODULE = Object.freeze({
   icon: '✓',
   description: 'Suis chaque interaction, de la file jusqu’à sa lecture ou son remboursement.',
 });
-// Hub « Pop Premium » : icône et couleurs propres à chaque module (présentation uniquement).
-const HUB_MODULE_STYLES = Object.freeze({
-  tts: { icon: 'tts', color: '#a855f7', color2: '#6366f1' },
-  soundboard: { icon: 'soundboard', color: '#06b6d4', color2: '#3b82f6' },
-  bonk: { icon: 'bonk', color: '#f59e0b', color2: '#ef4444' },
-  raffle_join: { icon: 'raffle_join', color: '#ec4899', color2: '#a855f7' },
-  moderation: { icon: 'moderation', color: '#10b981', color2: '#0e7490' },
-  commands: { icon: 'commands', color: '#2fd8c4', color2: '#3b82f6' },
-  event_shop: { icon: 'bat', color: '#7a1220', color2: '#d4561a' },
-  // Music Hub: an emerald of Raptoru's own (never a music service's brand colour).
-  music: { icon: 'music', color: '#16a34a', color2: '#0f766e' },
-  // Mini-jeux V3: crimson to wine — an arcade at night, apart from Tombola's pink-violet and the TTS violet.
-  random_ban_ext: { icon: 'games', color: '#ff2f55', color2: '#6d0d2a' },
-  // Interactions (Chaos V2, Bonk, Régie ; maquette Lab) : framboise désaturée vers ardoise, à part du cramoisi des Mini-jeux.
-  interactions: { icon: 'chaos', color: '#9e2941', color2: '#2c3a44' },
-  // Jeu des mots: sky to indigo, letter tiles (apart from Commandes' teal and the Mini-jeux crimson).
-  word_game: { icon: 'words', color: '#0ea5e9', color2: '#4338ca' },
-});
-const HUB_DEFAULT_STYLE = Object.freeze({ icon: 'module', color: '#8b5cf6', color2: '#6366f1' });
 const MODERATION_MODULE = Object.freeze({
   id: 'moderation',
   label: 'Modération',
@@ -296,6 +280,10 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
       intent: navIntent,
       host: {
         home: () => navigateTo(null),
+        /** Opens another module from this one (Mini-jeux › Tombola): its way back returns here, as it was. */
+        open: (id) => navigateTo(id, { from: mod.id, park: true, backLabel: `Retour à ${visibleModuleLabel(mod)}` }),
+        has: (id) => Boolean(moduleById(id)),
+        current: () => state,
         /** Back where the module was opened from (the module of the shield), else the Hub. */
         back: () => navigateTo(returnTo && moduleById(returnTo) ? returnTo : null),
         refresh: () => onRefresh?.(),
@@ -349,6 +337,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
   let hubAllOpen = false;
   let hubWalletMethod = 'tokens';
   let hubCarousel = null;
+  const hubFavorites = createHubFavorites({ document, client });
   const isStudioPreview = new URLSearchParams(globalThis.location?.search || '').get('studio') === '1';
   // Access to the viewer's Twitch emotes (emote-access.js): catalog, authorization and its notice are its own state.
   const emoteAccess = createEmoteAccess({
@@ -591,6 +580,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
   function navigateTo(moduleId, intent = null) {
     navIntent = intent;
     returnTo = intent?.from ?? null;
+    if (moduleId && intent?.memory) Object.assign((moduleMemory[moduleId] ??= {}), intent.memory);
     hubAllOpen = false; // a module opened (or the Hub again): the list starts closed
     if (moduleId !== null && !moduleById(moduleId)) return;
     if (moduleId !== null) notificationCenterOpen = false;
@@ -1355,9 +1345,6 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     // Modules of the module host: listed by the server, shown only when this build has their view.
     void loadHostModules(client, () => renderPreservingViewport());
     for (const mod of hostModules()) if (!modules.some((m) => m.id === mod.id)) modules.push(mod);
-    // The Hub loops: Bonk sits between Mini-jeux (last) and TTS (first), two warm/violet cards never side by side.
-    const bonkAt = modules.findIndex((m) => m.id === 'bonk');
-    if (bonkAt >= 0 && modules.some((m) => m.id === 'random_ban_ext')) modules.push(...modules.splice(bonkAt, 1));
     if (openModule && !modules.some((mod) => mod.id === openModule)) openModule = null;
     // Its view goes with it (as navigateTo does): no timer, audio, listener or tour left behind.
     if (hostView && hostViewId !== openModule) {
@@ -1456,9 +1443,10 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
 
       // Modules du carousel : les vrais modules (Historique reste un accès secondaire).
       const raffleOpen = raffleIsActive(state?.raffle ?? {});
-      // A session module that groups others (its `groups`) shows them inside its own view: their cards leave the Hub.
-      const grouped = new Set(sessionModules().filter((s) => s.groups && modules.some((m) => m.id === s.id)).flatMap((s) => s.groups));
-      const hubModules = modules
+      // A module that groups others (its `groups`: Interactions, Mini-jeux) shows them inside its own view: their cards
+      // leave the Hub while it is offered; they stay openable by id (deep links, favourites, the Tombola bubble).
+      const grouped = new Set(modules.flatMap((m) => sessionModule(m.id)?.groups ?? m.groups ?? []));
+      const hubModules = orderHubModules(modules)
         .filter((candidate) => candidate.id !== ACTIONS_MODULE.id && !grouped.has(candidate.id))
         .map((mod) => {
           const style = HUB_MODULE_STYLES[mod.id] ?? HUB_DEFAULT_STYLE;
@@ -1467,6 +1455,9 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
             ? { text: 'En pause', tone: 'neutral' }
             : mod.id === 'raffle_join' && raffleOpen
               ? { text: mod.open_label || 'Ouverte', tone: 'live' }
+              // Mini-jeux holds the Tombola: its card says when a round is open.
+              : mod.groups?.includes('raffle_join') && grouped.has('raffle_join') && raffleOpen
+                ? { text: 'Tombola ouverte', tone: 'live' }
               : mod.id === 'tts' && state?.moderation?.tts?.paused
                 ? { text: 'En pause', tone: 'neutral' }
                 : mod.id === MODERATION_MODULE.id
@@ -1530,8 +1521,22 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
           onSelect: (id) => { hubSelectedId = id; },
           onOpen: (id) => navigateTo(id),
           popoverOpen: hubAllOpen,
-          onPopover: (open) => { hubAllOpen = open; },
+          onPopover: (open) => {
+            hubAllOpen = open;
+            if (!open) hubFavorites.popoverClosed();
+          },
         });
+        const carousel = hubCarousel;
+        hubFavorites.mount({
+          dockHost: utilRight,
+          shelfHost: dock,
+          popover: allModules,
+          has: (id) => Boolean(moduleById(id)),
+          open: (sc) => navigateTo(sc.module, sc.intent),
+          openPopover: () => carousel.openPopover(),
+          closePopover: () => carousel.closePopover(),
+        });
+        void hubFavorites.load(identityShared() ? state.twitch_user_id ?? 'me' : null);
       }
       // v2 : une fois le Hub affiché, les vues des modules qu'il propose se chargent en arrière-plan (ouverture
       // immédiate ensuite) ; le premier affichage n'attend rien d'elles.
@@ -1574,7 +1579,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
         hostView?.destroy?.();
         hostView = registered
           ? registered.view(variantContext(registered, mod))
-          : viewerModuleView(mod.id)({ document, client, module: mod.server });
+          : viewerModuleView(mod.id)({ document, client, module: mod.server, intent: navIntent, host: variantContext(null, mod).host });
         hostViewId = mod.id;
         hostVariant = variant;
         hostDef = registered;
@@ -1598,8 +1603,8 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
       back.append(hubIcon(document, 'chevL', 'jdm-back__icon'));
       // A hosted view may take the ‹ first (a casino game goes back to the Mini-jeux catalogue; a session module closes
       // what it has open, e.g. the Interactions effect sheet). Views without back() are unchanged.
-      // The Tombola opened from its bubble: back to that module as it was (raffle-bubble.js), else the Hub.
-      const raffleReturn = isRaffle && returnTo && moduleById(returnTo) ? returnTo : null;
+      // Opened from another module for a visit (the Tombola bubble, a Mini-jeux tile): back to it as it was, else the Hub.
+      const raffleReturn = navIntent?.park && returnTo && moduleById(returnTo) ? returnTo : null;
       if (raffleReturn && navIntent?.backLabel) {
         back.setAttribute('aria-label', navIntent.backLabel);
         back.title = navIntent.backLabel;

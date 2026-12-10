@@ -125,6 +125,11 @@ for (const frame of sizes)
       !(await page.$('.rl-raffle-toast'))
     )
       open = 'Tombola notification missing';
+    if (
+      screen.id === 'favoris' &&
+      !(await page.$('.rh-all:not([hidden]) .rh-fv__chip'))
+    )
+      open = 'favourites not shown';
     // The console's Dragon section (a module section, docs/DRAGON_OVERLAY.md § 12.1): its fictitious history.
     if (screen.id === 'moderation' && open === 'ok') {
       await page
