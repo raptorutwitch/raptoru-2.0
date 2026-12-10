@@ -21,6 +21,8 @@ Bonk / Dragon, modération) : ZIP bc11fc93a449 prêt (inventaire 2d3816a8bac5 va
 PROCHAINE ÉTAPE : V1 officielle = publication Twitch de cette version (docs/ROADMAP.md § 0, docs/BILAN_V1_2026-12-10.md).
 Derniers lots : Dragon Overlay complet (09/12 ; palettes au Core, presets, modération Studio, « Couleur Dragon », ligne
 du Dock acceptée par Antoni le 10/12), Blackjack (Split d'As, fin de manche, émotes), scènes OBS, Chatbox.
+Idées classées par Antoni le 10/12 (docs/ROADMAP.md § 3) : chantiers futurs = Jeu des mots dans l'extension, monnaies
+personnalisées et Événements, Le Panthéon (docs/pantheon/, non suivi par Git). StreamElements ne garde que les dons.
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
@@ -51,8 +53,8 @@ Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/A
 Monorepo npm workspaces + turbo. Environnements : **Production** (VPS + PC), **Lab** (Core local réel, base Docker,
 jamais la Production), **Hosted Test** (extension visible des seuls comptes testeurs), **staging**
 (`core-staging.raptoru.fr`). Architecture : [ARCHITECTURE.md](ARCHITECTURE.md) ; code par module :
-[INVENTAIRE_MODULES.md](INVENTAIRE_MODULES.md). Hors du dépôt : StreamElements garde les dons et l'affichage du chat
-dans OBS (trois overlays, [CHATBOX.md](CHATBOX.md)).
+[INVENTAIRE_MODULES.md](INVENTAIRE_MODULES.md). Hors du dépôt : StreamElements ne garde que les dons (page de don) ; ses sources de chat restent
+masquées dans OBS (remplacement terminé le 10/12, [ROADMAP.md](ROADMAP.md) § 3.1).
 
 ## 2. Limites d'autonomie
 
@@ -134,7 +136,8 @@ Hosted Test de l'extension se prouvent dans la console Twitch (Antoni) ou en liv
 
 1. Lire ce fichier (§ 0, § 5), puis [../CLAUDE.md](../CLAUDE.md) et [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md) § 0.
 2. Lancer les commandes du § 4 ; comparer avec [PROJECT_STATUS.md](PROJECT_STATUS.md) § 3.
-3. [ROADMAP.md](ROADMAP.md) § 0 (priorités, pauses) et § 1 (état de chaque module).
+3. [ROADMAP.md](ROADMAP.md) § 0 (V1), § 1 (état de chaque module) et § 3 (idées classées : clos, contenu, futurs,
+   secondaires, à clarifier, abandonnés).
 4. Au besoin, [PROJECT_STATUS.md](PROJECT_STATUS.md) (versions, tests, problèmes ouverts, actions d'Antoni).
 5. Le document du module visé ([README.md](README.md) § 4), puis son code via
    [INVENTAIRE_MODULES.md](INVENTAIRE_MODULES.md).
@@ -169,15 +172,13 @@ contexte ; ne pas refaire une analyse qu'un document enregistre, sauf si le code
   URL d'overlay StreamElements.
 - Présenter un test automatique, un déploiement, un ZIP construit ou un Hosted Test comme une validation ou une
   publication.
-- Relancer le projet suspendu de personnalité IA de LeCroupier_ ([ROADMAP.md](ROADMAP.md) § 6).
+- Relancer le projet suspendu de personnalité IA de LeCroupier_ ([ROADMAP.md](ROADMAP.md) § 3.6).
 
 ## 8. Risques connus
 
 - Publication Twitch : `CASINO_EXTENSION=on` et `CHAOS_EXTENSION=on` ouvrent le Casino et Chaos à tous au moment
   même de la Release ; `chaos.enabled` et `dragon.enabled` décident des achats ([BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)).
 - Coolify : « Redeploy » relance le SHA épinglé ([OPERATIONS.md](OPERATIONS.md) § 3).
-- Chatbox : les copies locales des widgets ne sont pas prouvées identiques au code hébergé chez StreamElements
-  ([CHATBOX.md](CHATBOX.md) § 3).
 - Checkout principal très en retard : sa mise à jour demande un GO et une sauvegarde des données de Studio.
 - Copies de la base hors VPS seulement manuelles ([BACKUPS.md](BACKUPS.md)).
 - Deux fenêtres plein écran permanentes de Studio (Halloween, Chaos V1) si « Overlay actif » est allumé.

@@ -14,7 +14,7 @@ référence main). Je décide seul ; « validé » veut dire testé à la main p
 - Bot LeCroupier_ (VPS) : seul lien avec Twitch (EventSub, chat). C'est le bot opérationnel.
 - Raptoru Studio (application Electron sur mon PC) : pilote OBS, affiche les overlays, configure les modules.
 - Extension Twitch « Raptoru Live » (shell v2) : interface des viewers. Site raptoru.fr (dépôt séparé).
-- StreamElements garde les dons et l'affichage du chat dans OBS. SAMMI est abandonné pour toujours. Les Jetons n'ont
+- StreamElements ne garde que les dons (son affichage du chat est remplacé par la Chatbox Raptoru). SAMMI est abandonné pour toujours. Les Jetons n'ont
   aucune valeur monétaire.
 
 2) Modules en Production
@@ -46,8 +46,9 @@ c. Soumettre à la revue Twitch ; après approbation : Release, puis ouverture d
 d. Valider le Dragon (palettes, presets, modération) et le Blackjack du 09/12.
 
 7) Après la V1
-Modération Dragon dans l'extension, finitions de Studio, remplacement complet des chatbox StreamElements, contenus
-(défis, cosmétiques), nettoyage du legacy de l'extension.
+Chantiers futurs : Jeu des mots dans l'extension, monnaies personnalisées et Événements, Le Panthéon. Secondaires :
+modération Dragon dans l'extension, finitions de Studio, défis, catalogue des commandes sur le site, nettoyage du
+legacy de l'extension. Classement complet : ROADMAP.md § 3.
 
 8) Règles
 - Rien en Production (déploiement, variable, migration, release, Twitch, OBS, StreamElements, soldes) sans mon GO.

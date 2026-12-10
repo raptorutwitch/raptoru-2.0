@@ -86,7 +86,7 @@ L'état de chaque module (développé, livré, validé, problèmes, reste, matur
 | **En Production et utilisées**                      | économie canonique (Wallet, Jetons, Daily, fidélité, présence) · Commandes V2.1 · modération D4 · Tombola · Jeu des mots · Roulette, Slot, Duel (chat) · Soundboard (+ ajout depuis Studio) · TTS · Bonk · alertes V2 · récompenses et effets · Random Ban et Mini-jeux V5 · Roue du Sub V3 · Caution · Votekick V2 · Spotify V2 · Music Hub · Dock OBS · progression et Level Up V2 · mini-profil · Chatbox Raptoru · Dragon Overlay · Studio |
 | **En Production, pas encore publics (Hosted Test)** | Casino V1 (4 jeux) · Interactions de l'extension (Chaos V2, Bonk, Dragon) · modération dans l'extension                                                                                                                                                                                                                                                                                                                                        |
 | **Déployées mais éteintes ou vides**                | défis (`CHALLENGES_ENGINE` off) · catalogue cosmétique sans contenu · Halloween (fermé le 02/11)                                                                                                                                                                                                                                                                                                                                               |
-| **Lab uniquement**                                  | Coffre mystère, Objectif de soirée, Chaudron des subs (PR #47)                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Lab uniquement**                                  | Coffre mystère, Objectif de soirée (§ 3.4) ; Chaudron des subs (PR #47, saisonnier)                                                                                                                                                                                                                                                                                                                                                            |
 | **Suspendu / en pause**                             | personnalité IA de LeCroupier_ · Le Panthéon · étude Collection                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## 6. Travaux récents (22/11 → 10/12)
@@ -136,7 +136,7 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 | OBS          | source `Navigateur web 2` avec une ancienne clé TTS (O10) ; fenêtres plein écran si Halloween « Overlay actif »                    | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)           |
 | Studio       | finitions (fenêtre réduite, notifications) ; versions de test qui bloquent la mise à jour automatique                              | [ROADMAP.md](ROADMAP.md) § 2.2                         |
 | Dépôt        | 8 PR ouvertes d'octobre dépassées ; ~170 branches distantes ; checkout principal très en retard                                    | [CLEANUP_LATER.md](CLEANUP_LATER.md)                   |
-| Héritage     | lots 5, 7, 8, 10, 11, 13 et A7 du plan post-live ; fonctions SAMMI jamais reprises ; 50 000 Jetons du bot                          | [ROADMAP.md](ROADMAP.md) § 3                           |
+| Héritage     | idées classées le 10/12 : clos, contenu, chantiers futurs, secondaires, à clarifier, abandonnés                                    | [ROADMAP.md](ROADMAP.md) § 3                           |
 
 ## 10. Décisions durables
 
@@ -154,8 +154,8 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 2. **Copie de la base hors VPS** (clic « Download » dans Coolify, [BACKUPS.md](BACKUPS.md) § 2) : la dernière date du
    07/11.
 3. **Validations** : palettes, presets et modération Dragon ; Blackjack du 09/12 ; scène Dofus (webcam, chatbox).
-4. **Décisions** : fermeture des PR d'octobre ; remplacement complet des chatbox StreamElements ; contenus (défis,
-   cosmétiques).
+4. **Décisions** : fermeture des PR d'octobre ; idées à clarifier de [ROADMAP.md](ROADMAP.md) § 3.5 ; contenus (défis,
+   cosmétiques, commandes sonores : § 3.2).
 5. **OBS et poste** : source `Navigateur web 2` (O10) ; Halloween « Overlay actif ».
 
 ## 13. Prochaine priorité
