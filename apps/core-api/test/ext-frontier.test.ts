@@ -1178,6 +1178,38 @@ describe('module host through the real Production doors (architecture socle)', (
     );
     expect(ok.body).toMatchObject({ ok: true, activity: { amount: 500 } });
   });
+
+  it('Jeu des mots (ROADMAP § 3.3 A): the viewer reads the shuffles, never the answer of an active word', async () => {
+    const { core, ext } = await fixture();
+    const jwt = viewer('4245');
+    // Off live: the game's « nothing in play », for an anonymous viewer too.
+    const off = (await ext('/modules/v3/word_game/state', token({}))).body;
+    expect(off).toMatchObject({
+      ok: true,
+      id: 'word_game',
+      enabled: true,
+      state: { live: false, to_find: [], found: [] },
+    });
+    const session = randomUUID();
+    await core.db.query(
+      `insert into lab_stream_sessions (session_id, channel_id, started_at, source, started_by)
+       values ($1, $2, $3, 'simulated', 'test')`,
+      [session, CHANNEL, core.clock.now()],
+    );
+    await core.db.query(
+      `insert into word_game_words (occurrence_id, channel_id, session_id, word, shuffled, golden, source, status, created_at)
+       values ($1, $2, $3, 'pangolin', 'nilognap', true, 'cycle', 'active', $4)`,
+      [`jdm-${randomUUID()}`, CHANNEL, session, core.clock.now()],
+    );
+    const on = await ext('/modules/v3/word_game/state', jwt);
+    expect(on.status).toBe(200);
+    expect(on.body.state).toMatchObject({
+      live: true,
+      to_find: [{ shuffled: 'nilognap', golden: true }],
+      found: [],
+    });
+    expect(JSON.stringify(on.body).toLowerCase()).not.toContain('pangolin');
+  });
 });
 
 describe('Music Hub in Production (MUSIC_HUB_EXTENSION, release 10/11)', () => {
