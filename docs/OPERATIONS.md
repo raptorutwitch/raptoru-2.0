@@ -67,6 +67,13 @@ d'emploi, secrets et garde-fous dans [CICD.md](CICD.md). En local, le même outi
 5. Bot : seulement une fois le Core sur le SHA cible ; jamais en même temps que le Core ; jamais deux bots (bail).
 6. Après : `… status core|bot`, supervision Studio verte, état du module concerné (sans action réelle).
 
+**Déployer à la main dans Coolify** (constaté le 09/12) : l'outil écrit le SHA cible dans le champ « Git Commit SHA »
+de l'application. Ce SHA reste **épinglé** : « Deploy » / « Redeploy » dans l'interface relance ce commit (et son image
+déjà construite), jamais le dernier commit de `main`. Pour déployer un autre commit depuis l'interface : remplacer le
+SHA complet dans « Git Commit SHA », « Save », puis « Deploy » ; retour arrière = remettre l'ancien SHA de la même
+façon. Ne pas mettre `HEAD`. L'outil reste la voie normale ; il refuse pendant un live (verrou jamais contourné par
+l'agent) : un déploiement en live est un geste d'Antoni, comme le 09/12 (Core `ba422280`).
+
 Exemple réel (24/10) : sauvegarde 09:56 UTC → `plan core 0f753c1… --migrations-approved` PRÊT →
 `deploy core 0f753c1… --migrations-approved --go` → `applied: 20261107130000_votekick_settings.sql`, 101 s.
 

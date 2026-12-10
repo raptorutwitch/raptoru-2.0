@@ -1,10 +1,10 @@
 # Reprise ChatGPT : message à copier-coller
 
 À coller tel quel au début d'une nouvelle conversation ChatGPT (ou de tout assistant sans accès au dépôt). Mis à jour
-le 22/11/2026. Source complète : [REPRISE.md](REPRISE.md) ; il fait foi en cas d'écart.
+le 10/12/2026. Source complète : [REPRISE.md](REPRISE.md) ; il fait foi en cas d'écart.
 
 ```text
-Contexte : je suis Antoni, streamer Twitch raptoru_. Tu reprends le suivi de mon projet Raptoru 2.0 (état au 22/11/2026).
+Contexte : je suis Antoni, streamer Twitch raptoru_. Tu reprends le suivi de mon projet Raptoru 2.0 (état au 10/12/2026).
 Réponds en français, brièvement et concrètement. Je suis débutant/intermédiaire en technique.
 
 1) Le projet
@@ -21,44 +21,33 @@ référence main). Je décide seul ; « validé » veut dire testé à la main p
 Wallet/Jetons, Daily, fidélité, présence, progression (XP, niveaux, badges, classements, Level Up V2), mini-profil,
 Commandes Chat V2.1, modération, Tombola, Jeu des mots, Roulette/Slot/Duel du chat, Mini-jeux V5 (Random Ban, Sniper),
 Soundboard, TTS, Bonk, alertes Twitch, récompenses de points de chaîne et effets, Roue du Sub V3, Votekick, Caution,
-Spotify V2, Music Hub, Dock OBS, boutique cosmétique (catalogue vide), Studio « Coulisses ».
+Spotify V2, Music Hub, Dock OBS, Chatbox Raptoru, Dragon Overlay (palettes, presets, « Couleur Dragon »), boutique
+cosmétique (catalogue vide), Studio « Coulisses ».
 
-3) Versions (relevé du 22/11)
-Core a94d1081 (déployé le 22/11) · bot 2c04a5db · Studio 0.1.42 publié et installé · extension publique be1744e75f63
-(prouvée dans la console Twitch le 20/11, sans Casino).
+3) Versions (relevé du 10/12)
+Core ba422280 · bot df3adb5e · Studio 0.1.51 publiée et installée · site 74f7542 · extension publique be1744e75f63
+(20/11). Tout est à jour de main sauf l'extension.
 
-4) Casino V1 : terminé et déployé côté Core, PAS encore public
-4 jeux : machine à fruits + Coffre du Raptor, roulette, machine à émotes, blackjack multijoueur (spectateurs, solo,
-Split jusqu'à 4 mains, assurance, historique et bilan, partage, nouvelles tables publiques, 7 réactions avec anti-spam
-5 puis 1 toutes les 2 s, croupier qui réagit d'une émote). Réglages ouverts, refusé hors live.
-ZIP prêt à publier, PAS encore téléversé dans Twitch : raptoru-live-PRODUCTION-d09fd03aa844-depuis-be1744e-20-commits-shell-v2.zip
-(SHA-256 1ec79c2a…66d76039, 20 commits, inventaire validé par moi le 22/11). Aucune partie réelle avec de vrais viewers.
-Décisions : quitter une table ne confisque jamais une mise engagée ; « remettre le bilan à zéro » n'efface rien dans
-le Wallet ; les tables créées restent publiques ; aucune IA dans les réactions ; pas d'annonce de table dans le chat
-si le réglage n'a jamais été activé.
+4) Extension : la prochaine étape est la V1 officielle
+69 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
+Bonk, Dragon), modération dans l'extension, correctifs mobiles. Ils tournent côté Core et sont utilisés en Hosted Test
+(388143f86d52 du 09/12). ZIP prêt : raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip
+(inventaire validé). Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
+docs/ROADMAP.md § 0.
 
 5) Niveaux : restauration WizeBot du 20/11 (définitive, ne jamais la rejouer)
-432 comptes restaurés, aucun badge perdu. Règles : 1 000 XP par niveau, un message récompensé toutes les 120 s au
-plus, badges tous les 25 niveaux. Exports privés sur mon PC, jamais dans Git.
+432 comptes restaurés. Règles : 1 000 XP par niveau, un message récompensé toutes les 120 s au plus, badges tous les
+25 niveaux. Exports privés sur mon PC, jamais dans Git.
 
-6) PRIORITÉ DE DÉVELOPPEMENT : les Chatbox
-Remplacer progressivement mes 3 chatbox StreamElements par une chatbox Raptoru (moteur partagé, 3 profils, réglages
-par scène, source navigateur OBS, prévisualisation locale, configuration dans Studio si utile). Rien n'est spécifié ni
-développé ; je veux d'abord revoir ce qu'on garde ou change.
-- Just Chatting (source OBS « Boîte de chat ») : chat permanent, ~50 messages, police Figtree, cartes sombres, glissement.
-- React (« ChatReact », scènes PS5 et Fullscreen) : effet verre transparent, textes plus grands, disparaît ~10 s
-  après le dernier message, dépliage.
-- Dessin (« Chatbox Dessin ») : compact, barre de couleur selon le rôle, ~65 messages, disparaît ~15 s, dépliage.
-À garder partout : emotes Twitch, 7TV (y compris superposées), BTTV, FFZ, GIF, emojis, commandes « ! » masquées,
-messages supprimés par la modération, couleurs des rôles. Une reconnaissance détaillée existe (rapport privé sur
-mon PC ; résumé dans docs/CHATBOX.md). Les URL des overlays StreamElements contiennent une clé : ne jamais les recopier.
+6) Mes gestes restants
+a. Copier une sauvegarde de la base hors du VPS (la dernière date du 07/11).
+b. Décider la feuille de route V1 ; téléverser le ZIP final en Hosted Test HORS live ; recette PC, iPhone, Android.
+c. Soumettre à la revue Twitch ; après approbation : Release, puis ouverture des réglages d'accès (Casino, Chaos).
+d. Valider le Dragon (palettes, presets, modération) et le Blackjack du 09/12.
 
-7) Casino : mes gestes restants
-a. Téléverser le ZIP en Hosted Test HORS live, essayer sur un compte testeur (PC et application Twitch du téléphone).
-b. Décider : CASINO_EXTENSION=testers:<ids> (essai réel restreint, recommandé) ou on (tous dès la publication).
-c. Soumettre à la revue Twitch (8 à 14 jours) ; après approbation, publier, puis essai réel en live.
-Ensuite : Chaos V2 lot 0 (mesures) ; validations en live en attente (Roue V3, annonce Level Up, commande d'Aouh,
-Music Hub) ; finitions de Studio.
+7) Après la V1
+Modération Dragon dans l'extension, finitions de Studio, remplacement complet des chatbox StreamElements, contenus
+(défis, cosmétiques), nettoyage du legacy de l'extension.
 
 8) Règles
 - Rien en Production (déploiement, variable, migration, release, Twitch, OBS, StreamElements, soldes) sans mon GO.
@@ -71,7 +60,7 @@ Music Hub) ; finitions de Studio.
 - Méthode des agents : lire le checkpoint, ne pas refaire les audits, tests ciblés, travail autonome en lots.
 
 9) Documents à demander à Claude Code (dans le dépôt) si besoin
-docs/REPRISE.md (point d'entrée, état exact, prochaines tâches) · docs/CHATBOX.md (chantier Chatbox) ·
+docs/REPRISE.md (point d'entrée) · docs/BILAN_V1_2026-12-10.md (bilan et publication) · docs/CHATBOX.md ·
 docs/ROADMAP.md (état de chaque module, pauses) · docs/PROJECT_STATUS.md · docs/CASINO.md et
 docs/CASINO_V1_INTEGRATION.md · docs/INVENTAIRE_RELEASES.md (versions et ZIP) · docs/DECISIONS_TECHNIQUES.md ·
 CLAUDE.md et docs/AGENT_WORKFLOW.md (règles des agents).
