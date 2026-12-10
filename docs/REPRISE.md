@@ -18,7 +18,7 @@ pilote OBS, l'extension Twitch et raptoru.fr parlent aux viewers. SAMMI abandonn
 Production (10/12 13:20 UTC) : Core 454991c8 (= main ; Jeu des mots, modération Dragon), bot df3adb5e (à jour),
 Studio 0.1.52 publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site 581e0017 (PR #117), extension publique
 be1744e75f63 (20/11). 72 commits d'extension non publiés (Casino, Interactions, modération, Jeu des mots) : ZIP
-454991c8610c prêt (inventaire e11904e45c28 validé sur GO écrit), à téléverser par Antoni.
+4b5064476488 prêt (inventaire e11904e45c28 validé sur GO écrit), à téléverser par Antoni.
 PROCHAINE ÉTAPE : V1 officielle = publication Twitch de cette version (docs/ROADMAP.md § 0, docs/BILAN_V1_2026-12-10.md).
 Derniers lots : Dragon Overlay complet (09/12 ; palettes au Core, presets, modération Studio, « Couleur Dragon », ligne
 du Dock acceptée par Antoni le 10/12), Blackjack (Split d'As, fin de manche, émotes), scènes OBS, Chatbox.
@@ -34,7 +34,7 @@ Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/A
 ```
 
 - **Gestes en attente d'Antoni** : installer Studio 0.1.52 (« Rechercher une mise à jour ») ; téléverser le ZIP
-  `454991c8610c` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
+  `4b5064476488` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
   Coolify (BACKUPS.md § 2) ; parcourir l'aperçu et écrire le rapport du rebranding ; décisions : timeouts, remboursement
   des points par un modérateur, Économie Casino de la V1.
 - **Piège découvert le 09/12** : dans Coolify, « Redeploy » relance le SHA **épinglé** par l'outil, pas `main`
@@ -123,7 +123,7 @@ node scripts/delivery/status.mjs
 
 # Extension : version publique déclarée et ZIP candidat
 cat apps/twitch-extension/PUBLISHED
-sha256sum "C:/Users/Antoni/Documents/Raptoru 2.0 - Worktrees/agent/apps/twitch-extension/release/raptoru-live-PRODUCTION-454991c8610c-depuis-be1744e-72-commits-shell-v2.zip"
+sha256sum "C:/Users/Antoni/Documents/Raptoru 2.0 - Worktrees/agent/apps/twitch-extension/release/raptoru-live-PRODUCTION-4b5064476488-depuis-be1744e-72-commits-shell-v2.zip"
 ```
 
 Un écart avec le § 5 veut dire que quelqu'un a agi depuis : le comprendre avant d'agir. La version publique et le
