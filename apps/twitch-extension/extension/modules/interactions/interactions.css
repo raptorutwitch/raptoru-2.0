@@ -50,6 +50,19 @@
   grid-template-rows: minmax(0, 1fr);
   container: ix / inline-size;
 }
+/* Une lueur de la couleur de l'interaction choisie en haut du module (très discrète, sous le contenu). */
+.ix::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(120 * var(--g));
+  background: radial-gradient(60% 100% at 50% 0, var(--ix-glow, transparent), transparent 70%);
+  pointer-events: none;
+  transition: background .3s ease;
+}
+.ix[data-tab="chaos"] { --ix-glow: rgba(184, 64, 92, .1); }
+.ix[data-tab="bonk"] { --ix-glow: rgba(245, 158, 11, .08); }
+.ix[data-tab="dragon"] { --ix-glow: rgba(67, 198, 184, .09); }
 /* Chaos et la fiche portent la palette framboise ; Bonk garde ses propres couleurs et polices (aucune règle ici). */
 .ix-pane--chaos,
 .ix-sheet { color: var(--ix-ink); font-size: var(--fs-12); }
@@ -107,7 +120,15 @@
   transition: transform .24s var(--ix-ease), width .24s var(--ix-ease), opacity .2s;
   pointer-events: none;
 }
-/* Bonk : ses couleurs d'origine (ambre → rouge), en fondu ; Chaos : framboise. Aucune variable partagée n'est touchée. */
+/* Chaque interaction a sa couleur et son pictogramme, visibles même quand elle n'est pas choisie : Chaos framboise,
+   Bonk ses couleurs d'origine (ambre → rouge), Overlay (le Dragon) le turquoise du Dragon. L'onglet choisi : la pastille
+   pleine de sa couleur (le pouce glisse et change de teinte), nom blanc et gras ; les autres : pictogramme teinté, nom
+   discret. Aucune variable partagée n'est touchée. */
+.ix-switch__tab[data-tab="chaos"] { --ix-tab: #f08aa2; }
+.ix-switch__tab[data-tab="bonk"] { --ix-tab: #fbbf24; }
+.ix-switch__tab[data-tab="dragon"] { --ix-tab: #5fd6c8; }
+.ix-switch__tab .ix-ico { color: var(--ix-tab, currentColor); opacity: .9; transition: color .2s, opacity .2s; }
+.ix-switch__tab[aria-selected="true"] .ix-ico { color: #fff; opacity: 1; }
 .ix-switch__thumb::after {
   content: '';
   position: absolute;
@@ -117,10 +138,12 @@
   opacity: 0;
   transition: opacity .3s ease;
 }
-.ix-headbar[data-tab="bonk"] .ix-switch__thumb::after { opacity: 1; }
-.ix-headbar[data-tab="bonk"] .ix-switch__thumb { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 calc(2 * var(--g)) calc(8 * var(--g)) rgba(239, 68, 68, .3); }
+.ix-switch[data-tab="bonk"] .ix-switch__thumb::after { opacity: 1; }
+.ix-switch[data-tab="bonk"] .ix-switch__thumb { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 calc(2 * var(--g)) calc(8 * var(--g)) rgba(239, 68, 68, .3); }
 .ix-switch { transition: border-color .3s ease; }
-.ix-headbar[data-tab="bonk"] .ix-switch { border-color: rgba(245, 158, 11, .35); }
+.ix-switch[data-tab="bonk"] { border-color: rgba(245, 158, 11, .35); }
+.ix-switch[data-tab="dragon"] .ix-switch__thumb { background: linear-gradient(180deg, #2fae9f, #1f8a82 60%, #176f6b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 calc(2 * var(--g)) calc(8 * var(--g)) rgba(67, 198, 184, .3); }
+.ix-switch[data-tab="dragon"] { border-color: rgba(67, 198, 184, .38); }
 .ix-switch__tab {
   position: relative;
   z-index: 1;
@@ -141,7 +164,7 @@
 .ix-switch__tab[hidden] { display: none; }
 .ix-switch__tab .ix-ico { width: calc(14 * var(--g)); height: calc(14 * var(--g)); }
 .ix-switch__tab:hover { color: var(--ix-ink); }
-.ix-switch__tab[aria-selected="true"] { color: #fff; }
+.ix-switch__tab[aria-selected="true"] { color: #fff; font-weight: 800; }
 /* Panneau et téléphone : seul le sous-module choisi garde son nom, les autres leur pictogramme (le pouce glisse et
    le nom suit). Composant vidéo (PC) : tous les noms. */
 :root:not([data-surface="video"]) .ix-switch__tab:not([aria-selected="true"]) .ix-switch__label { display: none; }
@@ -164,6 +187,12 @@
 @container ixhead (max-width: 150px) {
   .ix-switch:has(> [data-tab="dragon"]:not([hidden])) > .ix-switch__tab { padding: 0 calc(4 * var(--g)); }
 }
+
+/* Sélecteur en haut du module (en-tête trop étroit, view.js fitSwitch) : centré, à sa taille, avec tous les noms. */
+.ix[data-tabs="below"] { grid-template-rows: auto minmax(0, 1fr); }
+.ix-tabs-below { display: flex; justify-content: center; padding-bottom: calc(6 * var(--g)); }
+:root .ix-tabs-below .ix-switch .ix-switch__tab .ix-switch__label { display: inline; }
+:root .ix-tabs-below .ix-switch .ix-switch__tab { padding: 0 calc(10 * var(--g)); }
 
 /* --- Volets ---------------------------------------------------------------------------------------------------- */
 .ix-panes { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
@@ -1025,7 +1054,22 @@
 /* --- Bonk embarqué --------------------------------------------------------------------------------------------- */
 .ix-bonk { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .ix-bonk > .jdm-module__body { flex: 1 1 auto; min-height: 0; padding: 0; }
-/* --- Dragon embarqué : sa propre feuille (modules/dragon/dragon.css) ; le volet défile ------------------------- */
+/* --- Overlay (Dragon embarqué) : sa propre feuille (modules/dragon/dragon.css) ; le volet défile ---------------- */
+/* L'onglet dit « Overlay » ; la légende du volet garde le nom « Dragon » et dit ce qu'on y change, sur une ligne. */
+.ix-cap {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--g));
+  min-width: 0;
+  margin: 0 0 calc(6 * var(--g));
+  padding: 0 calc(2 * var(--g));
+  color: var(--ix-muted);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.ix-cap .ix-ico { width: calc(15 * var(--g)); height: calc(15 * var(--g)); color: #5fd6c8; }
+.ix-cap b { color: #dff8f4; font-size: var(--fs-12); font-weight: 800; }
+.ix-cap span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ix-pane--dragon { display: block; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* --- Aperçu (scène stylisée ; approximation, jamais le rendu du moteur) ---------------------------------------- */

@@ -125,6 +125,32 @@ for (const frame of sizes)
       if (!(await page.$('.drm-st')))
         open = 'Dragon moderation history missing';
     }
+    // The console's Chaos section (docs/chaos/EXTENSION_INTERACTIONS.md § 9): its purchases, and a refund that goes
+    // through (reason typed, the fictitious Core's answer); its own screenshot.
+    if (screen.id === 'moderation' && open === 'ok') {
+      // Compact console (mobile): back to its home first, where the module lines are.
+      if (!(await page.$('[data-act="go-module"][data-m="chaos"]')))
+        await page.click('[data-act="nav-back"]').catch(() => {});
+      await page.waitForTimeout(400);
+      await page
+        .click('[data-act="go-module"][data-m="chaos"]')
+        .catch(() => {});
+      await page.waitForTimeout(1200);
+      if (!(await page.$('.ix-fxmod .ixm-st')))
+        open = 'Chaos moderation history missing';
+      else {
+        await page.click('.ix-fxmod [data-fx="ask-refund"]').catch(() => {});
+        await page.fill('.ix-fxmod [data-reason]', 'aperçu').catch(() => {});
+        await page.click('.ix-fxmod [data-fx="do-refund"]').catch(() => {});
+        await page.waitForTimeout(600);
+        if (!(await page.$('.ixm-note--ok')))
+          open = 'Chaos refund not confirmed';
+      }
+      if (shots)
+        await page.screenshot({
+          path: join(shots, `${frame[0]}-moderation-chaos-${role}.png`),
+        });
+    }
     const misses = await page.evaluate(() => [
       ...(window.__previewMisses ?? []),
     ]);

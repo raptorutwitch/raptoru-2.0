@@ -283,7 +283,7 @@ export function createModerationV2View({ document, client, onChange, onBack, onC
     let e = xviews.get(d.key);
     if (e?.vid !== vid) {
       e?.inst.destroy?.();
-      e = { vid, inst: d.viewer({ document, client, viewerId: vid, repaint: () => render() }) };
+      e = { vid, inst: d.viewer({ document, client, viewerId: vid, repaint: () => render(), overview: () => overview }) };
       xviews.set(d.key, e);
     }
     return e.inst;
