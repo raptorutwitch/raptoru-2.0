@@ -379,6 +379,7 @@ export class ExtFacade {
       channelId: this.C,
       method,
       path,
+      query,
       body,
       viewer: who.viewer
         ? { id: who.viewer.id, display_name: who.viewer.display_name }

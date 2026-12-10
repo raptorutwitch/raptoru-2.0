@@ -127,9 +127,9 @@ export function speedMultiplier(age: number): {
   den: number;
   tier: SpeedTier;
 } {
-  if (age < 30) return { num: 3, den: 1, tier: 'fast' };
+  if (age < FAST_S) return { num: 3, den: 1, tier: 'fast' };
   if (age < 300) return { num: 1, den: 1, tier: 'normal' };
-  if (age >= 1800) return { num: 2, den: 1, tier: 'old' };
+  if (age >= CAP_S) return { num: 2, den: 1, tier: 'old' };
   return { num: 1200 + age, den: 1500, tier: 'normal' };
 }
 
@@ -154,6 +154,30 @@ export function wordReward(
     tier,
     fast: tier === 'fast',
   };
+}
+
+/** Speed bonus strictly below this age (s), age bonus capped from this age (`speedMultiplier`). */
+export const FAST_S = 30;
+export const CAP_S = 1800;
+
+/**
+ * The reward of a word of these letters over its age, by `wordReward` (it depends on the length only, so a shuffle gives
+ * the same): `[age s, Jetons]` at each change, from 0 s to the cap. The extension shows the entry of a word's age.
+ */
+export function rewardSteps(
+  letters: string,
+  golden: boolean,
+): [number, number][] {
+  const steps: [number, number][] = [];
+  try {
+    for (let age = 0; age <= CAP_S; age++) {
+      const { points } = wordReward(letters, age, golden);
+      if (steps.at(-1)?.[1] !== points) steps.push([age, points]);
+    }
+  } catch {
+    return []; // no reward for this length (never in the bank)
+  }
+  return steps;
 }
 
 // --- bonuses (§§ 7, 9) --------------------------------------------------------------------------------
