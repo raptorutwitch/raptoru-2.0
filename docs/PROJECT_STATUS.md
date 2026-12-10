@@ -22,13 +22,14 @@ Antoni. Le **Core** décide (données, Jetons, règles), le **bot `LeCroupier_`*
 SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public** depuis le 28/10
 ([../SECURITY.md](../SECURITY.md)).
 
-**Où on en est (10/12)** :
+**Où on en est (10/12, soir)** :
 
-- Production à jour de `main` : Core **`ba422280`** (10/12, déployé par Antoni dans Coolify pendant le live du 09/12),
-  bot `df3adb5e` (à jour : `main` ne lui apporte que des schémas partagés), Studio **0.1.51** publiée et installée.
-- Extension : publique **`be1744e75f63`** (20/11) ; **69 commits** depuis, dont Casino, Interactions (Chaos, Bonk,
-  Dragon) et modération ; ZIP candidat `bc11fc93a449` (inventaire validé) ; Hosted Test `388143f86d52` (09/12) utilisé
-  en live. **La prochaine étape majeure est la publication Twitch de cette version = la V1 officielle**
+- Production à jour de `main` (livraison du 10/12, GO écrit d'Antoni) : Core **`454991c8`** (Jeu des mots, modération
+  Dragon ; sans migration), bot `df3adb5e` (à jour : `main` ne lui apporte que des schémas partagés qu'il ne lit pas),
+  Studio **0.1.52** publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site `581e0017` (PR #117).
+- Extension : publique **`be1744e75f63`** (20/11) ; **72 commits** depuis (Casino, Interactions Chaos / Bonk / Dragon,
+  modération, Jeu des mots) ; **ZIP final `454991c8610c`** (inventaire `e11904e45c28` validé sur GO écrit), à
+  téléverser par Antoni ; Hosted Test `388143f86d52` (09/12) utilisé en live. **La prochaine étape majeure est la publication Twitch de cette version = la V1 officielle**
   ([ROADMAP.md](ROADMAP.md) § 0).
 - Derniers lots (08 → 10/12) : Dragon Overlay complet (rendu, palettes administrables, presets, modération Studio,
   récompense « Couleur Dragon », achats extension, ligne du Dock), Blackjack (Split d'As, fin de manche, émotes),
@@ -50,23 +51,23 @@ SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public**
 | **Validé**              | **testé à la main par Antoni**                                                  | une trace écrite (document, message)                                   |
 | Testé en live           | utilisé pendant un vrai live                                                    | trace écrite datée                                                     |
 
-## 3. Environnements et versions (relevé du 10/12/2026, 09:05 UTC, sauf mention)
+## 3. Environnements et versions (relevé du 10/12/2026, 13:30 UTC, sauf mention)
 
-| Élément                            | Version                                                                                                                                                | Source du relevé                                         | Retour arrière                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `origin/main`                      | `ba422280` (PR #165), CI verte                                                                                                                         | `delivery/status.mjs`                                    | —                                                                                   |
-| Core `raptoru-core` (Coolify, VPS) | **`ba422280`** (Dragon dans le Dock), déployé par Antoni le 09/12 vers 20:30 UTC (SHA épinglé dans Coolify, [OPERATIONS.md](OPERATIONS.md) § 3) ; sain | Coolify + `/v1/ops/status`                               | `bc11fc93` (`deploy core bc11fc93a4495a8e610f8a31a57d348219faf836 --rollback --go`) |
-| Bot `raptoru-bot` (Coolify, VPS)   | **`df3adb5e`** (22/11), `CHATBOX_RELAY=true`, un seul bot actif                                                                                        | idem                                                     | `2c04a5db`                                                                          |
-| Base PostgreSQL 17                 | sauvegarde Coolify quotidienne 04:00 UTC sur le VPS (dernière réussie relevée : 09/12) ; **copie hors VPS la plus récente : 07/11**                    | `coolify-deploy.mjs status`, disque                      | [BACKUPS.md](BACKUPS.md)                                                            |
-| Studio (PC)                        | **0.1.51** publiée le 09/12 (Latest) et installée (`bc11fc93`)                                                                                         | releases GitHub, `build-info.json`                       | réinstaller 0.1.50 (Dragon : anciens noms seulement)                                |
-| Site raptoru.fr                    | `74f7542`                                                                                                                                              | `raptoru.fr/api/status` le 10/12                         | redéployer `542b1f2`                                                                |
-| Extension **publique**             | **`be1744e75f63`** (prouvée par Antoni le 20/11)                                                                                                       | `apps/twitch-extension/PUBLISHED`                        | console Twitch                                                                      |
-| Extension **Hosted Test**          | `388143f86d52` téléversée par Antoni le 09/12 (avant le lot du soir)                                                                                   | [REPRISE.md](REPRISE.md) § 0                             | —                                                                                   |
-| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip`, SHA-256 `38446ff2…67f56ead`, inventaire `2d3816a8bac5` validé       | `Worktrees\agent\…\release\`                             | —                                                                                   |
-| Drapeaux du Core                   | `CASINO_EXTENSION=on`, `MUSIC_HUB_EXTENSION=on`, `CHAOS_EXTENSION=on` (27/11) ; réglages `dragon.enabled` 1, `chaos.enabled` **à relever dans Studio** | API Coolify (20/11, 27/11), Studio                       | `off` + redémarrage (GO)                                                            |
-| OBS                                | **33.0.1**, plugins réparés le 10/11, SE.Live désactivé ; « Scène Dofus » ajoutée le 09/12                                                             | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)             | § 4 de ce document                                                                  |
-| Staging `raptoru-core-staging`     | version non revérifiée                                                                                                                                 | —                                                        | —                                                                                   |
-| Lab                                | Core local réel, base Docker, `%APPDATA%\Raptoru Studio Lab` ; jamais la Production                                                                    | [GUIDE_LAB.md](studio-refonte/architecture/GUIDE_LAB.md) | —                                                                                   |
+| Élément                            | Version                                                                                                                                                                                               | Source du relevé                                         | Retour arrière                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `origin/main`                      | `454991c8` (PR #171) + la PR de livraison du 10/12 (aperçu, docs), CI verte                                                                                                                           | `delivery/status.mjs`                                    | —                                                                                   |
+| Core `raptoru-core` (Coolify, VPS) | **`454991c8`** (Jeu des mots, modération Dragon), déployé le 10/12 13:06 UTC par l'agent (GO écrit, hors live, déploiement `lyrcivjtcvx0tqpos2j2ghfg`) ; sain                                         | Coolify + `/v1/ops/status`                               | `ba422280` (`deploy core ba42228018d3313c3dce6d97a6499cc740f7fef0 --rollback --go`) |
+| Bot `raptoru-bot` (Coolify, VPS)   | **`df3adb5e`** (22/11), `CHATBOX_RELAY=true`, un seul bot actif                                                                                                                                       | idem                                                     | `2c04a5db`                                                                          |
+| Base PostgreSQL 17                 | sauvegarde Coolify quotidienne 04:00 UTC sur le VPS (dernière réussie : 10/12 04:00 UTC, 32 095 461 o) ; **copie hors VPS la plus récente : 07/11** (celle du 10/12 attend le clic Download d'Antoni) | `coolify-deploy.mjs status`, disque                      | [BACKUPS.md](BACKUPS.md)                                                            |
+| Studio (PC)                        | **0.1.52** publiée le 10/12 (Latest, `454991c8`, workflow `48552702191`) ; installée : 0.1.51                                                                                                         | releases GitHub, `build-info.json`                       | réinstaller 0.1.51                                                                  |
+| Site raptoru.fr                    | `581e0017` (PR #117 : kit des cosmétiques, documentation ; aucun effet visible)                                                                                                                       | `raptoru.fr/api/status` le 10/12                         | redéployer le commit précédent dans Coolify                                         |
+| Extension **publique**             | **`be1744e75f63`** (prouvée par Antoni le 20/11)                                                                                                                                                      | `apps/twitch-extension/PUBLISHED`                        | console Twitch                                                                      |
+| Extension **Hosted Test**          | `388143f86d52` téléversée par Antoni le 09/12 (avant le lot du soir)                                                                                                                                  | [REPRISE.md](REPRISE.md) § 0                             | —                                                                                   |
+| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-454991c8610c-depuis-be1744e-72-commits-shell-v2.zip`, SHA-256 `2d67ce11…84ca6c4658`, inventaire `e11904e45c28` validé                                                    | `Worktrees\agent\…\release\`                             | —                                                                                   |
+| Drapeaux du Core                   | `CASINO_EXTENSION=on`, `MUSIC_HUB_EXTENSION=on`, `CHAOS_EXTENSION=on` (27/11) ; réglages `dragon.enabled` 1, `chaos.enabled` **à relever dans Studio**                                                | API Coolify (20/11, 27/11), Studio                       | `off` + redémarrage (GO)                                                            |
+| OBS                                | **33.0.1**, plugins réparés le 10/11, SE.Live désactivé ; « Scène Dofus » ajoutée le 09/12                                                                                                            | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)             | § 4 de ce document                                                                  |
+| Staging `raptoru-core-staging`     | version non revérifiée                                                                                                                                                                                | —                                                        | —                                                                                   |
+| Lab                                | Core local réel, base Docker, `%APPDATA%\Raptoru Studio Lab` ; jamais la Production                                                                                                                   | [GUIDE_LAB.md](studio-refonte/architecture/GUIDE_LAB.md) | —                                                                                   |
 
 **Checkout principal** `C:\Users\Antoni\Documents\Raptoru 2.0` : dossier de données du Studio installé, sur `main`
 local `11ffe3f9`, très en retard ; conduite à tenir : [REPRISE.md](REPRISE.md) § 3.
@@ -91,29 +92,31 @@ L'état de chaque module (développé, livré, validé, problèmes, reste, matur
 
 ## 6. Travaux récents (22/11 → 10/12)
 
-| Date     | Événement                                                                                                                                                                                                                                        | Preuve                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| 10/12    | Bilan global avant la V1 officielle ; ligne Dragon du Dock acceptée par Antoni                                                                                                                                                                   | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)                                                   |
-| 09/12    | Core `bc11fc93` (17:04 UTC) puis `ba422280` (Antoni, Coolify, en live) ; Studio 0.1.48 → 0.1.51 ; Dragon en service (palettes, presets, modération, « Couleur Dragon ») ; Blackjack ; scènes OBS ; Chatbox ; achats Dragon réels pendant le live | [REPRISE.md](REPRISE.md) § 0, [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md)                               |
-| 08/12    | Dragon Overlay : rendu final validé dans le vrai OBS (Antoni) ; personnalisation ; PR #141–#146                                                                                                                                                  | [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10–11                                                     |
-| 07–08/12 | Audit et réparation du PC (hors dépôt)                                                                                                                                                                                                           | `Documents\Audit PC 2026-12-07\BILAN-FINAL.md`                                                     |
-| 27/11    | Chaos V2 lot 2 (achats réels au Core, mode public prêt), Studio 0.1.45 → 0.1.47, Dock Chaos, chaîne de livraison standard (CI construit le ZIP)                                                                                                  | [chaos/DEPLOIEMENT_CHAOS.md](chaos/DEPLOIEMENT_CHAOS.md), [CICD.md](CICD.md) § 0                   |
-| 23–24/11 | Soundboard : ajout de sons depuis Studio ; Casino densité mobile ; écran blanc du Casino sur téléphone corrigé et **validé sur téléphone** (Antoni)                                                                                              | [SOUNDBOARD.md](SOUNDBOARD.md), [extension/BANC_MOBILE_TWITCH.md](extension/BANC_MOBILE_TWITCH.md) |
-| 22/11    | Chatbox en service (Core + bot `df3adb5e`, Studio 0.1.43) ; Casino : réactions, échelle uniforme, correctif mobile                                                                                                                               | [CHATBOX.md](CHATBOX.md) § 12, [CASINO.md](CASINO.md)                                              |
+| Date     | Événement                                                                                                                                                                                                                                                       | Preuve                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 10/12    | Livraison finale de la consolidation (GO écrit) : Core `454991c8` (Jeu des mots, modération Dragon), Studio 0.1.52, site `581e0017` (PR #117), ZIP final `454991c8610c` ; aperçu local de toute l'extension ; dépôt privé du Panthéon ; enquête timeouts Twitch | [REPRISE.md](REPRISE.md) § 0                                                                       |
+| 10/12    | Bilan global avant la V1 officielle ; ligne Dragon du Dock acceptée par Antoni                                                                                                                                                                                  | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)                                                   |
+| 09/12    | Core `bc11fc93` (17:04 UTC) puis `ba422280` (Antoni, Coolify, en live) ; Studio 0.1.48 → 0.1.51 ; Dragon en service (palettes, presets, modération, « Couleur Dragon ») ; Blackjack ; scènes OBS ; Chatbox ; achats Dragon réels pendant le live                | [REPRISE.md](REPRISE.md) § 0, [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md)                               |
+| 08/12    | Dragon Overlay : rendu final validé dans le vrai OBS (Antoni) ; personnalisation ; PR #141–#146                                                                                                                                                                 | [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md) § 10–11                                                     |
+| 07–08/12 | Audit et réparation du PC (hors dépôt)                                                                                                                                                                                                                          | `Documents\Audit PC 2026-12-07\BILAN-FINAL.md`                                                     |
+| 27/11    | Chaos V2 lot 2 (achats réels au Core, mode public prêt), Studio 0.1.45 → 0.1.47, Dock Chaos, chaîne de livraison standard (CI construit le ZIP)                                                                                                                 | [chaos/DEPLOIEMENT_CHAOS.md](chaos/DEPLOIEMENT_CHAOS.md), [CICD.md](CICD.md) § 0                   |
+| 23–24/11 | Soundboard : ajout de sons depuis Studio ; Casino densité mobile ; écran blanc du Casino sur téléphone corrigé et **validé sur téléphone** (Antoni)                                                                                                             | [SOUNDBOARD.md](SOUNDBOARD.md), [extension/BANC_MOBILE_TWITCH.md](extension/BANC_MOBILE_TWITCH.md) |
+| 22/11    | Chatbox en service (Core + bot `df3adb5e`, Studio 0.1.43) ; Casino : réactions, échelle uniforme, correctif mobile                                                                                                                                              | [CHATBOX.md](CHATBOX.md) § 12, [CASINO.md](CASINO.md)                                              |
 
 Avant le 22/11 : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22.md) § 6.
 
 ## 7. Tests et validations
 
-- **Tests automatiques** : CI de `main` verte sur `ba422280` (quality, core, e2e, images). Instables connus (une
+- **Tests automatiques** : CI de `main` verte sur `454991c8` (quality, core, e2e, images). Instables connus (une
   relance, jamais une régression) : `commands-v21.e2e` (4e son), `music-hub` / `music-overlay` / `dock.test`
   (EADDRINUSE), `progression-v2-level-up` ; plantage vitest Windows 0xC0000409 sous charge.
 - **Validations écrites d'Antoni depuis le 22/11** : Chaos V2 moteur (chaos.11, 26/11) ; Casino sur téléphone
   Android (24/11) ; rendu Dragon dans son OBS (08/12) ; inventaires `094c4c52508f` (27/11), `47634d23be48` (08/12),
-  `2d3816a8bac5` (09/12, GO écrit du mandat) ; ligne Dragon du Dock (10/12).
+  `2d3816a8bac5` (09/12) et `e11904e45c28` (10/12), sur GO écrit du mandat ; ligne Dragon du Dock (10/12).
 - **Testé en live sans validation écrite** : achats Dragon par l'extension (09/12, Production) ; Blackjack en Hosted
   Test ; Chatbox.
-- **Jamais validé** : palettes, presets et modération Dragon ; émotes et Split d'As du Blackjack 09/12 ; Chaos acheté
+- **Jamais validé** : palettes, presets et modération Dragon (Studio, console de l'extension, fiches) ; Jeu des mots
+  dans l'extension (aperçu et tests seulement) ; émotes et Split d'As du Blackjack 09/12 ; Chaos acheté
   par de vrais viewers ; iPhone ; parcours payant complet de Music Hub ; recette d'usage de Studio.
 
 Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22.md) § 7.
@@ -128,15 +131,15 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 
 ## 9. Problèmes ouverts
 
-| Domaine      | Problème                                                                                                                           | Référence                                              |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Données      | **copies de la base hors VPS manuelles, la dernière date du 07/11** ; données de Studio sauvegardées seulement avant une opération | [BACKUPS.md](BACKUPS.md)                               |
-| Extension    | 69 commits non publiés ; revue Twitch à passer ; iPhone jamais prouvé                                                              | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md) § 4   |
-| Exploitation | « Redeploy » dans Coolify relance le SHA épinglé, pas `main` ; secret GitHub `COOLIFY_URL` peut-être encore sur l'ancienne adresse | [OPERATIONS.md](OPERATIONS.md) § 3, [CICD.md](CICD.md) |
-| OBS          | source `Navigateur web 2` avec une ancienne clé TTS (O10) ; fenêtres plein écran si Halloween « Overlay actif »                    | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)           |
-| Studio       | finitions (fenêtre réduite, notifications) ; versions de test qui bloquent la mise à jour automatique                              | [ROADMAP.md](ROADMAP.md) § 2.2                         |
-| Dépôt        | 8 PR ouvertes d'octobre dépassées ; ~170 branches distantes ; checkout principal très en retard                                    | [CLEANUP_LATER.md](CLEANUP_LATER.md)                   |
-| Héritage     | idées classées le 10/12 : clos, contenu, chantiers futurs, secondaires, à clarifier, abandonnés                                    | [ROADMAP.md](ROADMAP.md) § 3                           |
+| Domaine      | Problème                                                                                                                                                                    | Référence                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Données      | **copies de la base hors VPS manuelles, la dernière date du 07/11** (celle du 10/12 attend le clic Download) ; données de Studio sauvegardées seulement avant une opération | [BACKUPS.md](BACKUPS.md)                               |
+| Extension    | 72 commits non publiés ; revue Twitch à passer ; iPhone jamais prouvé ; sanctions Twitch ignorées (timeouts)                                                                | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md) § 4   |
+| Exploitation | « Redeploy » dans Coolify relance le SHA épinglé, pas `main` ; secret GitHub `COOLIFY_URL` peut-être encore sur l'ancienne adresse                                          | [OPERATIONS.md](OPERATIONS.md) § 3, [CICD.md](CICD.md) |
+| OBS          | source `Navigateur web 2` avec une ancienne clé TTS (O10) ; fenêtres plein écran si Halloween « Overlay actif »                                                             | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)           |
+| Studio       | finitions (fenêtre réduite, notifications) ; versions de test qui bloquent la mise à jour automatique                                                                       | [ROADMAP.md](ROADMAP.md) § 2.2                         |
+| Dépôt        | 8 PR ouvertes d'octobre dépassées ; ~170 branches distantes ; checkout principal très en retard                                                                             | [CLEANUP_LATER.md](CLEANUP_LATER.md)                   |
+| Héritage     | idées classées le 10/12 : clos, contenu, chantiers futurs, secondaires, à clarifier, abandonnés                                                                             | [ROADMAP.md](ROADMAP.md) § 3                           |
 
 ## 10. Décisions durables
 
@@ -149,16 +152,24 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 
 ## 12. Ce qui demande encore Antoni
 
-1. **Publication V1 de l'extension** ([ROADMAP.md](ROADMAP.md) § 0) : décider la feuille de route V1, téléverser le
-   ZIP final en Hosted Test hors live, recette PC + téléphones, soumission, Release.
-2. **Copie de la base hors VPS** (clic « Download » dans Coolify, [BACKUPS.md](BACKUPS.md) § 2) : la dernière date du
-   07/11.
-3. **Validations** : palettes, presets et modération Dragon ; Blackjack du 09/12 ; scène Dofus (webcam, chatbox).
-4. **Décisions** : fermeture des PR d'octobre ; idées à clarifier de [ROADMAP.md](ROADMAP.md) § 3.5 ; contenus (défis,
-   cosmétiques, commandes sonores : § 3.2).
-5. **OBS et poste** : source `Navigateur web 2` (O10) ; Halloween « Overlay actif ».
+1. **Studio 0.1.52** : « Rechercher une mise à jour » puis installer (hors live).
+2. **Extension** : téléverser le ZIP `raptoru-live-PRODUCTION-454991c8610c-depuis-be1744e-72-commits-shell-v2.zip`
+   (dossier `Worktrees/agent/apps/twitch-extension/release/`) en Hosted Test hors live, recette PC + téléphones,
+   soumission, Release ([ROADMAP.md](ROADMAP.md) § 0).
+3. **Sauvegarde du 10/12** : Coolify › `raptoru-prod-postgres` › Backups › ligne du 10/12 04:00 (32 095 461 o) ›
+   Download, puis déposer le fichier dans `Documents/Sauvegarde Raptoru 2.0/prod-db-2026-12-10/` ; l'agent le vérifie
+   (`scripts/vps/verify-pgdump.mjs`) et l'inscrit dans [BACKUPS.md](BACKUPS.md).
+4. **Rebranding** : parcourir l'aperçu (« Apercu extension complete.cmd ») et écrire le rapport ergonomique et graphique.
+5. **Validations** : Jeu des mots, modération Dragon (console, fiches), palettes et presets Dragon ; Blackjack du
+   09/12 ; scène Dofus (webcam, chatbox).
+6. **Décisions** : timeouts et bans Twitch ([TWITCH_TIMEOUT_EXTENSION.md](TWITCH_TIMEOUT_EXTENSION.md) ; comportement
+   actuel conservé d'ici là) ; remboursement des points de chaîne Dragon par un modérateur ; Économie Casino de la V1 ;
+   fermeture des PR d'octobre et des vieilles branches du site ; idées à clarifier ([ROADMAP.md](ROADMAP.md) § 3.5) ;
+   contenus (défis, cosmétiques, commandes sonores : § 3.2).
+7. **OBS et poste** : source `Navigateur web 2` (O10) ; Halloween « Overlay actif ».
 
 ## 13. Prochaine priorité
 
-**V1 officielle** : lot des bloquants de la revue Twitch, puis Hosted Test et soumission
+**Rebranding de l'extension** à partir du rapport d'Antoni (mandat dédié, sur l'aperçu local), puis **V1 officielle** :
+bloquants de la revue Twitch, Hosted Test et soumission
 ([ROADMAP.md](ROADMAP.md) § 0, [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)).

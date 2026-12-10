@@ -1,7 +1,7 @@
 # Reprise : point d'entrée unique (Claude Code, Codex, ChatGPT ou autre)
 
-**Checkpoint du 10/12/2026 : bilan global avant la V1 officielle** (mandat d'Antoni « Bilan global et préparation de la
-publication officielle »). À lire **en premier**, puis vérifier l'état soi-même (§ 4). Les règles de
+**Checkpoint du 10/12/2026 (soir) : livraison finale de la consolidation, avant le rebranding** (mandat d'Antoni
+« Livraison finale de la consolidation et préparation du rebranding »). À lire **en premier**, puis vérifier l'état soi-même (§ 4). Les règles de
 [`../CLAUDE.md`](../CLAUDE.md) priment sur tout outil ou plugin. Version précédente de ce fichier (22/11 → 09/12, avec
 tous les blocs datés Casino, Chaos, Chatbox, Dragon) :
 [archive/REPRISE_2026-11-22_2026-12-09.md](archive/REPRISE_2026-11-22_2026-12-09.md). Résumé à coller dans ChatGPT :
@@ -10,28 +10,33 @@ tous les blocs datés Casino, Chaos, Chatbox, Dragon) :
 ## 0. Résumé compact
 
 ```text
-Raptoru 2.0 — checkpoint du 10/12/2026 (source : docs/REPRISE.md, dépôt public raptorutwitch/raptoru-2.0, branche main)
+Raptoru 2.0 — checkpoint du 10/12/2026 soir (source : docs/REPRISE.md, dépôt public raptorutwitch/raptoru-2.0, branche main)
 Plateforme de stream auto-hébergée du streamer Twitch raptoru_ (id 83603689). Antoni décide seul.
 Le Core décide (données, Jetons, règles), le bot LeCroupier_ parle à Twitch, Raptoru Studio (Electron, PC d'Antoni)
 pilote OBS, l'extension Twitch et raptoru.fr parlent aux viewers. SAMMI abandonné. Dépôt public : aucun secret.
 
-Production (10/12, lecture seule) : Core ba422280 (= main), bot df3adb5e (à jour), Studio 0.1.51 publiée et installée,
-site 74f7542, extension publique be1744e75f63 (20/11). 69 commits d'extension non publiés (Casino, Interactions Chaos /
-Bonk / Dragon, modération) : ZIP bc11fc93a449 prêt (inventaire 2d3816a8bac5 validé), Hosted Test 388143f86d52 (09/12).
+Production (10/12 13:20 UTC) : Core 454991c8 (= main ; Jeu des mots, modération Dragon), bot df3adb5e (à jour),
+Studio 0.1.52 publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site 581e0017 (PR #117), extension publique
+be1744e75f63 (20/11). 72 commits d'extension non publiés (Casino, Interactions, modération, Jeu des mots) : ZIP
+454991c8610c prêt (inventaire e11904e45c28 validé sur GO écrit), à téléverser par Antoni.
 PROCHAINE ÉTAPE : V1 officielle = publication Twitch de cette version (docs/ROADMAP.md § 0, docs/BILAN_V1_2026-12-10.md).
 Derniers lots : Dragon Overlay complet (09/12 ; palettes au Core, presets, modération Studio, « Couleur Dragon », ligne
 du Dock acceptée par Antoni le 10/12), Blackjack (Split d'As, fin de manche, émotes), scènes OBS, Chatbox.
-Idées classées par Antoni le 10/12 (docs/ROADMAP.md § 3). Fusionnés le 10/12, à valider et à déployer : Jeu des mots
-dans l'extension (PR #168), modération Dragon dans l'extension et les fiches (PR #169), aperçu local de l'extension
-(npm run ext:preview). Timeouts Twitch : décision attendue (docs/TWITCH_TIMEOUT_EXTENSION.md). Futurs : monnaies
+Idées classées par Antoni le 10/12 (docs/ROADMAP.md § 3). Livrés le 10/12 : Jeu des mots dans l'extension (#168),
+modération Dragon dans l'extension et les fiches (#169), aperçu local de toute l'extension (#170, « Apercu extension
+complete.cmd » / « Arreter apercu extension.cmd », 127.0.0.1:4481). PROCHAIN MANDAT : rebranding de l'extension à
+partir du rapport ergonomique d'Antoni (il parcourt l'aperçu). Timeouts Twitch : comportement actuel conservé
+jusqu'à une décision dédiée (docs/TWITCH_TIMEOUT_EXTENSION.md). Futurs : monnaies
 personnalisées et Événements, défis, cosmétiques, catalogue des commandes, Le Panthéon (dépôt privé
 raptorutwitch/pantheon). StreamElements ne garde que les dons.
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
 
-- **Gestes en attente d'Antoni** : décider la feuille de route V1 ; téléverser le ZIP final, recette hors live,
-  soumission ; copie de la base hors VPS (la dernière date du 07/11) ; validations Dragon et Blackjack du 09/12.
+- **Gestes en attente d'Antoni** : installer Studio 0.1.52 (« Rechercher une mise à jour ») ; téléverser le ZIP
+  `454991c8610c` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
+  Coolify (BACKUPS.md § 2) ; parcourir l'aperçu et écrire le rapport du rebranding ; décisions : timeouts, remboursement
+  des points par un modérateur, Économie Casino de la V1.
 - **Piège découvert le 09/12** : dans Coolify, « Redeploy » relance le SHA **épinglé** par l'outil, pas `main`
   ([OPERATIONS.md](OPERATIONS.md) § 3).
 - Autonomie de l'agent (27/11) : il fusionne seul une PR verte ; GO explicite d'Antoni pour la Production, les releases
@@ -118,7 +123,7 @@ node scripts/delivery/status.mjs
 
 # Extension : version publique déclarée et ZIP candidat
 cat apps/twitch-extension/PUBLISHED
-sha256sum "C:/Users/Antoni/Documents/Raptoru 2.0 - Worktrees/agent/apps/twitch-extension/release/raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip"
+sha256sum "C:/Users/Antoni/Documents/Raptoru 2.0 - Worktrees/agent/apps/twitch-extension/release/raptoru-live-PRODUCTION-454991c8610c-depuis-be1744e-72-commits-shell-v2.zip"
 ```
 
 Un écart avec le § 5 veut dire que quelqu'un a agi depuis : le comprendre avant d'agir. La version publique et le

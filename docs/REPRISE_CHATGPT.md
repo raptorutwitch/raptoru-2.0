@@ -1,7 +1,7 @@
 # Reprise ChatGPT : message à copier-coller
 
 À coller tel quel au début d'une nouvelle conversation ChatGPT (ou de tout assistant sans accès au dépôt). Mis à jour
-le 10/12/2026. Source complète : [REPRISE.md](REPRISE.md) ; il fait foi en cas d'écart.
+le 10/12/2026 (soir). Source complète : [REPRISE.md](REPRISE.md) ; il fait foi en cas d'écart.
 
 ```text
 Contexte : je suis Antoni, streamer Twitch raptoru_. Tu reprends le suivi de mon projet Raptoru 2.0 (état au 10/12/2026).
@@ -24,15 +24,15 @@ Soundboard, TTS, Bonk, alertes Twitch, récompenses de points de chaîne et effe
 Spotify V2, Music Hub, Dock OBS, Chatbox Raptoru, Dragon Overlay (palettes, presets, « Couleur Dragon »), boutique
 cosmétique (catalogue vide), Studio « Coulisses ».
 
-3) Versions (relevé du 10/12)
-Core ba422280 · bot df3adb5e · Studio 0.1.51 publiée et installée · site 74f7542 · extension publique be1744e75f63
-(20/11). Tout est à jour de main sauf l'extension.
+3) Versions (livraison du 10/12 soir)
+Core 454991c8 · bot df3adb5e · Studio 0.1.52 publiée (à installer par moi) · site 581e0017 · extension publique
+be1744e75f63 (20/11). Tout est à jour de main sauf l'extension.
 
 4) Extension : la prochaine étape est la V1 officielle
-69 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
-Bonk, Dragon), modération dans l'extension, correctifs mobiles. Ils tournent côté Core et sont utilisés en Hosted Test
-(388143f86d52 du 09/12). ZIP prêt : raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip
-(inventaire validé). Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
+72 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
+Bonk, Dragon), modération dans l'extension (Dragon compris), Jeu des mots, correctifs mobiles. Ils tournent côté Core
+et sont utilisés en Hosted Test (388143f86d52 du 09/12). ZIP final : raptoru-live-PRODUCTION-454991c8610c-depuis-
+be1744e-72-commits-shell-v2.zip (inventaire validé), à téléverser par moi. Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
 docs/ROADMAP.md § 0.
 
 5) Niveaux : restauration WizeBot du 20/11 (définitive, ne jamais la rejouer)
@@ -40,14 +40,17 @@ docs/ROADMAP.md § 0.
 25 niveaux. Exports privés sur mon PC, jamais dans Git.
 
 6) Mes gestes restants
-a. Copier une sauvegarde de la base hors du VPS (la dernière date du 07/11).
-b. Décider la feuille de route V1 ; téléverser le ZIP final en Hosted Test HORS live ; recette PC, iPhone, Android.
-c. Soumettre à la revue Twitch ; après approbation : Release, puis ouverture des réglages d'accès (Casino, Chaos).
-d. Valider le Dragon (palettes, presets, modération) et le Blackjack du 09/12.
+a. Télécharger la sauvegarde du 10/12 dans Coolify (Download) vers DocumentsSauvegarde Raptoru 2.0prod-db-2026-12-10.
+b. Installer Studio 0.1.52 ; téléverser le ZIP final en Hosted Test HORS live ; recette PC, iPhone, Android.
+c. Parcourir l'aperçu local de l'extension (« Apercu extension complete.cmd », arrêt : « Arreter apercu
+   extension.cmd ») et écrire mon rapport ergonomique et graphique : il servira de base au REBRANDING (prochain mandat).
+d. Soumettre à la revue Twitch ; après approbation : Release, puis ouverture des réglages d'accès (Casino, Chaos).
+e. Valider le Dragon (palettes, presets, modération), le Jeu des mots et le Blackjack du 09/12. Décider : timeouts
+   Twitch (comportement actuel gardé d'ici là), remboursement des points par un modérateur, Économie Casino.
 
 7) Après la V1
-Chantiers futurs : Jeu des mots dans l'extension, monnaies personnalisées et Événements, Le Panthéon. Secondaires :
-modération Dragon dans l'extension, finitions de Studio, défis, catalogue des commandes sur le site, nettoyage du
+Prochain mandat : rebranding de l'extension. Chantiers futurs : monnaies personnalisées et Événements, défis,
+cosmétiques, catalogue des commandes, Le Panthéon (dépôt privé raptorutwitch/pantheon). Secondaires : finitions de Studio, défis, catalogue des commandes sur le site, nettoyage du
 legacy de l'extension. Classement complet : ROADMAP.md § 3.
 
 8) Règles
@@ -55,7 +58,7 @@ legacy de l'extension. Classement complet : ROADMAP.md § 3.
 - Aucun secret, token, export, URL d'overlay ou donnée de viewer dans le dépôt public.
 - Ne jamais rejouer la restauration des niveaux, ni la normalisation du 15/11, ni l'import économique du 20/10.
 - Projet SUSPENDU, à ne pas relancer ni proposer : la personnalité IA conversationnelle de LeCroupier_. En pause
-  aussi : le Panthéon (concept), l'étude Collection.
+  aussi : l'étude Collection. Le Panthéon attend son mandat dédié (dépôt privé raptorutwitch/pantheon).
 - Un test automatique, un déploiement, un ZIP construit ou un Hosted Test n'est jamais une validation ni une
   publication.
 - Méthode des agents : lire le checkpoint, ne pas refaire les audits, tests ciblés, travail autonome en lots.
