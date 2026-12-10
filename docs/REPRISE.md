@@ -21,8 +21,11 @@ Bonk / Dragon, modération) : ZIP bc11fc93a449 prêt (inventaire 2d3816a8bac5 va
 PROCHAINE ÉTAPE : V1 officielle = publication Twitch de cette version (docs/ROADMAP.md § 0, docs/BILAN_V1_2026-12-10.md).
 Derniers lots : Dragon Overlay complet (09/12 ; palettes au Core, presets, modération Studio, « Couleur Dragon », ligne
 du Dock acceptée par Antoni le 10/12), Blackjack (Split d'As, fin de manche, émotes), scènes OBS, Chatbox.
-Idées classées par Antoni le 10/12 (docs/ROADMAP.md § 3) : chantiers futurs = Jeu des mots dans l'extension, monnaies
-personnalisées et Événements, Le Panthéon (docs/pantheon/, non suivi par Git). StreamElements ne garde que les dons.
+Idées classées par Antoni le 10/12 (docs/ROADMAP.md § 3). Fusionnés le 10/12, à valider et à déployer : Jeu des mots
+dans l'extension (PR #168), modération Dragon dans l'extension et les fiches (PR #169), aperçu local de l'extension
+(npm run ext:preview). Timeouts Twitch : décision attendue (docs/TWITCH_TIMEOUT_EXTENSION.md). Futurs : monnaies
+personnalisées et Événements, défis, cosmétiques, catalogue des commandes, Le Panthéon (dépôt privé
+raptorutwitch/pantheon). StreamElements ne garde que les dons.
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
