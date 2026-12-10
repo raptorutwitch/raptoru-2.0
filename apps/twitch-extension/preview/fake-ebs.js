@@ -159,6 +159,23 @@ async function route(method, path, body, rawPath, key) {
     return debit(500)
       ? ok({ status: 'queued', result: { palette: body?.input, by: 'Toi' } })
       : refuse('insufficient_funds');
+  // Dragon moderation (console and viewer card): fictitious history; each action changes only this page's memory.
+  if (
+    method === 'POST' &&
+    path.startsWith('/modules/v3/moderation/dragon/admin/')
+  )
+    return dragonAdmin(path.split('/').pop(), body?.input ?? {});
+  if (method === 'POST' && path === '/modules/v3/moderation/refund') {
+    const row = dragonMod.items.find((r) => r.id === body?.activity_id);
+    if (!row?.refundable) return refuse('already_refunded');
+    Object.assign(row, {
+      status: 'refunded',
+      cancelable: false,
+      refundable: false,
+      replayable: false,
+    });
+    return ok({ refunded: row.amount });
+  }
   // A purchase (TTS, sound, Bonk…): accepted, taken from the fictitious balance; nothing is played anywhere.
   if (method === 'POST' && path === '/actions/tokens') {
     const cost = Number(body?.expected_price ?? body?.payload?.expected_price);
@@ -172,6 +189,48 @@ async function route(method, path, body, rawPath, key) {
     return ok({ joined: true, duplicate: dup, source: 'extension' });
   }
   return null;
+}
+
+const dragonMod = structuredClone(F.DRAGON_MODERATION);
+function dragonAdmin(action, input) {
+  const row = dragonMod.items.find(
+    (r) => r.id === (input.activity_id ?? input.redemption_id),
+  );
+  const done = (patch) => (
+    Object.assign(row, patch),
+    ok({ result: { ok: true } })
+  );
+  if (action === 'historique') {
+    const items = input.viewer_id
+      ? dragonMod.items.filter((r) => r.viewer.id === input.viewer_id)
+      : dragonMod.items;
+    return ok({ result: { items: items.slice(0, input.limit ?? 50) } });
+  }
+  if (action === 'delais')
+    return ok({ result: { ...dragonMod.delays, at: Date.now() } });
+  if (action === 'reset_delai')
+    return (
+      (dragonMod.delays.global_retry_after_ms = 0),
+      ok({ result: { ok: true } })
+    );
+  if (!row) return refuse('not_found', 404);
+  if (action === 'annuler' && row.cancelable)
+    return done({
+      status: 'canceled',
+      cancelable: false,
+      refundable: false,
+      replayable: false,
+    });
+  if (action === 'rembourser_points' && row.refundable)
+    return done({
+      refund: { status: 'done' },
+      cancelable: false,
+      refundable: false,
+      replayable: false,
+    });
+  if (action === 'rejouer' && row.replayable)
+    return ok({ result: { status: 'queued' } });
+  return refuse('not_allowed');
 }
 
 let kitPromise = null;

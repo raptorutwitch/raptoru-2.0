@@ -116,6 +116,15 @@ for (const frame of sizes)
     await page.waitForTimeout(1500);
     if (screen.id === 'profile' && !(await page.$('.mp-panel')))
       open = 'mini-profile not open';
+    // The console's Dragon section (a module section, docs/DRAGON_OVERLAY.md § 12.1): its fictitious history.
+    if (screen.id === 'moderation' && open === 'ok') {
+      await page
+        .click('[data-act="go-module"][data-m="dragon"]')
+        .catch(() => {});
+      await page.waitForTimeout(800);
+      if (!(await page.$('.drm-st')))
+        open = 'Dragon moderation history missing';
+    }
     const misses = await page.evaluate(() => [
       ...(window.__previewMisses ?? []),
     ]);

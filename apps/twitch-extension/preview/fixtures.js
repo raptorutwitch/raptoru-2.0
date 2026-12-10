@@ -344,3 +344,62 @@ export function wordGameState(now = Date.now()) {
     },
   };
 }
+
+/** Dragon moderation (module host `admin`, /modules/v3/moderation/dragon/admin/<action>): both sources' history, the
+ *  shared delay. Rows carry the buttons the Core allows (cancelable / refundable / replayable). */
+const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+export const DRAGON_MODERATION = {
+  items: [
+    {
+      origin: 'extension',
+      id: 'd1a7c0de-0000-4000-8000-000000000001',
+      at: ago(1),
+      viewer: { id: '42', name: 'Kiwi' },
+      palette: { color1: '#7c3aed', color2: '#22d3ee' },
+      amount: 500,
+      currency: 'jetons',
+      status: 'queued',
+      detail: null,
+      cancelable: true,
+      refundable: true,
+      replayable: false,
+    },
+    {
+      origin: 'points',
+      id: 'red-preview-1',
+      at: ago(9),
+      viewer: { id: '1001', name: 'Capitaine_Tofu' },
+      palette: 'glace',
+      text: 'Glace',
+      amount: 1000,
+      currency: 'points',
+      status: 'done',
+      detail: null,
+      cancelable: false,
+      refundable: true,
+      replayable: true,
+      refund: null,
+    },
+    {
+      origin: 'extension',
+      id: 'd1a7c0de-0000-4000-8000-000000000002',
+      at: ago(26),
+      viewer: { id: '1002', name: 'LunaPixel' },
+      palette: { color1: '#f97316', color2: '#facc15' },
+      amount: 500,
+      currency: 'jetons',
+      status: 'done',
+      detail: null,
+      cancelable: false,
+      refundable: true,
+      replayable: true,
+    },
+  ],
+  delays: {
+    mode: 'global',
+    cooldown_s: 300,
+    prix: 500,
+    global_retry_after_ms: 120_000,
+    viewers: [],
+  },
+};
