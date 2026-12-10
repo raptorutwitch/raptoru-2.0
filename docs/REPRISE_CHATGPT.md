@@ -31,7 +31,7 @@ be1744e75f63 (20/11). Tout est à jour de main sauf l'extension.
 4) Extension : la prochaine étape est la V1 officielle
 72 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
 Bonk, Dragon), modération dans l'extension (Dragon compris), Jeu des mots, correctifs mobiles. Ils tournent côté Core
-et sont utilisés en Hosted Test (388143f86d52 du 09/12). ZIP final : raptoru-live-PRODUCTION-454991c8610c-depuis-
+et sont utilisés en Hosted Test (388143f86d52 du 09/12). ZIP final : raptoru-live-PRODUCTION-4b5064476488-depuis-
 be1744e-72-commits-shell-v2.zip (inventaire validé), à téléverser par moi. Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
 docs/ROADMAP.md § 0.
 
