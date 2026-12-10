@@ -1,14 +1,19 @@
 # Opérations — procédures utilisées
 
-Procédures réellement employées, rédigées jusqu'au 24/10/2026 et **corrigées le 08/11/2026** (consolidation). L'état
+Procédures réellement employées, rédigées jusqu'au 24/10/2026, **corrigées le 08/11 et le 10/12/2026** (consolidations). L'état
 courant est dans [PROJECT_STATUS.md](PROJECT_STATUS.md). Commandes de développement détaillées : [README](../README.md).
 
-> **À savoir au 08/11.**
+> **À savoir au 10/12.**
 >
+> - État de toute la chaîne en lecture seule : `node scripts/delivery/status.mjs` (main, CI, Core, bot, Studio,
+>   extension, live). Livraison type : [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md) § 11.
+> - Dans Coolify, « Redeploy » relance le SHA **épinglé** par `coolify-deploy.mjs`, pas `main` (§ 3).
+> - Site raptoru.fr (dépôt `raptorutwitch/Leaderboard-Jeu-des-mots`) : **fusionner sur `main` le déploie** (webhook
+>   Coolify) ; vérifier ensuite `https://raptoru.fr/api/status` (`build` = SHA fusionné).
 > - L'API Coolify répond sur `https://dashboard.raptoru.fr` (Coolify 4.6.0) ; `https://coolify.raptoru.fr` renvoie 502.
 >   Exporter `COOLIFY_URL=https://dashboard.raptoru.fr` avant `coolify-deploy.mjs` : les scripts ont encore l'ancienne
 >   adresse par défaut.
-> - Dernière release Studio : **0.1.27** (étiquette `studio-v0.1.27`, installée).
+> - Dernière release Studio : **0.1.52** (10/12, workflow « Studio — construire / publier », § 5).
 > - Bascule « Coulisses » du 07/11 et son retour arrière : [studio-refonte/OPERATION_COULISSES.md](studio-refonte/OPERATION_COULISSES.md).
 >   Sauvegardes : [BACKUPS.md](BACKUPS.md). Architecture : [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -120,6 +125,9 @@ Clone de build `C:\Users\Antoni\Documents\rs-vk` (porte le patch `sup-wt` non co
 ## 6. Vérifications sans effet (lecture seule)
 
 - Core : `https://core.raptoru.fr/health` et `/ready` ; `coolify-deploy.mjs status core|bot|core-staging`.
+- Tout en un : `node scripts/delivery/status.mjs`. Site : `https://raptoru.fr/api/status` (`build`).
+- Copie de la base hors VPS : `node scripts/vps/verify-pgdump.mjs <fichier.dmp> wallets wallet_transactions`
+  ([BACKUPS.md](BACKUPS.md) § 2).
 - Studio (en-tête `x-raptoru-studio: 1`, `127.0.0.1:4100`) : `/api/supervision`, `/api/control/status`,
   `/api/votekick/state`, `/api/votekick/settings`, `/api/caution/state`.
 - OBS (obs-websocket, mot de passe ci-dessus) : `GetStreamStatus`, `GetRecordStatus`, filtres de « Micro » et de
@@ -128,10 +136,11 @@ Clone de build `C:\Users\Antoni\Documents\rs-vk` (porte le patch `sup-wt` non co
 
 ## 7. Extension Twitch
 
-**Sur `main`, `npm run build` emballe l'ancien serveur `raptoru.fr/api` : ne pas l'utiliser.** Le paquet correct est
-`npm run build:production -w @raptoru/twitch-extension` (`core.raptoru.fr/v1/ext`, celui de la CI). Sur la branche
-`feat/extension-next`, l'emballage est verrouillé : `node scripts/package.mjs --target production|staging|calibration
-[--shell v2] [--check]`, Production refusée sans inventaire validé par Antoni. Publication **manuelle par Antoni**
+Emballage unique, dans `apps/twitch-extension` : `node scripts/package.mjs --target production --shell v2` (`--check`
+pour tout vérifier sans écrire). Production refusée sans `release-inventory/INVENTAIRE-<dernier commit d'extension>.md`
+qui liste exactement les commits depuis `PUBLISHED` et porte « Validé par Antoni : oui » ; le ZIP et son `.sha256`
+vont dans `release/` (jamais dans Git). Aperçu local de toute l'extension (revue ergonomique, données fictives) :
+`Apercu extension complete.cmd` (serveur sans fenêtre, `127.0.0.1:4481`) et `Arreter apercu extension.cmd`. Publication **manuelle par Antoni**
 dans la console Twitch (Hosted Test puis Release). Version réellement servie : à lire dans la console (non vérifiable
 depuis le dépôt). Détails : `apps/twitch-extension/README.md`.
 

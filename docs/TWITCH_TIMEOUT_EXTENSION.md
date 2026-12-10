@@ -3,7 +3,8 @@
 Enquête du 10/12/2026 (branche `fix/ext-timeout`). Constat en live (Antoni) : des viewers en **timeout Twitch** ont
 continué d'utiliser l'extension (interactions payantes) ; tous étaient sur l'**application mobile** Twitch, aucun sur PC.
 
-Statut : **enquête, rien d'implémenté**. Les options du § 5 attendent la décision d'Antoni.
+Statut : **enquête, rien d'implémenté**. Le 10/12, Antoni a demandé de **conserver le comportement actuel** jusqu'à une
+décision spécifique ; les options du § 5 restent ouvertes.
 
 ## 1. Résumé
 

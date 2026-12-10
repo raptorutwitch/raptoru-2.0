@@ -12,6 +12,19 @@ Aucune archive n'a été créée, copiée ni versionnée. Les ZIP **ne vont jama
 Les 7 statuts à ne pas confondre : sur `main` → construit → publié → déployé → activé → vérifié en test → **testé en
 live**. Seul « validé par Antoni » vaut validation ([PROJECT_STATUS.md](PROJECT_STATUS.md) § 2).
 
+## 0 ter. Livraison du 10/12/2026 soir (fait foi sur le § 0 bis)
+
+GO écrit d'Antoni (mandat « Livraison finale de la consolidation et préparation du rebranding »).
+
+| Élément            | Valeur                                                                                                                                                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core               | **`454991c8`** (Jeu des mots dans l'extension, modération Dragon ; sans migration), déployé le 10/12 de 13:04 à 13:06 UTC, hors live (déploiement `lyrcivjtcvx0tqpos2j2ghfg`, santé et SHA vérifiés) ; retour : `ba422280`                                                                               |
+| Bot                | `df3adb5e`, inchangé (`main` ne change que `module-facade.ts`, que le bot ne lit pas)                                                                                                                                                                                                                    |
+| Studio             | **0.1.52** publiée le 10/12 13:16 UTC (`454991c8`, workflow `48552702191` : installateur Windows, mise à jour testée, publication publique) ; installée : 0.1.51 jusqu'au clic d'Antoni                                                                                                                  |
+| Site raptoru.fr    | **`581e0017`** (PR #117 : kit de création des cosmétiques, documentation ; aucun écran public ne change), déploiement automatique Coolify 13:07 UTC terminé, `/api/status` vérifié                                                                                                                       |
+| Extension publique | `be1744e75f63` (20/11), inchangée                                                                                                                                                                                                                                                                        |
+| Prête à publier    | `raptoru-live-PRODUCTION-454991c8610c-depuis-be1744e-72-commits-shell-v2.zip` (18 802 388 o), SHA-256 `2d67ce1198f883d3d36222377ad936da994c37e92ea7b520e79a3d84ca6c4658`, inventaire `e11904e45c28` validé ; dans `Worktrees/agent/apps/twitch-extension/release/`. Remplace `bc11fc93a449` (69 commits) |
+
 ## 0 bis. Relevé du 10/12/2026 (fait foi sur le § 0)
 
 | Élément               | Valeur                                                                                                                                                                                             |
