@@ -542,6 +542,9 @@ export function createClient({
     // viewer, an action with the intent's key (purchase.js keeps it until the server decided).
     moduleCatalog: () => call('GET', '/modules/v3'),
     moduleState: (id) => call('GET', `/modules/v3/${encodeURIComponent(id)}/state`),
+    /** Long-poll of a module's viewer-state version (a bare version, never data): re-read `moduleState` when it changes. */
+    moduleChanges: (id, after, waitMs = 20_000) =>
+      call('GET', `/modules/v3/${encodeURIComponent(id)}/changes?wait_ms=${waitMs}${after ? `&after=${encodeURIComponent(after)}` : ''}`, { timeoutMs: waitMs + 8_000 }),
     /** A module's named read-only data (e.g. the Dragon's preview kit). */
     moduleAsset: (id, name) => call('GET', `/modules/v3/${encodeURIComponent(id)}/asset/${encodeURIComponent(name)}`),
     /** `expectedPrice`: the price the viewer confirmed (the Core refuses `price_changed` before any debit). */

@@ -3,8 +3,8 @@ import type { LabChatMessage } from '@raptoru/schemas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../src/db/db.js';
 import * as R from '../src/word-game/rules.js';
+import { rewardSteps } from '../src/word-game/rules.js';
 import {
-  rewardSteps,
   wordGameChanges,
   wordGameVersion,
   wordGameViewerState,

@@ -463,6 +463,8 @@ Manuels, par Antoni (« validé » = testé par Antoni) :
 
 ## 24. PLUS TARD (hors V1, ne bloque rien)
 
+La vue du jeu dans l'extension existe depuis le 10/12 : [WORD_GAME_EXTENSION.md](WORD_GAME_EXTENSION.md).
+
 UI Extension Jeu des mots · nouvelle UX viewer · nouveaux modes (mot maudit, lettre cachée) · nouveaux bonus ·
 nouveaux effets / animations / overlay visuel · rééquilibrage · tolérance aux fautes · normalisation des accents ·
 détection par mot entier · expiration des mots · historique global de tirage · leaderboard / site V2 complet ·

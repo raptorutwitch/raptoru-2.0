@@ -68,26 +68,7 @@ export interface WordGameViewerState {
 }
 
 const FOUND_LIMIT = 60;
-/** Speed bonus below this age, age bonus capped from this age (rules.ts `speedMultiplier`). */
-const FAST_S = 30;
-const CAP_S = 1800;
-
-/** The reward of a word of these letters over its age, by the game's own `wordReward`: each change, `[age s, Jetons]`. */
-export function rewardSteps(
-  letters: string,
-  golden: boolean,
-): [number, number][] {
-  const steps: [number, number][] = [];
-  try {
-    for (let age = 0; age <= CAP_S; age++) {
-      const { points } = R.wordReward(letters, age, golden);
-      if (steps.at(-1)?.[1] !== points) steps.push([age, points]);
-    }
-  } catch {
-    return []; // no reward for this length (never in the bank)
-  }
-  return steps;
-}
+const { FAST_S, CAP_S } = R;
 
 const at = (created: Date, s: number) =>
   new Date(created.getTime() + s * 1000).toISOString();
@@ -194,7 +175,7 @@ export async function wordGameViewerState(
     // Allow list: never a spread of the row (a future column must not leak by itself).
     to_find: active.map((w) => {
       const created = new Date(w.created_at);
-      const steps = rewardSteps(w.shuffled, w.golden);
+      const steps = R.rewardSteps(w.shuffled, w.golden);
       const a = age(created);
       const normal = steps.findLast(([s]) => s <= FAST_S)?.[1] ?? 0;
       const bonus = steps.find(([s, p]) => s > FAST_S && p > normal)?.[0];

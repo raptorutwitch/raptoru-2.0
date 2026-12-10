@@ -139,7 +139,13 @@ close ici et ne revient plus ailleurs.
 
 ### 3.3 Chantiers futurs (chacun fera l'objet d'un mandat)
 
-**A. Jeu des mots dans l'extension** : développé le 10/12, voir § 3.1.
+**A. Jeu des mots dans l'extension** : développé le 10/12, voir § 3.1. Passe ergonomique et temps réel (long-poll,
+montants et bonus du Core, tableau du live, historique) sur la branche `feat/rebrand2-wordgame`, non validée :
+[WORD_GAME_EXTENSION.md](WORD_GAME_EXTENSION.md). Reste :
+
+- record de série **tous lives confondus** (le tableau montre le record du live) : `word_game_finds.streak_after` le
+  permet sans migration ; à décider avec Antoni (par chaîne, depuis le cutover ; l'historique SAMMI
+  `best_word_streak` n'est pas importé, WORD_GAME_PARITY.md § 24).
 
 **B. Monnaies personnalisées et module Événements** (décidé le 29/10, confirmé le 10/12)
 
