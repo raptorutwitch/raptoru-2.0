@@ -1119,7 +1119,9 @@ html:where([data-mq~="m19"]):has(body.component-view){
   from { opacity: 0; transform: translate(-50%, calc(-100% - var(--rl-tab-top, 0px))); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+/* Contenu centré, marges intérieures symétriques : la flèche de repli est posée sur le bord droit, hors du flux. */
 .rl-raffle-tab__card {
+  position: relative;
   display: flex;
   align-items: stretch;
   border: 1px solid rgba(249, 168, 212, .55);
@@ -1149,8 +1151,9 @@ html:where([data-mq~="m19"]):has(body.component-view){
   flex-direction: column;
   align-items: center;
   gap: calc(3 * var(--g));
-  padding: calc(4 * var(--g)) 0 calc(5 * var(--g)) calc(9 * var(--g));
+  padding: calc(4 * var(--g)) calc(18 * var(--g)) calc(5 * var(--g));
 }
+.rl-raffle-tab.is-joined .rl-raffle-tab__body { padding-inline: calc(14 * var(--g)); }
 .rl-raffle-tab :is(.rl-raffle-tab__open, .rl-raffle-tab__join, .rl-raffle-tab__fold, .rl-raffle-tab__unfold) {
   display: inline-flex;
   align-items: center;
@@ -1179,8 +1182,11 @@ html:where([data-mq~="m19"]):has(body.component-view){
 .rl-raffle-tab .rl-raffle-tab__join:disabled { cursor: progress; opacity: .8; }
 .rl-raffle-tab .rl-raffle-tab__join.is-see { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
 .rl-raffle-tab .rl-raffle-tab__fold {
-  width: calc(20 * var(--g));
-  padding-right: calc(2 * var(--g));
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(18 * var(--g));
   border-radius: 0 0 calc(10 * var(--g)) 0;
   color: rgba(255, 255, 255, .6);
 }
@@ -1192,7 +1198,7 @@ html:where([data-mq~="m19"]):has(body.component-view){
 .rl-raffle-tab.is-folded .rl-raffle-tab__card { animation: none; }
 .rl-raffle-tab :is(button):focus-visible { outline: 2px solid #fbcfe8; outline-offset: -2px; border-radius: calc(5 * var(--g)); }
 .rl-raffle-tab__msg { color: #fecdd3; font-size: var(--fs-10, var(--fs-11)); font-weight: 650; }
-.rl-raffle-tab__done { padding-right: calc(9 * var(--g)); color: #a7f3d0; font-size: var(--fs-10, var(--fs-11)); font-weight: 800; line-height: calc(17 * var(--g)); }
+.rl-raffle-tab__done { padding: 0 calc(2 * var(--g)); color: #a7f3d0; font-size: var(--fs-10, var(--fs-11)); font-weight: 800; line-height: calc(17 * var(--g)); }
 .rl-raffle-tab.is-joined .rl-raffle-tab__card {
   border-color: rgba(52, 211, 153, .6);
   background: linear-gradient(180deg, #0f4a3a, #163a3f);
@@ -1221,7 +1227,8 @@ html:where([data-mq~="m19"]):has(body.component-view){
 }
 /* Téléphone : des cibles tactiles plus hautes. */
 .mobile .rl-raffle-tab .rl-raffle-tab__join { height: calc(24 * var(--g)); padding: 0 calc(12 * var(--g)); }
-.mobile .rl-raffle-tab .rl-raffle-tab__fold { width: calc(24 * var(--g)); }
+.mobile .rl-raffle-tab .rl-raffle-tab__fold { width: calc(22 * var(--g)); }
+.mobile .rl-raffle-tab:not(.is-joined) .rl-raffle-tab__body { padding-inline: calc(22 * var(--g)); }
 .mobile .rl-raffle-tab .rl-raffle-tab__unfold { width: calc(44 * var(--g)); height: calc(22 * var(--g)); }
 @media (prefers-reduced-motion: reduce) {
   .rl-raffle-tab.is-new,
