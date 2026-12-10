@@ -218,7 +218,7 @@ describe('bulle Tombola — inscription sur place', () => {
     const node = s.bubble.render(s.input);
     expect(text(node)).toContain('Tombola');
     const btn = find(node, 'rl-raffle-toast__join');
-    expect(btn.textContent).toBe('Rejoindre');
+    expect(btn.textContent).toBe('Join');
     btn.click();
     btn.click(); // the same button before the redraw: the controller refuses a second intent
     const busy = find(s.bubble.render(s.input), 'rl-raffle-toast__join');
@@ -303,7 +303,7 @@ describe('bulle Tombola — inscription sur place', () => {
   it('identité non partagée : pas de « Rejoindre », seulement l’accès à la page Tombola (parcours Twitch)', () => {
     const s = setup({ identityShared: false });
     const node = s.bubble.render(s.input);
-    expect(text(node)).not.toContain('Rejoindre');
+    expect(text(node)).not.toContain('Join');
     // « Voir » and the title both lead to the Tombola page, where the identity-share path lives.
     const see = find(node, 'is-see');
     expect(see.textContent).toBe('Voir');

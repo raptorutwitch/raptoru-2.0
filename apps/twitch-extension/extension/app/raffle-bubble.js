@@ -154,7 +154,7 @@ export function createRaffleBubble({ document, icon, join, open, changed, refres
       const joining = view.mode === 'joining';
       const joinBtn = button(
         'rl-raffle-toast__join',
-        joining ? '…' : view.mode === 'error' ? 'Réessayer' : 'Rejoindre',
+        joining ? '…' : view.mode === 'error' ? 'Réessayer' : 'Join',
         joining ? 'Inscription à la Tombola en cours' : 'Rejoindre la Tombola sans quitter ce module',
         () => void runJoin(windowId),
       );
