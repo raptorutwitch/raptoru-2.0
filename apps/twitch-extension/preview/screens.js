@@ -78,6 +78,12 @@ export const SCREENS = [
     module: 'random_ban_ext',
   },
   {
+    id: 'wordgame',
+    label: 'Jeu des mots (live en cours)',
+    open: 'demoModule=word_game',
+    module: 'word_game',
+  },
+  {
     id: 'music',
     label: 'Music Hub',
     open: 'demoModule=music',

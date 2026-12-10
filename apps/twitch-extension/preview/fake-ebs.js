@@ -4,7 +4,7 @@
 // /bench/preview-ebs.js. Sources, first match wins:
 //   1. Casino, Mini-jeux (Random Ban), the shared fictitious balance: the casino demo's local Core
 //      (test/responsive/casino-demo/local-core.js — the Core's own game engines);
-//   2. Commandes, Roue du Sub, Événements, Chaos, Dragon, level: ./fixtures.js;
+//   2. Commandes, Roue du Sub, Événements, Chaos, Dragon, Jeu des mots, level: ./fixtures.js;
 //   3. everything else (session, TTS, Soundboard, Bonk, Tombola with an open round, moderation, Music Hub): the
 //      anonymised calibration fixtures (calibration/adapter.js).
 // The frame's query: previewRole=viewer|moderator|broadcaster, previewOpen=profile|bjwatch (a first tap, below).
@@ -83,6 +83,8 @@ async function route(method, path, body, rawPath, key) {
       actor: { ...me.actor, role: 'broadcaster' },
     };
   }
+  if (method === 'GET' && path === '/modules/v3/word_game/state')
+    return ok(F.wordGameState());
   if (method === 'GET' && path === '/viewer/progression')
     return ok(F.PROGRESSION);
   if (method === 'GET' && path === '/modules/v3') {
