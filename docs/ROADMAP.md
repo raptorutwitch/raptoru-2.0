@@ -138,6 +138,12 @@ close ici et ne revient plus ailleurs.
 - **Manque** : une lecture viewer au Core (jamais la réponse d'un mot actif, seulement son mélange), une vue dans
   l'extension (module de session v2, PC et mobile), l'actualisation automatique, les tests.
 - **Quand** : après la V1 (gel de l'extension, § 0).
+- **État (10/12)** : **développé, à valider par Antoni dans le Lab** (branche `feat/word-game-ext`). Core :
+  `word-game/viewer-state.ts`, lu par `GET /modules/v3/word_game/state` (hôte des modules, même porte en Production et
+  dans l'EBS du Lab) ; la requête ne lit jamais la colonne `word` d'un mot actif. Extension : carte « Jeu des mots » du
+  Hub (`modules/word-game/`, vue chargée à l'ouverture), relecture toutes les 4 s pendant le live tant que la vue est
+  ouverte et visible, 20 s hors live. Toujours proposée (hors live : « Aucun mot en cours ! »). Reste : validation
+  visuelle PC et mobile, décision d'inclure ou non la carte dans le paquet de la V1.
 
 **B. Monnaies personnalisées et module Événements** (décidé le 29/10, confirmé le 10/12)
 

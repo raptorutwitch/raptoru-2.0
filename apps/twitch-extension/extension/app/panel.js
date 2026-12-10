@@ -39,6 +39,8 @@ import '../modules/music/module.js';
 // Interactions (Chaos V2, docs/chaos/EXTENSION_INTERACTIONS.md): its entry — proposed only when the session says
 // `chaos.enabled`; its view and sheets load on opening.
 import '../modules/interactions/module.js';
+// Jeu des mots (ROADMAP § 3.3 A): the shuffles to find and the words found, live — its view and sheet load on opening.
+import '../modules/word-game/module.js';
 // Tombola V1 for the sessions without V2 (its « open » rule is also the Hub's and the header's).
 import { raffleIsActive } from '../shared/tombola-v1.js';
 import { createRaffleBubble } from './raffle-bubble.js';
@@ -132,6 +134,8 @@ const HUB_MODULE_STYLES = Object.freeze({
   random_ban_ext: { icon: 'games', color: '#ff2f55', color2: '#6d0d2a' },
   // Interactions (Chaos V2, Bonk, Régie ; maquette Lab) : framboise désaturée vers ardoise, à part du cramoisi des Mini-jeux.
   interactions: { icon: 'chaos', color: '#9e2941', color2: '#2c3a44' },
+  // Jeu des mots: sky to indigo, letter tiles (apart from Commandes' teal and the Mini-jeux crimson).
+  word_game: { icon: 'words', color: '#0ea5e9', color2: '#4338ca' },
 });
 const HUB_DEFAULT_STYLE = Object.freeze({ icon: 'module', color: '#8b5cf6', color2: '#6366f1' });
 const MODERATION_MODULE = Object.freeze({
