@@ -29,6 +29,10 @@ partir du rapport ergonomique d'Antoni (il parcourt l'aperçu). Timeouts Twitch 
 jusqu'à une décision dédiée (docs/TWITCH_TIMEOUT_EXTENSION.md). Futurs : monnaies
 personnalisées et Événements, défis, cosmétiques, catalogue des commandes, Le Panthéon (dépôt privé
 raptorutwitch/pantheon). StreamElements ne garde que les dons.
+REBRANDING passe 1 (10/12, LOCAL, non poussé, à valider visuellement par Antoni) : branche feat/rebrand-extension
+(worktree rb-hub ; aperçu servi depuis Worktrees/scenes-caps détaché dessus) : Hub regroupé, favoris (Core
+/v1/ext/viewer/favorites + migration 20261210130000 NON appliquée), notification Tombola « Join », profil, onglets
+Interactions, modération Chaos. Après ses retours : passe 2, puis push/PR/CI, déploiement Core (migration) et ZIP.
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
