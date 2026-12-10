@@ -12,6 +12,17 @@ Aucune archive n'a été créée, copiée ni versionnée. Les ZIP **ne vont jama
 Les 7 statuts à ne pas confondre : sur `main` → construit → publié → déployé → activé → vérifié en test → **testé en
 live**. Seul « validé par Antoni » vaut validation ([PROJECT_STATUS.md](PROJECT_STATUS.md) § 2).
 
+## 0 bis. Relevé du 10/12/2026 (fait foi sur le § 0)
+
+| Élément               | Valeur                                                                                                                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core                  | `ba422280` (PR #165, Dragon dans le Dock), déployé par Antoni dans Coolify le 09/12 pendant le live ; avant : `bc11fc93` (09/12 17:04 UTC), `64d45299`, `1e472647`, `7d51c0c8`, `d4db9d0f` (09/12) |
+| Bot                   | `df3adb5e` (22/11), inchangé                                                                                                                                                                       |
+| Studio                | **0.1.51** publiée et installée (09/12, workflow `48356545042`) ; 0.1.50, 0.1.49, 0.1.48 publiées le 09/12 ; 0.1.45 → 0.1.47 le 27/11                                                              |
+| Extension publique    | `be1744e75f63` (20/11), inchangée                                                                                                                                                                  |
+| Extension Hosted Test | `388143f86d52` téléversée par Antoni le 09/12 ; avant : `30c1775e245b` (27/11, téléversement non tracé), `2e2eaf3ae34a` (20/11)                                                                    |
+| Prête à publier       | `raptoru-live-PRODUCTION-bc11fc93a449-depuis-be1744e-69-commits-shell-v2.zip`, SHA-256 `38446ff20f4c9ba31a572d5d0be0cf9103bacd6f202612bfbd18140867f56ead`, inventaire `2d3816a8bac5` validé        |
+
 ## 0. Relevé du 22/11/2026 (Core, ZIP prêt ; le reste au 20/11 ; fait foi sur les tableaux plus bas, restés au 10/11)
 
 | Élément                 | Valeur                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

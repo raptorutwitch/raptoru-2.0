@@ -1,6 +1,6 @@
 # Index de la documentation
 
-Mis à jour le 22/11/2026 (checkpoint : fin du Casino V1, transition Chatbox). **Un seul point d'entrée : [REPRISE.md](REPRISE.md)** (§ 0 : résumé ; § 5 : état exact ; § 6 : comment reprendre). Pour ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md). Chaque sujet a une seule source de vérité :
+Mis à jour le 10/12/2026 (bilan global avant la V1 officielle : [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)). **Un seul point d'entrée : [REPRISE.md](REPRISE.md)** (§ 0 : résumé ; § 5 : état exact ; § 6 : comment reprendre). Pour ChatGPT : [REPRISE_CHATGPT.md](REPRISE_CHATGPT.md). Chaque sujet a une seule source de vérité :
 
 | Sujet                         | Source unique                                      |
 | ----------------------------- | -------------------------------------------------- |
@@ -35,6 +35,7 @@ déplacer**.
 | [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md)             | méthode de travail d'un agent : classes A/B/C/D, tests et CI, attentes, livraison, outils, pièges connus        | Référence |
 | [PROJECT_STATUS.md](PROJECT_STATUS.md)             | photographie du projet : versions, environnements, fonctionnalités, tests, bugs, décisions, actions d'Antoni    | Référence |
 | [ROADMAP.md](ROADMAP.md)                           | état de chaque module (livré, développé, à valider, à développer), chantiers, prochaines fonctionnalités        | Référence |
+| [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)   | bilan global du 10/12 : cohérence code / Production, données, publication Twitch, maturité, route vers la V1    | Référence |
 | [../CLAUDE.md](../CLAUDE.md)                       | règles de travail des agents                                                                                    | Référence |
 | [../SECURITY.md](../SECURITY.md)                   | dépôt public : secrets, signalement                                                                             | Référence |
 | [WORKSPACES.md](WORKSPACES.md)                     | carte des worktrees, branches et dossiers du projet                                                             | Référence |
