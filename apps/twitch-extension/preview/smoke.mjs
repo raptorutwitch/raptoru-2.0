@@ -114,8 +114,17 @@ for (const frame of sizes)
       open = `not open (${await page.evaluate(() => `${document.querySelector('[data-view]')?.dataset.view} ${document.querySelector('[data-scroll-key]')?.dataset.scrollKey ?? ''}`)})`;
     }
     await page.waitForTimeout(1500);
-    if (screen.id === 'profile' && !(await page.$('.mp-panel')))
+    if (screen.id.startsWith('profile') && !(await page.$('.mp-panel')))
       open = 'mini-profile not open';
+    if (screen.id === 'profilehist' && !(await page.$('.mp-panel .mp-h')))
+      open = 'mini-profile history empty';
+    // The open Tombola (fixtures-shell.js) is announced at the bottom of every screen but its own page.
+    if (
+      open === 'ok' &&
+      screen.id !== 'raffle' &&
+      !(await page.$('.rl-raffle-toast'))
+    )
+      open = 'Tombola notification missing';
     // The console's Dragon section (a module section, docs/DRAGON_OVERLAY.md § 12.1): its fictitious history.
     if (screen.id === 'moderation' && open === 'ok') {
       await page

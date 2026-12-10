@@ -19,6 +19,7 @@ import {
 } from '../extension/modules/interactions/catalog.js';
 import * as F from './fixtures.js';
 import { interactionsCall } from './fixtures-interactions.js';
+import { withShell } from './fixtures-shell.js';
 
 const query = new URLSearchParams(location.search);
 const ROLE = ['viewer', 'moderator', 'broadcaster'].includes(
@@ -65,7 +66,7 @@ async function session(path) {
     chaos: { enabled: true },
   });
   if (out.moderation?.tts) out.moderation.tts.can_moderate = team;
-  return out;
+  return withShell(out, { joined }); // history and Tombola (fixtures-shell.js)
 }
 
 let joined = false;
@@ -269,9 +270,13 @@ await registry.loadHostModules({
 });
 
 // ?previewOpen=: opened as a viewer would, by a tap — profile: the mini-profile (the avatar right of the wallet);
-// bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
-const OPEN = { profile: '.mp-avatar-btn', bjwatch: '[data-watch]' };
-const target = OPEN[query.get('previewOpen')];
+// profilehist: its Historique tab; bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
+const OPEN = {
+  profile: ['.mp-avatar-btn'],
+  profilehist: ['.mp-avatar-btn', '[data-tab="hist"]'],
+  bjwatch: ['[data-watch]'],
+};
+const taps = OPEN[query.get('previewOpen')];
 /** `sel` in the page or in an open shadow root (the casino draws in its own). */
 function deep(sel, root = document) {
   const hit = root.querySelector(sel);
@@ -283,15 +288,17 @@ function deep(sel, root = document) {
     }
   return null;
 }
-if (target)
+if (taps)
   (async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    for (let t = 0; t < 15_000; t += 100) {
-      // Found: one more beat, so the screen that drew it is ready to answer (the casino's lobby redraws once).
-      if (deep(target)) {
-        await wait(600);
-        return deep(target)?.click();
+    for (const target of taps)
+      for (let t = 0; t < 15_000; t += 100) {
+        // Found: one more beat, so the screen that drew it is ready to answer (the casino's lobby redraws once).
+        if (deep(target)) {
+          await wait(600);
+          deep(target)?.click();
+          break;
+        }
+        await wait(100);
       }
-      await wait(100);
-    }
   })();

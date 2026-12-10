@@ -28,7 +28,7 @@ import { readTutorialDisabled, writeTutorialDisabled } from '../shared/tutorial-
 // v2 : Soundboard, Bonk, TTS (V2 puis V1) et Modération (D4 puis V1) ne sont plus importés ici : app/lazy-views.js les
 // charge à l'ouverture du module (ou en arrière-plan une fois le Hub affiché). Ils s'enregistrent comme avant.
 import { lazyViewReady, loadLazyView, prefetchLazyViews } from './lazy-views.js';
-import { historyActionIcon, historyCost, historyQuantity } from '../shared/history-format.js';
+import { historyLine, historyRows } from '../shared/history-format.js';
 // Session modules: each registers itself (card, availability, view) — the import order is the Hub order.
 import '../shared/commands-public.js';
 import '../shared/sub-wheel-ext.js';
@@ -626,10 +626,10 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     restoreScrollPositions();
   }
 
-  // Bulle « Tombola » (point vert = ouverte, app/raffle-bubble.js) : depuis le Hub et chaque module, tant qu'elle est
-  // ouverte et que le viewer n'y est pas inscrit (état de la session : state.raffle, lu par le sondage du socle et par
-  // le signal Twitch). « Tombola » ouvre sa page, dont le retour rend le module tel qu'il était ; « Rejoindre » inscrit
-  // sur place (la même action que la page). Jamais une notification (experience.js : raffle.open est un état du direct).
+  // Notification « Tombola » (app/raffle-bubble.js) : en bas du Hub et de chaque module, tant qu'elle est ouverte, que le
+  // viewer n'y est pas inscrit et ne l'a pas masquée (état de la session : state.raffle, lu par le sondage du socle et
+  // par le signal Twitch). « Tombola ouverte ! » ouvre sa page, dont le retour rend le module tel qu'il était ;
+  // « Rejoindre » inscrit sur place (la même action que la page). Pas une entrée du centre de notifications.
   const raffleBubble = createRaffleBubble({
     document,
     icon: (name, className) => hubIcon(document, name, className),
@@ -875,98 +875,32 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     return overlay;
   }
 
-  function historyIdentity(row) {
-    const login = String(row?.login ?? '').trim().replace(/^@+/, '');
-    const viewer = String(state?.viewer_login ?? '').trim().replace(/^@+/, '');
-    if (!login || (viewer && login.toLowerCase() === viewer.toLowerCase())) return '';
-    return `@${login} · `;
-  }
-
   function personalHistory() {
     const section = el('section', 'jdm-history');
     section.setAttribute('aria-label', 'Mes actions');
     const head = el('div', 'jdm-history__head');
     head.append(el('strong', 'jdm-history__title', 'Mes actions'));
     section.append(head);
-    const receipts = Array.isArray(state?.action_receipts) ? state.action_receipts : [];
-    const receiptIds = new Set(receipts.map((row) => String(row.id || '')));
-    const playedHistory = (Array.isArray(state?.recent_activity) ? state.recent_activity : [])
-      .filter((row) => !receiptIds.has(String(row.id || '')))
-      .map((row) => ({ ...row, status: 'played' }));
-    const rows = [...receipts, ...playedHistory]
-      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+    const rows = historyRows(state);
     if (!rows.length) {
       section.append(el('p', 'jdm-hint', 'Aucune interaction enregistrée pour le moment.'));
       return section;
     }
-    const labels = { tts: 'TTS', soundboard: 'Soundboard', bonk: 'Bonk' };
-    const statusLabels = {
-      queued: 'En file · en attente de SAMMI',
-      processing: 'Transmis à SAMMI',
-      accepted: 'Acceptée · en attente du bridge',
-      dispatched: 'Transmise à SAMMI',
-      executed: 'Exécutée',
-      enabled: 'Activé',
-      disabled: 'Désactivé',
-      failed: 'Échec d’exécution',
-      timeout: 'Délai dépassé · exécution non confirmée',
-      uncertain: 'Exécution non confirmée',
-      no_active: 'Aucun TTS actif',
-      played: 'Joué',
-      refunded: 'Remboursé',
-      refund_pending: 'Remboursement en cours',
-      failed_no_charge: 'Échec — aucun jeton perdu',
-      credit_restored: 'Crédit restauré — réessaie',
-      review: 'Vérification nécessaire',
-    };
-    const statusShortLabels = {
-      queued: 'En file',
-      processing: 'Envoi',
-      accepted: 'Acceptée',
-      dispatched: 'Transmise',
-      executed: 'Exécutée',
-      enabled: 'Activé',
-      disabled: 'Désactivé',
-      failed: 'Échec',
-      timeout: 'Délai',
-      uncertain: 'Incertain',
-      no_active: 'Aucun actif',
-      played: 'Joué',
-      refunded: 'Remboursé',
-      refund_pending: 'Rembours.',
-      failed_no_charge: 'Échec · 0 perdu',
-      credit_restored: 'Crédit restauré',
-      review: 'Vérif.',
-    };
     const list = el('ol', 'jdm-history__list');
-    for (const row of rows.slice(0, 20)) {
-      const status = statusLabels[row.status] ? row.status : 'review';
-      const item = el('li', `jdm-history__item is-${status}`);
-      const actionId = String(row.action || '').toLowerCase();
-      const action = labels[actionId] || row.label || 'Interaction';
-      const detail = row.action === 'tts' || row.action === 'TTS'
-        ? ''
-        : String(row.detail || '').trim();
-      const identity = historyIdentity(row);
-      const quantity = historyQuantity(row);
-      const targetLogin = String(row.target_login ?? '').trim().replace(/^@+/, '');
-      const target = targetLogin ? ` → @${targetLogin}` : '';
-      const cost = historyCost(row);
-      const date = new Date(row.created_at || 0);
-      const when = Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-      const summary = `${identity}${detail || action}${quantity}${target}`;
-      const icon = el('span', 'jdm-history__icon', historyActionIcon(actionId));
+    for (const row of rows) {
+      const line = historyLine(row, state?.viewer_login);
+      const item = el('li', `jdm-history__item is-${line.status}`);
+      const icon = el('span', 'jdm-history__icon', line.icon);
       icon.setAttribute('aria-hidden', 'true');
-      const actionNode = el('strong', 'jdm-history__action', summary);
-      const statusNode = el('span', 'jdm-history__status', statusShortLabels[status]);
-      statusNode.title = statusLabels[status];
-      statusNode.setAttribute('aria-label', statusLabels[status]);
-      const timeNode = el('time', 'jdm-history__when', when);
-      if (when) timeNode.dateTime = date.toISOString();
-      item.setAttribute('aria-label', [summary, cost, statusLabels[status], when].filter(Boolean).join(' · '));
+      const statusNode = el('span', 'jdm-history__status', line.statusShort);
+      statusNode.title = line.statusLabel;
+      statusNode.setAttribute('aria-label', line.statusLabel);
+      const timeNode = el('time', 'jdm-history__when', line.when);
+      if (line.iso) timeNode.dateTime = line.iso;
+      item.setAttribute('aria-label', [line.summary, line.cost, line.statusLabel, line.when].filter(Boolean).join(' · '));
       item.title = item.getAttribute('aria-label');
-      item.append(icon, actionNode);
-      if (cost) item.append(el('span', 'jdm-history__cost', cost));
+      item.append(icon, el('strong', 'jdm-history__action', line.summary));
+      if (line.cost) item.append(el('span', 'jdm-history__cost', line.cost));
       item.append(statusNode, timeNode);
       list.append(item);
     }
@@ -1494,6 +1428,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
           restrictions: state.restrictions ?? [],
           notices: moduleNotices(ACTIONS_MODULE),
           history: modules.some((mod) => mod.id === ACTIONS_MODULE.id),
+          actions: historyRows(state), // the Historique tab of the panel (the same rows as the Historique screen)
           rankingUrl: state.site_url || '',
           sound: {
             on: viewerPreferenceValue === true,
@@ -1504,6 +1439,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
         },
         openHistory: () => navigateTo(ACTIONS_MODULE.id),
         refresh: () => onRefresh?.(),
+        openTutorial,
         closeDrawers: () => {
           if (!notificationCenterOpen) return;
           notificationCenterOpen = false;
@@ -1575,8 +1511,6 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
       tutorial.title = 'Tutoriel';
       tutorial.append(el('span', 'rh-tuto__q', '?'));
       tutorial.addEventListener('click', openTutorial);
-      const hubRaffleChip = raffleShortcut();
-      if (hubRaffleChip) utilLeft.append(hubRaffleChip);
       util.append(utilLeft, launcherHost, utilRight, tutorial);
       dock.append(rail, util);
       hub.append(top, stage, dock, allModules);
@@ -1675,8 +1609,6 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
         navigateTo(raffleReturn);
       });
       headLeft.append(back);
-      const raffleChipNode = raffleShortcut();
-      if (raffleChipNode) headLeft.append(raffleChipNode);
       if (isRaffle) {
         const raffleHeader = state?.raffle ?? {};
         const raffleOpen = raffleIsActive(raffleHeader);
@@ -1758,6 +1690,9 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     }
 
     if (tutorialOpen && !openModule) root.append(tutorialDialog(experience.tutorial));
+    // The Tombola notification floats at the bottom of every screen (Hub and modules), which reserves its height.
+    const raffleToast = raffleShortcut();
+    if (raffleToast) root.append(raffleToast);
   }
 
   return {
