@@ -1,0 +1,145 @@
+// Smoke test of the whole-extension preview: every starting screen opens, at PC and mobile sizes, in the role it
+// needs, with no page error, no console error and no route left unanswered by the fake EBS.
+//   npm run preview:smoke -w @raptoru/twitch-extension      (headless Chromium, nothing leaves the machine)
+// Exits 1 on a failure. `--shots <dir>`: a screenshot per screen and size in <dir> (outside the repository).
+/* global document, window */
+import console from 'node:console';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { startPreview } from './preview.mjs';
+import { FRAMES, SCREENS, frameUrl } from './screens.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(join(HERE, '../../../package.json'))(
+  '@playwright/test',
+);
+const shotsAt = process.argv.indexOf('--shots');
+const shots = shotsAt > 0 ? process.argv[shotsAt + 1] : null;
+if (shots) mkdirSync(shots, { recursive: true });
+
+const server = await startPreview(Number(process.env.PORT || 4482));
+const root = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch();
+const sizes = FRAMES.filter(([id]) => ['v651', 'm390'].includes(id));
+const failures = [];
+
+// The preview page itself: its frames side by side, each one the extension reaching its Hub.
+{
+  const page = await browser.newPage({
+    viewport: { width: 1400, height: 1000 },
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${root}/?s=hub&r=viewer&f=v651,m390`);
+  const ok = await page
+    .waitForFunction(
+      () => {
+        const frames = [...document.querySelectorAll('iframe')];
+        return (
+          frames.length === 2 &&
+          frames.every(
+            (f) =>
+              f.contentDocument?.querySelector('[data-view]')?.dataset.view ===
+              'home',
+          )
+        );
+      },
+      null,
+      { timeout: 15_000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  const bad = [ok ? '' : 'frames not at the Hub', ...errors].filter(Boolean);
+  console.log(
+    `${bad.length ? '✗' : '✓'} page${bad.length ? ` — ${bad.join(' | ')}` : ''}`,
+  );
+  if (bad.length) failures.push('page');
+  await page.close();
+}
+
+for (const frame of sizes)
+  for (const [screen, role] of SCREENS.flatMap((s) =>
+    // The team's screens in both team roles; the Roue du Sub also with its team part.
+    (s.team
+      ? ['moderator', 'broadcaster']
+      : s.id === 'subwheel'
+        ? ['viewer', 'moderator']
+        : ['viewer']
+    ).map((r) => [s, r]),
+  )) {
+    const ctx = await browser.newContext({
+      viewport: { width: frame[3], height: frame[4] },
+    });
+    // First-visit tours (Bonk) would cover the module: seen already, as for a returning viewer.
+    await ctx.addInitScript(() => {
+      try {
+        window.localStorage.setItem(
+          'raptoru-live:tutorial-disabled:bonk:v1',
+          '1',
+        );
+      } catch {
+        /* */
+      }
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    // Belt and braces: the Lab policy already forbids any other origin.
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+    await page.goto(`${root}${frameUrl(frame, screen, role)}`);
+    let open;
+    try {
+      await page.waitForFunction(
+        (want) => {
+          const v = document.querySelector('[data-view]')?.dataset.view;
+          if (!want) return v === 'home';
+          // The moderation console draws its own screen (no module body).
+          if (want === 'moderation')
+            return v === 'module' && !!document.querySelector('.modv2');
+          const key =
+            document.querySelector('[data-scroll-key]')?.dataset.scrollKey;
+          return v === 'module' && key === `module-${want}`;
+        },
+        screen.module ?? null,
+        { timeout: 10_000 },
+      );
+      open = 'ok';
+    } catch {
+      open = `not open (${await page.evaluate(() => `${document.querySelector('[data-view]')?.dataset.view} ${document.querySelector('[data-scroll-key]')?.dataset.scrollKey ?? ''}`)})`;
+    }
+    await page.waitForTimeout(1500);
+    if (screen.id === 'profile' && !(await page.$('.mp-panel')))
+      open = 'mini-profile not open';
+    const misses = await page.evaluate(() => [
+      ...(window.__previewMisses ?? []),
+    ]);
+    if (shots)
+      await page.screenshot({
+        path: join(shots, `${frame[0]}-${screen.id}-${role}.png`),
+      });
+    const bad = [
+      open !== 'ok' ? open : '',
+      ...errors,
+      ...misses.map((m) => `unanswered ${m}`),
+    ].filter(Boolean);
+    console.log(
+      `${bad.length ? '✗' : '✓'} ${frame[0]} ${screen.id} ${role}${bad.length ? ` — ${bad.join(' | ')}` : ''}`,
+    );
+    if (bad.length) failures.push(`${frame[0]} ${screen.id} ${role}`);
+    await ctx.close();
+  }
+
+await browser.close();
+server.close();
+console.log(
+  failures.length
+    ? `${failures.length} échec(s) : ${failures.join(', ')}`
+    : 'Aperçu : tous les écrans s’ouvrent sans erreur.',
+);
+process.exit(failures.length ? 1 : 0);

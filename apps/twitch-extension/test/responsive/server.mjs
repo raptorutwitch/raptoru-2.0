@@ -6,6 +6,8 @@
 //   /casino/*, /casino-v2/* -> extension/ in demo mode answered by the casino demo's LOCAL Core (casino-demo/
 //              local-core.js, bundled by casino-demo/build.mjs into out/casino-demo-core.js, served at
 //              /bench/casino-demo-core.js): the Core's own game engines, fictitious Jetons, no network
+//   /preview/*, /preview-v2/* -> extension/ in demo mode answered by the whole-extension preview's fake EBS (preview/
+//              fake-ebs.js, bundled by preview/preview.mjs and handed in `pages` as /bench/preview-ebs.js): no network
 //   /live/*  -> extension/ in 'test' mode (real connected client) against core.bench.invalid (never resolves):
 //              no helper -> grey-screen guard (F6); requests.mjs intercepts that host with a fake Core (F2)
 // The Twitch helper <script> is stripped from the HTML on the fly (no network to Twitch).
@@ -63,6 +65,10 @@ const runtime = (variant, shell) => {
   if (variant === 'casino')
     return `import { casinoDemoCall } from '/bench/casino-demo-core.js';
 export const RUNTIME = Object.freeze({ mode: 'demo', environment: 'démo locale', apiBase: '', siteUrl: '', buildId: ${JSON.stringify(PACKAGED ? `${PACKAGED} · banc local` : 'casino-demo')}${shellField}, fixtureCall: casinoDemoCall });
+`;
+  if (variant === 'preview')
+    return `import { previewCall } from '/bench/preview-ebs.js';
+export const RUNTIME = Object.freeze({ mode: 'demo', environment: 'aperçu local', apiBase: '', siteUrl: '', buildId: 'apercu'${shellField}, fixtureCall: previewCall });
 `;
   if (variant === 'live')
     return `export const RUNTIME = Object.freeze({ mode: 'test', apiBase: 'https://core.bench.invalid/v1/ext', siteUrl: '', buildId: 'bench-live'${shellField} });
@@ -136,9 +142,10 @@ export function startServer(
         });
         return res.end(json);
       }
-      const m = /^\/(calib|demo|live|casino)(?:-(legacy|v2))?(\/.*)$/.exec(
-        decodeURIComponent(url.pathname),
-      );
+      const m =
+        /^\/(calib|demo|live|casino|preview)(?:-(legacy|v2))?(\/.*)$/.exec(
+          decodeURIComponent(url.pathname),
+        );
       if (!m) {
         res.writeHead(404);
         return res.end();
