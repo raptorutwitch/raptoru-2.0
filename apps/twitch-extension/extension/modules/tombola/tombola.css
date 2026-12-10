@@ -1096,33 +1096,67 @@ html:where([data-mq~="m19"]):has(body.component-view){
     mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent);
   }
 
-/* Badge « Tombola » : raccourci du socle vers la Tombola (app/panel.js, raffleShortcut), sur le Hub (barre du bas) et
-   dans l'en-tête de chaque module, tant qu'elle est ouverte et que le viewer n'y est pas inscrit. Compact : contour
-   framboise, point vert « ouverte » entouré d'une onde très discrète (coupée si le viewer réduit les animations). */
-.jdm-raffle-chip {
-  position: relative;
-  display: inline-flex;
-  flex: none;
+/* Notification « Tombola » (app/raffle-bubble.js, posée par app/panel.js à la fin de chaque écran) : tant qu'une
+   tombola est ouverte et que le viewer n'y est pas inscrit ni ne l'a masquée. En bas de la fenêtre, centrée, au premier
+   plan, de la largeur de son contenu (jamais une barre étirée). Règle d'emplacement : l'écran affiché (Hub ou module)
+   lui réserve sa hauteur en bas tant qu'elle est là — rien n'est jamais caché dessous (mise du Casino, envoi du TTS, tir
+   du Bonk…) ; masquée ou inscrite, la place revient à l'écran. Entrée par le bas une fois par tombola, puis une
+   pulsation douce de toute la carte ; rien ne bouge si le viewer réduit les animations. */
+.jdm-shell {
+  --rl-rt-h: calc(30 * var(--g));
+  --rl-rt-gap: calc(6 * var(--g));
+  --rl-rt-space: calc(var(--rl-rt-h) + 2 * var(--rl-rt-gap) + env(safe-area-inset-bottom, 0px));
+}
+.mobile .jdm-shell { --rl-rt-h: calc(36 * var(--g)); }
+/* The strip it needs replaces the shell's own bottom padding (a module ends just above it) and the Hub's bottom gap. */
+#panel.jdm-shell:has(> .rl-raffle-toast) { padding-bottom: var(--rl-rt-space); }
+.jdm-shell:has(> .rl-raffle-toast) > .rh-hub { --rh-bottom: var(--rl-rt-space); }
+.rl-raffle-toast {
+  position: fixed;
+  z-index: 45;
+  bottom: calc(var(--rl-rt-gap) + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.rl-raffle-toast.is-new { animation: rl-rt-in .5s cubic-bezier(.2, .9, .25, 1.15) both; }
+@keyframes rl-rt-in {
+  from { opacity: 0; transform: translate(-50%, calc(100% + 24px)); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.rl-raffle-toast__card {
+  display: flex;
+  min-width: 0;
+  height: var(--rl-rt-h);
+  box-sizing: border-box;
   align-items: center;
   gap: calc(6 * var(--g));
-  min-height: calc(26 * var(--g));
-  padding: 0 calc(9 * var(--g)) 0 calc(8 * var(--g));
-  border: 1px solid rgba(214, 69, 101, .75);
-  border-radius: 999px;
-  background: rgba(158, 41, 65, .16);
-  color: #ffe1e8;
+  padding: 0 calc(3 * var(--g)) 0 calc(9 * var(--g));
+  border: 1px solid rgba(249, 168, 212, .55);
+  border-radius: calc(9 * var(--g));
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(236, 72, 153, .5), transparent 60%),
+    linear-gradient(135deg, #5a1a4a, #34164f);
+  box-shadow: 0 calc(8 * var(--g)) calc(22 * var(--g)) rgba(6, 2, 14, .6), 0 0 0 1px rgba(0, 0, 0, .25);
+  color: #fff;
   font-size: var(--fs-11);
   font-weight: 750;
   white-space: nowrap;
+  pointer-events: auto;
+  animation: rl-rt-pulse 2.6s ease-in-out infinite;
 }
-.jdm-raffle-chip:has(.jdm-raffle-chip__open:hover) { border-color: #f0708c; background: rgba(158, 41, 65, .28); color: #fff; }
-/* « Tombola » (ouvre la page) et « Rejoindre » (inscrit sur place, app/raffle-bubble.js) : deux boutons dans la bulle. */
-.jdm-raffle-chip__open,
-.jdm-raffle-chip__join {
+@keyframes rl-rt-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 calc(8 * var(--g)) calc(22 * var(--g)) rgba(6, 2, 14, .6), 0 0 0 0 rgba(236, 72, 153, .0); }
+  50% { transform: scale(1.025); box-shadow: 0 calc(8 * var(--g)) calc(22 * var(--g)) rgba(6, 2, 14, .6), 0 0 0 calc(4 * var(--g)) rgba(236, 72, 153, .18); }
+}
+.rl-raffle-toast__open,
+.rl-raffle-toast__join,
+.rl-raffle-toast__hide {
   display: inline-flex;
   align-items: center;
-  gap: calc(6 * var(--g));
-  min-height: inherit;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1131,24 +1165,43 @@ html:where([data-mq~="m19"]):has(body.component-view){
   font: inherit;
   cursor: pointer;
 }
-.jdm-raffle-chip__open:focus-visible,
-.jdm-raffle-chip__join:focus-visible { outline: 2px solid #f9a8b8; outline-offset: 2px; border-radius: 999px; }
-.jdm-raffle-chip__join {
-  min-height: calc(18 * var(--g));
-  margin-left: calc(2 * var(--g));
-  padding: 0 calc(7 * var(--g));
-  border-radius: 999px;
-  background: rgba(52, 211, 153, .16);
-  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, .45);
-  color: #c9f7e1;
+.rl-raffle-toast__open { gap: calc(6 * var(--g)); min-height: 100%; }
+.rl-raffle-toast__open:hover .rl-raffle-toast__label { text-decoration: underline; text-underline-offset: 2px; }
+.rl-raffle-toast__icon { width: calc(16 * var(--g)); height: calc(16 * var(--g)); flex: none; color: #f9a8d4; }
+.rl-raffle-toast__join {
+  height: calc(22 * var(--g));
+  padding: 0 calc(10 * var(--g));
+  border-radius: calc(6 * var(--g));
+  background: #fff;
+  color: #9d174d;
   font-size: var(--fs-10, var(--fs-11));
+  font-weight: 800;
 }
-.jdm-raffle-chip__join:hover:not(:disabled) { background: rgba(52, 211, 153, .3); color: #fff; }
-.jdm-raffle-chip__join:disabled { cursor: progress; opacity: .75; }
-.jdm-raffle-chip__msg { color: #fecdd3; font-weight: 650; font-size: var(--fs-10, var(--fs-11)); }
-.jdm-raffle-chip__done { display: inline-flex; align-items: center; gap: calc(6 * var(--g)); }
-.jdm-raffle-chip.is-joined { border-color: rgba(52, 211, 153, .55); background: rgba(16, 80, 60, .2); color: #c9f7e1; }
-.jdm-raffle-chip__dot {
+.rl-raffle-toast__join:hover:not(:disabled) { background: #fde7f3; }
+.rl-raffle-toast__join:disabled { cursor: progress; opacity: .8; }
+.rl-raffle-toast__join.is-see { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.rl-raffle-toast__hide {
+  width: calc(22 * var(--g));
+  height: calc(22 * var(--g));
+  justify-content: center;
+  border-radius: calc(6 * var(--g));
+  color: rgba(255, 255, 255, .6);
+  font-size: var(--fs-14, 14px);
+  font-weight: 500;
+  line-height: 1;
+}
+.rl-raffle-toast__hide:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.rl-raffle-toast :is(button):focus-visible { outline: 2px solid #fbcfe8; outline-offset: 1px; border-radius: calc(6 * var(--g)); }
+.rl-raffle-toast__msg { color: #fecdd3; font-size: var(--fs-10, var(--fs-11)); font-weight: 650; }
+.rl-raffle-toast__done { display: inline-flex; align-items: center; gap: calc(6 * var(--g)); padding-right: calc(6 * var(--g)); }
+.rl-raffle-toast.is-joined .rl-raffle-toast__card {
+  border-color: rgba(52, 211, 153, .6);
+  background: linear-gradient(135deg, #0f4a3a, #163a3f);
+  color: #d1fae5;
+  animation: none;
+}
+/* Point vert « ouverte », entouré d'une onde discrète. */
+.rl-raffle-toast__dot {
   position: relative;
   flex: none;
   width: calc(7 * var(--g));
@@ -1156,44 +1209,25 @@ html:where([data-mq~="m19"]):has(body.component-view){
   border-radius: 50%;
   background: #34d399;
 }
-.jdm-raffle-chip__dot::after {
-  content: "";
+.rl-raffle-toast__dot::after {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
   border: 1px solid #34d399;
+  border-radius: 50%;
+  content: "";
   animation: jdm-raffle-ping 2.6s ease-out infinite;
 }
 @keyframes jdm-raffle-ping {
   0% { transform: scale(1); opacity: .7; }
   60%, 100% { transform: scale(2.4); opacity: 0; }
 }
-.jdm-raffle-chip.is-new { animation: jdm-raffle-in .28s cubic-bezier(.3, .7, .2, 1); }
-@keyframes jdm-raffle-in { from { opacity: 0; transform: translateY(-3px) scale(.96); } }
-/* En-tête d'un module : le côté gauche prend la largeur du retour et du badge, le titre (ou le sélecteur) se range
-   au milieu de ce qui reste : rien ne se chevauche, même dans le panneau de 318 px. */
-.jdm-module__screen-head:has(.jdm-module__screen-side--left .jdm-raffle-chip) { grid-template-columns: auto minmax(0, 1fr) auto; }
-:root:not([data-surface="video"]) .jdm-module__screen-side--left .jdm-raffle-chip { padding: 0 calc(8 * var(--g)) 0 calc(7 * var(--g)); }
-.mobile .jdm-raffle-chip { min-height: calc(32 * var(--g)); }
-.mobile .jdm-raffle-chip__join { min-height: calc(24 * var(--g)); padding: 0 calc(9 * var(--g)); }
-.jdm-raffle-chip__icon { display: none; width: calc(15 * var(--g)); height: calc(15 * var(--g)); flex: none; }
-/* En-tête étroit (téléphone, panneau) avec le bouclier des modérateurs : le point et le billet seuls, le nom reste lu
-   (aria-label, infobulle) ; le sélecteur ou le titre gardent leur place. */
-@media (max-width: 400px) {
-  .jdm-module__screen-head:has(.jdm-modshield) .jdm-raffle-chip__label { display: none; }
-  .jdm-module__screen-head:has(.jdm-modshield) .jdm-raffle-chip__icon { display: block; }
-  .jdm-module__screen-head:has(.jdm-modshield) .jdm-raffle-chip { gap: calc(4 * var(--g)); padding: 0 calc(6 * var(--g)); }
-  .jdm-module__screen-head:has(.jdm-modshield) .jdm-raffle-chip__msg { display: none; }
-}
-/* Barre du bas du Hub et en-tête d'un module, étroits (panneau, téléphone) : avec « Rejoindre », le billet
-   remplace le mot « Tombola » (lu par l'infobulle et l'aria-label) pour que rien ne sorte de l'écran. */
-@media (max-width: 460px) {
-  :is(.rh-util__side--left, .jdm-module__screen-side--left) .jdm-raffle-chip:has(.jdm-raffle-chip__join) .jdm-raffle-chip__label { display: none; }
-  :is(.rh-util__side--left, .jdm-module__screen-side--left) .jdm-raffle-chip:has(.jdm-raffle-chip__join) .jdm-raffle-chip__icon { display: block; }
-  :is(.rh-util__side--left, .jdm-module__screen-side--left) .jdm-raffle-chip:has(.jdm-raffle-chip__join) { gap: calc(4 * var(--g)); padding: 0 calc(5 * var(--g)) 0 calc(7 * var(--g)); }
-}
+/* Téléphone : des cibles tactiles plus hautes. */
+.mobile .rl-raffle-toast__join,
+.mobile .rl-raffle-toast__hide { height: calc(28 * var(--g)); }
+.mobile .rl-raffle-toast__hide { width: calc(28 * var(--g)); }
 @media (prefers-reduced-motion: reduce) {
-  .jdm-raffle-chip,
-  .jdm-raffle-chip__dot::after { animation: none; }
-  .jdm-raffle-chip__dot::after { opacity: 0; }
+  .rl-raffle-toast.is-new,
+  .rl-raffle-toast__card,
+  .rl-raffle-toast__dot::after { animation: none; }
+  .rl-raffle-toast__dot::after { opacity: 0; }
 }

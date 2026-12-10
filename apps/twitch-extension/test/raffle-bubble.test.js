@@ -1,8 +1,10 @@
-// Bulle « Tombola » (app/raffle-bubble.js) : inscription sur place par la même action que la page Tombola, une
-// intention à la fois, refus du Core lisibles, jamais sans identité partagée, « Inscrit » puis disparition.
+// Notification « Tombola » (app/raffle-bubble.js) : inscription sur place par la même action que la page Tombola, une
+// intention à la fois, refus du Core lisibles, jamais sans identité partagée, « Inscrit » puis disparition, masquée
+// pour la tombola en cours seulement.
 import { describe, expect, it, vi } from 'vitest';
 import {
   createRaffleBubble,
+  HIDDEN_KEY,
   JOINED_SHOWN_MS,
   raffleBubbleView,
 } from '../extension/app/raffle-bubble.js';
@@ -67,9 +69,18 @@ const text = (node) =>
     .map((n) => n.textContent)
     .join('');
 
+function fakeStorage() {
+  const data = new Map();
+  return {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => data.set(k, String(v)),
+  };
+}
+
 function setup({
   join = vi.fn(async () => ({ joined: true })),
   identityShared = true,
+  storage = fakeStorage(),
 } = {}) {
   const document = fakeDocument();
   let t = 1_000_000;
@@ -84,6 +95,7 @@ function setup({
     changed,
     refreshed,
     now: () => t,
+    storage,
   });
   const input = {
     raffle: { open: true, window_id: 'r1', joined: false },
@@ -100,6 +112,7 @@ function setup({
     changed,
     refreshed,
     document,
+    storage,
     advance: (ms) => {
       t += ms;
     },
@@ -204,11 +217,11 @@ describe('bulle Tombola — inscription sur place', () => {
     const s = setup({ join });
     const node = s.bubble.render(s.input);
     expect(text(node)).toContain('Tombola');
-    const btn = find(node, 'jdm-raffle-chip__join');
+    const btn = find(node, 'rl-raffle-toast__join');
     expect(btn.textContent).toBe('Rejoindre');
     btn.click();
     btn.click(); // the same button before the redraw: the controller refuses a second intent
-    const busy = find(s.bubble.render(s.input), 'jdm-raffle-chip__join');
+    const busy = find(s.bubble.render(s.input), 'rl-raffle-toast__join');
     expect(busy.disabled).toBe(true);
     expect(busy.attrs['aria-busy']).toBe('true');
     busy.click();
@@ -221,7 +234,7 @@ describe('bulle Tombola — inscription sur place', () => {
       raffle: { ...s.input.raffle, joined: true },
     });
     expect(text(joined)).toContain('Inscrit');
-    expect(find(joined, 'jdm-raffle-chip__join')).toBeNull();
+    expect(find(joined, 'rl-raffle-toast__join')).toBeNull();
     expect(s.document.timers.some((x) => x.ms >= JOINED_SHOWN_MS)).toBe(true);
     s.advance(JOINED_SHOWN_MS + 10);
     expect(
@@ -240,7 +253,7 @@ describe('bulle Tombola — inscription sur place', () => {
         already_joined: true,
       })),
     });
-    find(s.bubble.render(s.input), 'jdm-raffle-chip__join').click();
+    find(s.bubble.render(s.input), 'rl-raffle-toast__join').click();
     await flush();
     expect(text(s.bubble.render(s.input))).toContain('Inscrit');
   });
@@ -253,11 +266,11 @@ describe('bulle Tombola — inscription sur place', () => {
       )
       .mockResolvedValueOnce({ joined: true });
     const s = setup({ join });
-    find(s.bubble.render(s.input), 'jdm-raffle-chip__join').click();
+    find(s.bubble.render(s.input), 'rl-raffle-toast__join').click();
     await flush();
     const failed = s.bubble.render(s.input);
-    expect(find(failed, 'jdm-raffle-chip__msg').textContent).toBe('Échec');
-    const retry = find(failed, 'jdm-raffle-chip__join');
+    expect(find(failed, 'rl-raffle-toast__msg').textContent).toBe('Échec');
+    const retry = find(failed, 'rl-raffle-toast__join');
     expect(retry.textContent).toBe('Réessayer');
     retry.click();
     await flush();
@@ -275,7 +288,7 @@ describe('bulle Tombola — inscription sur place', () => {
           }),
       ),
     });
-    find(s.bubble.render(s.input), 'jdm-raffle-chip__join').click();
+    find(s.bubble.render(s.input), 'rl-raffle-toast__join').click();
     // The raffle closes while the request runs: the next state hides the bubble.
     expect(s.bubble.render({ ...s.input, active: false })).toBeNull();
     reject(Object.assign(new Error('x'), { code: 'raffle_closed' }));
@@ -283,16 +296,72 @@ describe('bulle Tombola — inscription sur place', () => {
     expect(s.bubble.render({ ...s.input, active: false })).toBeNull();
     // Still open on this screen (state not refreshed yet): the refusal, no retry.
     const closed = s.bubble.render(s.input);
-    expect(find(closed, 'jdm-raffle-chip__msg').textContent).toBe('Fermée');
-    expect(find(closed, 'jdm-raffle-chip__join')).toBeNull();
+    expect(find(closed, 'rl-raffle-toast__msg').textContent).toBe('Fermée');
+    expect(find(closed, 'rl-raffle-toast__join')).toBeNull();
   });
 
   it('identité non partagée : pas de « Rejoindre », seulement l’accès à la page Tombola (parcours Twitch)', () => {
     const s = setup({ identityShared: false });
     const node = s.bubble.render(s.input);
-    expect(find(node, 'jdm-raffle-chip__join')).toBeNull();
-    find(node, 'jdm-raffle-chip__open').click();
-    expect(s.open).toHaveBeenCalledTimes(1);
+    expect(text(node)).not.toContain('Rejoindre');
+    // « Voir » and the title both lead to the Tombola page, where the identity-share path lives.
+    const see = find(node, 'is-see');
+    expect(see.textContent).toBe('Voir');
+    see.click();
+    find(node, 'rl-raffle-toast__open').click();
+    expect(s.open).toHaveBeenCalledTimes(2);
     expect(s.join).not.toHaveBeenCalled();
+  });
+});
+
+describe('notification Tombola — masquer', () => {
+  it('« × » la masque pour cette tombola, retenu sur l’appareil ; la tombola suivante s’annonce de nouveau', () => {
+    const s = setup();
+    const node = s.bubble.render(s.input);
+    expect(text(node)).toContain('Tombola ouverte !');
+    find(node, 'rl-raffle-toast__hide').click();
+    expect(s.changed).toHaveBeenCalled();
+    expect(s.bubble.render(s.input)).toBeNull();
+    expect(s.storage.getItem(HIDDEN_KEY)).toBe('r1');
+    // A reload (a new notification, same device): still hidden for r1.
+    const again = setup({ storage: s.storage });
+    expect(again.bubble.render(again.input)).toBeNull();
+    // The next raffle shows again.
+    const next = {
+      ...again.input,
+      raffle: { ...again.input.raffle, window_id: 'r2' },
+    };
+    expect(text(again.bubble.render(next))).toContain('Tombola ouverte !');
+    expect(s.join).not.toHaveBeenCalled();
+  });
+
+  it('stockage refusé (navigation privée) : masquée pour cette page quand même', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+    };
+    const s = setup({ storage: broken });
+    find(s.bubble.render(s.input), 'rl-raffle-toast__hide').click();
+    expect(s.bubble.render(s.input)).toBeNull();
+  });
+
+  it('vue pure : masquée = rien', () => {
+    expect(
+      raffleBubbleView({
+        offered: true,
+        active: true,
+        joined: false,
+        onRaffle: false,
+        identityShared: true,
+        windowId: 'r1',
+        local: null,
+        now: 0,
+        dismissed: true,
+      }),
+    ).toBeNull();
   });
 });

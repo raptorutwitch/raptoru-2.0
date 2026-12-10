@@ -59,6 +59,6 @@ il tourne) et `Arreter apercu extension.cmd` pour l'arrêter ; ou `npm run ext:p
 l'extension (shell v2, vrai code, vraie navigation) dans des cadres aux tailles Twitch (PC 651×434,
 565×376, théâtre, panel, mobile portrait et paysage), côte à côte, en viewer, modérateur ou
 streamer, sur `127.0.0.1:4481` (Jeu des mots en live, modération Dragon dans la console et les fiches). Un faux EBS local (`preview/fake-ebs.js`) répond à tout : fixtures
-anonymisées de calibration, démo Casino (moteurs du Core, Jetons fictifs) et `preview/fixtures.js`.
+anonymisées de calibration, démo Casino (moteurs du Core, Jetons fictifs), `preview/fixtures.js` et `preview/fixtures-shell.js` (historique du viewer, Tombola ouverte non rejointe : sa notification sur chaque écran).
 Aucun appel au Core, à Twitch, à OBS ni au Studio ; rien n'est débité. `preview/` est hors de
 `extension/` : jamais emballé. Contrôle sans fenêtre : `npm run preview:smoke -w @raptoru/twitch-extension`.
