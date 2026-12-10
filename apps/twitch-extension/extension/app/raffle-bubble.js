@@ -1,13 +1,20 @@
-// Bulle « Tombola » du socle v2 (app/panel.js) : tant qu'une tombola est ouverte et que le viewer n'y est pas inscrit,
-// un petit raccourci dans le Hub et l'en-tête de chaque module. « Tombola » ouvre sa page (le retour ramène au module
-// d'où l'on vient) ; « Rejoindre » inscrit tout de suite par la même action que la page Tombola (client.joinRaffle, le
-// Core décide : fermée, en pause, bloqué, déjà inscrit…), sans quitter le module. Jamais sans l'identité Twitch
-// partagée : son parcours reste celui de la page Tombola. Après l'inscription : « Inscrit » quelques secondes, puis
-// la bulle disparaît.
+// Onglet « Tombola » du socle v2 (app/panel.js) : tant qu'une tombola est ouverte et que le viewer n'y est pas inscrit,
+// un petit onglet descend du bord haut de l'extension, centré, de la taille de son contenu, sur le Hub et dans chaque
+// module (styles : modules/tombola/tombola.css). Il se superpose à l'interface sans jamais en changer les dimensions.
+// Il accroche le bord haut ; s'il y cacherait un contrôle d'un en-tête (retour, Wallet, cloche, onglets Interactions…),
+// il descend sous cet en-tête (tabTop). « Tombola » ouvre sa page (le retour ramène au module d'où l'on vient) ;
+// « Join », dessous, inscrit tout de suite par la même action que la page Tombola (client.joinRaffle, le Core décide :
+// fermée, en pause, bloqué, déjà inscrit…), sans quitter le module. Jamais sans l'identité Twitch partagée : « Voir »
+// mène alors à la page Tombola, dont le parcours reste le seul. Après l'inscription : « Inscrit » quelques secondes,
+// puis l'onglet disparaît. La flèche le replie (retenu sur cet appareil pour CETTE tombola) : seule une languette
+// fléchée reste en haut, qui le redéploie ; la tombola suivante se déploie de nouveau.
 
 export const JOINED_SHOWN_MS = 3000;
+/** The raffle whose tab the viewer folded (one value: a new raffle unfolds again). */
+export const FOLDED_KEY = 'raptoru-live:raffle-tab-folded';
+const PULSE_MS = 2600; // tombola.css: rl-tab-pulse
 
-/** Refus du Core, en deux mots dans la bulle (la phrase complète en infobulle). `retry` : un nouvel essai a un sens. */
+/** Refus du Core, en deux mots dans l'onglet (la phrase complète en infobulle). `retry` : un nouvel essai a un sens. */
 const REFUSAL = {
   raffle_closed: { short: 'Fermée', long: 'Inscriptions fermées', retry: false },
   raffle_paused: { short: 'En pause', long: 'Inscriptions en pause par la modération', retry: true },
@@ -22,14 +29,15 @@ const REFUSAL = {
 const refusalOf = (code) => REFUSAL[code] ?? { short: 'Échec', long: 'Inscription impossible pour l’instant', retry: true };
 
 /**
- * Ce que montre la bulle (pur, testé) : null = cachée ; sinon `mode` open | joining | error | joined, `canJoin`
- * (le bouton « Rejoindre » ou « Réessayer »), `message` / `detail` pour un refus.
+ * Ce que montre l'onglet (pur, testé) : null = rien ; sinon `mode` open | joining | error | joined | folded, `canJoin`
+ * (le bouton « Join » ou « Réessayer »), `message` / `detail` pour un refus. `folded` : replié pour cette tombola.
  */
-export function raffleBubbleView({ offered, active, joined, onRaffle, identityShared, windowId, local, now }) {
+export function raffleBubbleView({ offered, active, joined, onRaffle, identityShared, windowId, local, now, folded = false }) {
   if (!offered || !active || onRaffle) return null;
   const mine = local && local.windowId === windowId ? local : null;
   if (mine?.status === 'joined') return now - mine.at < JOINED_SHOWN_MS ? { mode: 'joined' } : null;
   if (joined) return null;
+  if (folded) return { mode: 'folded' };
   if (mine?.status === 'joining') return { mode: 'joining', canJoin: false };
   if (mine?.status === 'error') {
     const r = refusalOf(mine.code);
@@ -39,22 +47,74 @@ export function raffleBubbleView({ offered, active, joined, onRaffle, identitySh
 }
 
 /**
- * La bulle et son inscription : un seul nœud gardé d'un rendu à l'autre. `render(input)` le met à jour et le rend
- * (ou null) ; un clic sur « Rejoindre » pendant une inscription en cours ne fait rien (une intention à la fois).
+ * Où l'onglet s'accroche (pur, testé) : au bord haut (0), sauf s'il y couvrirait un contrôle d'en-tête ; alors sous le
+ * plus bas des en-têtes concernés. `tab` : sa taille et la largeur de la fenêtre (il est centré) ; `controls` : les
+ * contrôles visibles des en-têtes, { left, right, top, bottom, headerBottom }.
  */
-export function createRaffleBubble({ document, icon, join, open, changed, refreshed, now = () => Date.now() }) {
+export function tabTop(tab, controls) {
+  const left = (tab.viewport - tab.width) / 2;
+  const right = left + tab.width;
+  let top = 0;
+  for (const c of controls)
+    if (c.left < right && c.right > left && c.top < tab.height && c.bottom > 0) top = Math.max(top, c.headerBottom);
+  return Math.round(top);
+}
+
+/**
+ * L'onglet et son inscription : un seul nœud gardé d'un rendu à l'autre. `render(input)` le met à jour et le rend (ou
+ * null) ; un clic sur « Join » pendant une inscription en cours ne fait rien (une intention à la fois).
+ */
+export function createRaffleBubble({ document, icon, join, open, changed, refreshed, now = () => Date.now(), storage = globalThis.localStorage }) {
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
   };
+  const button = (className, text, label, onClick) => {
+    const b = el('button', className, text);
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onClick();
+    });
+    return b;
+  };
   let local = null; // { windowId, status: joining | joined | error, code?, at }
   let lastInput = null;
-  let shownWindow = null;
-  const node = el('span', 'jdm-raffle-chip');
-  node.setAttribute('role', 'group');
-  node.setAttribute('aria-label', 'Tombola ouverte');
+  let shown = null; // windowId + folded: the tab slides down again when it changes
+  let under = false; // hung under a header (place): kept between two redraws, no jump
+  let folded = (() => {
+    try {
+      return storage?.getItem(FOLDED_KEY) || null;
+    } catch {
+      return null; // storage refused (private mode): folded for this page only
+    }
+  })();
+  const node = el('div', 'rl-raffle-tab');
+  node.setAttribute('role', 'region');
+  const card = el('div', 'rl-raffle-tab__card');
+  node.append(card);
+
+  // Header controls the tab must never cover (measured once attached: the header differs per screen and size).
+  function place() {
+    if (!node.isConnected) return;
+    const controls = [...document.querySelectorAll('header :is(button, a, input, select, [role="tab"])')].flatMap((c) => {
+      const r = c.getBoundingClientRect();
+      if (!r.width || !r.height) return [];
+      return [{ left: r.left, right: r.right, top: r.top, bottom: r.bottom, headerBottom: c.closest('header').getBoundingClientRect().bottom }];
+    });
+    const top = tabTop({ width: node.offsetWidth, height: node.offsetHeight, viewport: document.documentElement.clientWidth }, controls);
+    node.style.setProperty('--rl-tab-top', `${top}px`);
+    if (under !== top > 0) {
+      under = top > 0;
+      if (under) node.classList.add('is-under');
+      else node.classList.remove('is-under');
+    }
+  }
+  document.defaultView?.addEventListener?.('resize', place);
 
   async function runJoin(windowId) {
     if (local?.windowId === windowId && local.status === 'joining') return;
@@ -67,6 +127,17 @@ export function createRaffleBubble({ document, icon, join, open, changed, refres
       document.defaultView?.setTimeout?.(() => changed(), JOINED_SHOWN_MS + 50);
     } catch (e) {
       local = { windowId, status: 'error', code: e?.code ?? 'error', at: now() };
+    }
+    changed();
+  }
+
+  function fold(windowId) {
+    folded = windowId;
+    try {
+      if (windowId) storage?.setItem(FOLDED_KEY, windowId);
+      else storage?.removeItem(FOLDED_KEY);
+    } catch {
+      /* kept in memory */
     }
     changed();
   }
@@ -84,60 +155,77 @@ export function createRaffleBubble({ document, icon, join, open, changed, refres
       windowId,
       local,
       now: now(),
+      folded: folded === windowId,
     });
     if (!view) return null;
-    node.className = `jdm-raffle-chip is-${view.mode}`;
-    if (shownWindow !== windowId) {
-      shownWindow = windowId;
-      node.classList.add('is-new');
+    node.className = `rl-raffle-tab is-${view.mode}${under ? ' is-under' : ''}`;
+    const key = `${windowId}:${view.mode === 'folded'}`;
+    if (shown !== key) {
+      shown = key;
+      node.classList.add('is-new'); // slides down from the top edge: a new raffle, folded or unfolded (tombola.css)
       node.addEventListener('animationend', () => node.classList.remove('is-new'), { once: true });
     }
-    const dot = el('span', 'jdm-raffle-chip__dot');
+    queueMicrotask(place); // once the shell has attached it, before the next paint…
+    document.defaultView?.requestAnimationFrame?.(place); // …and after the Hub's own late layout (is-narrow)
+    if (view.mode === 'folded') {
+      node.setAttribute('aria-label', 'Tombola ouverte (onglet replié)');
+      const unfold = button('rl-raffle-tab__unfold', null, 'Afficher la Tombola', () => fold(null));
+      unfold.setAttribute('aria-expanded', 'false');
+      unfold.append(icon('chevR', 'rl-raffle-tab__chev'));
+      card.replaceChildren(unfold);
+      return node;
+    }
+    // The node is re-attached at each redraw of the shell: the pulse continues where it was instead of restarting.
+    if (card.style) card.style.animationDelay = `-${now() % PULSE_MS}ms`;
+    const dot = el('span', 'rl-raffle-tab__dot');
     dot.setAttribute('aria-hidden', 'true');
+    const title = button('rl-raffle-tab__open', null, 'Tombola ouverte : voir la page', () => open());
+    title.append(dot, el('span', 'rl-raffle-tab__label', 'Tombola'));
+    const body = el('div', 'rl-raffle-tab__body');
     if (view.mode === 'joined') {
-      const done = el('span', 'jdm-raffle-chip__done');
-      done.setAttribute('role', 'status');
-      done.append(dot, el('span', 'jdm-raffle-chip__label', 'Inscrit ✓'));
-      node.replaceChildren(done);
       node.setAttribute('aria-label', 'Tombola : inscrit');
+      const done = el('span', 'rl-raffle-tab__done', 'Inscrit ✓');
+      done.setAttribute('role', 'status');
+      body.append(title, done);
+      card.replaceChildren(body);
       return node;
     }
     node.setAttribute('aria-label', 'Tombola ouverte');
-    const go = el('button', 'jdm-raffle-chip__open');
-    go.type = 'button';
-    go.title = 'Tombola ouverte : voir les participants';
-    go.setAttribute('aria-label', 'Tombola ouverte : voir la page');
-    go.append(dot, icon('raffle_join', 'jdm-raffle-chip__icon'), el('span', 'jdm-raffle-chip__label', 'Tombola'));
-    go.addEventListener('click', () => open());
-    const parts = [go];
+    const actions = el('div', 'rl-raffle-tab__actions');
     if (view.mode === 'error') {
-      const msg = el('span', 'jdm-raffle-chip__msg', view.message);
+      const msg = el('span', 'rl-raffle-tab__msg', view.message);
       msg.title = view.detail;
       msg.setAttribute('role', 'alert');
-      parts.push(msg);
+      actions.append(msg);
     }
     if (view.mode === 'joining' || view.canJoin) {
-      const joinBtn = el('button', 'jdm-raffle-chip__join', view.mode === 'joining' ? '…' : view.mode === 'error' ? 'Réessayer' : 'Rejoindre');
-      joinBtn.type = 'button';
-      joinBtn.title = view.mode === 'joining' ? 'Inscription en cours' : 'S’inscrire à la Tombola sans quitter ce module';
-      joinBtn.setAttribute('aria-label', view.mode === 'joining' ? 'Inscription à la Tombola en cours' : 'Rejoindre la Tombola');
-      if (view.mode === 'joining') {
+      const joining = view.mode === 'joining';
+      const joinBtn = button(
+        'rl-raffle-tab__join',
+        joining ? '…' : view.mode === 'error' ? 'Réessayer' : 'Join',
+        joining ? 'Inscription à la Tombola en cours' : 'Rejoindre la Tombola sans quitter ce module',
+        () => void runJoin(windowId),
+      );
+      if (joining) {
         joinBtn.disabled = true;
         joinBtn.setAttribute('aria-busy', 'true');
       }
-      joinBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        void runJoin(windowId);
-      });
-      parts.push(joinBtn);
+      actions.append(joinBtn);
+    } else if (view.mode === 'open') {
+      // Identity not shared: the Tombola page and its Twitch sharing path (never a join from here).
+      actions.append(button('rl-raffle-tab__join is-see', 'Voir', 'Voir la Tombola', () => open()));
     }
-    node.replaceChildren(...parts);
+    body.append(title, actions);
+    const foldBtn = button('rl-raffle-tab__fold', null, 'Replier l’onglet Tombola', () => fold(windowId));
+    foldBtn.setAttribute('aria-expanded', 'true');
+    foldBtn.append(icon('chevR', 'rl-raffle-tab__chev'));
+    card.replaceChildren(body, foldBtn);
     return node;
   }
 
   return {
     render,
     /** Le dernier état reçu (tests) et l'inscription locale en cours. */
-    debug: () => ({ local, lastInput }),
+    debug: () => ({ local, lastInput, folded }),
   };
 }

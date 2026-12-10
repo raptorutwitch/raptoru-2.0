@@ -1,8 +1,9 @@
-// LAB ONLY — vue du module « Interactions » (entrée : module.js ; spécification : docs/chaos/EXTENSION_INTERACTIONS.md).
-// Un conteneur et une navigation : Chaos (effets de stream, palette framboise) et Bonk (le vrai écran Bonk, embarqué tel
-// quel, avec ses couleurs), choisis dans l'en-tête de l'extension. La modération des effets n'est pas un onglet viewer :
-// c'est la section « FX » de la vraie console de modération (lab-moderation.js), ouverte par le bouclier de l'en-tête
-// (app/panel.js, modérateurs seulement ; `moderationSection()` dit laquelle : FX sur Chaos, Bonk sur Bonk, Dragon sur Dragon).
+// Vue du module « Interactions » (entrée : module.js ; spécification : docs/chaos/EXTENSION_INTERACTIONS.md).
+// Un conteneur et une navigation : Chaos (effets de stream, palette framboise), Bonk (le vrai écran Bonk, embarqué tel
+// quel, avec ses couleurs) et Overlay (le vrai écran Dragon, turquoise), choisis dans l'en-tête de l'extension : chaque
+// onglet a son pictogramme et sa couleur. La modération des effets n'est pas un onglet viewer : c'est la section
+// « Chaos » de la vraie console de modération, ouverte par le bouclier de l'en-tête (app/panel.js, modérateurs
+// seulement ; `moderationSection()` dit laquelle : Chaos sur Chaos, Bonk sur Bonk, Dragon sur Overlay).
 // Chaos : bandeau « en direct » (ce qui joue, la file, ma place, Mes effets, mes crédits), filtres + favoris, catalogue
 // compact réordonnable (appui long), fiche générique qui s'agrandit depuis sa carte (aperçu, préréglages, force,
 // contrôles, durée, paiement en Jetons ou avec un crédit). Tout est décrit par catalog.js : aucun cas par effet ici.
@@ -25,8 +26,10 @@ const hueName = (h) => HUES.find(([max]) => h < max)?.[1] ?? 'Rouge';
 const TABS = [
   ['chaos', 'Chaos', 'chaos'],
   ['bonk', 'Bonk', 'bonk'],
-  ['dragon', 'Dragon', 'dragon'],
+  // L'onglet personnalise le dragon de l'overlay du stream : « Overlay » ; la légende du volet garde « Dragon ».
+  ['dragon', 'Overlay', 'dragon'],
 ];
+const TAB_TIPS = { chaos: 'Chaos : effets sur le stream', bonk: 'Bonk', dragon: 'Overlay : les couleurs du dragon' };
 const SOURCE = { streamer: 'offert par le streamer', moderator: 'offert par la modération', reward: 'récompense' };
 
 export function view(ctx) {
@@ -95,7 +98,8 @@ export function view(ctx) {
     b.append(el('span', 'ix-switch__label', label));
     b.dataset.tab = id;
     b.id = nextId(`tab-${id}`);
-    b.title = label;
+    b.title = TAB_TIPS[id] ?? label;
+    b.setAttribute('aria-label', label);
     b.setAttribute('role', 'tab');
     tabButtons[id] = b;
     panelIds[id] = nextId(`panel-${id}`);
@@ -161,8 +165,25 @@ export function view(ctx) {
     swipe = null;
     if (Math.abs(dx) > 28) step(dx < 0 ? 1 : -1);
   });
-  const resize = typeof win?.ResizeObserver === 'function' ? new win.ResizeObserver(() => placeThumb()) : null;
+  const resize = typeof win?.ResizeObserver === 'function' ? new win.ResizeObserver(() => fitSwitch()) : null;
   resize?.observe(switcher);
+  // Trop étroit même en pictogrammes (panneau de 318 px avec la Tombola) : le sélecteur passe en haut du module, avec
+  // les noms, au lieu de glisser sous le solde ; il revient dans l'en-tête dès qu'il y a la place.
+  const tabsBelow = el('div', 'ix-tabs-below');
+  tabsBelow.hidden = true;
+  let needInHead = 0;
+  let slot = null;
+  function fitSwitch() {
+    const room = headbar.isConnected ? headbar.parentElement : null;
+    if (!room) return placeThumb();
+    if (room !== slot) resize?.observe((slot = room));
+    if (switcher.parentElement === headbar) needInHead = switcher.offsetWidth;
+    const out = needInHead > room.clientWidth + 1;
+    if (out !== (switcher.parentElement === tabsBelow)) (out ? tabsBelow : headbar).prepend(switcher);
+    tabsBelow.hidden = !out;
+    root.dataset.tabs = out ? 'below' : 'head';
+    placeThumb();
+  }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Structure
@@ -179,7 +200,7 @@ export function view(ctx) {
   const sheetLayer = el('div', 'ix-sheet');
   sheetLayer.hidden = true;
   panes.append(chaosPane, bonkPane, dragonPane, sheetLayer);
-  root.append(panes);
+  root.append(tabsBelow, panes);
 
   // ---------------------------------------------------------------------------------------------------------------
   // Chaos › bandeau « en direct » : ce qui joue, la file, ma demande ; Mes effets ; mes crédits.
@@ -1453,7 +1474,9 @@ export function view(ctx) {
     const make = viewerModuleView('dragon');
     if (!mod || !make) return void dragonPane.replaceChildren(el('p', 'ix-empty', 'Dragon n’est pas proposé pendant ce live.'));
     dragon = make({ document, client: ctx.client, module: mod.server });
-    dragonPane.replaceChildren(dragon.node);
+    const cap = el('p', 'ix-cap');
+    cap.append(glyph(document, 'dragon'), el('b', null, 'Dragon'), el('span', null, 'ses couleurs sur l’overlay, vues par tout le stream'));
+    dragonPane.replaceChildren(cap, dragon.node);
     dragon.start?.();
   }
   function dropDragon() {
@@ -1480,6 +1503,7 @@ export function view(ctx) {
     if (tabButtons[tab].hidden) tab = 'chaos';
     root.dataset.tab = tab;
     headbar.dataset.tab = tab;
+    switcher.dataset.tab = tab;
     root.dataset.status = snap.status;
     for (const [id, b] of Object.entries(tabButtons)) {
       b.setAttribute('aria-selected', String(id === tab));
@@ -1557,7 +1581,7 @@ export function view(ctx) {
     node: root,
     /** L'en-tête de l'extension appelle headAfter à chaque rendu : toujours le même nœud (sélecteur et son état). */
     headbar: () => {
-      win.requestAnimationFrame?.(placeThumb);
+      win.requestAnimationFrame?.(fitSwitch);
       return headbar;
     },
     start() {
@@ -1569,7 +1593,7 @@ export function view(ctx) {
       // Lab (?ixMod=1) : le bouclier de l'en-tête, comme un modérateur le toucherait.
       else if (askMod && ctx.team === true) win.setTimeout(() => document.querySelector('.jdm-modshield')?.click(), 60);
     },
-    /** Section de la console de modération du bouclier de l'en-tête : FX sur Chaos, Bonk sur Bonk. */
+    /** Section de la console de modération du bouclier de l'en-tête : Chaos, Bonk, Dragon (onglet Overlay). */
     moderationSection: () => (tab === 'bonk' ? 'bonk' : tab === 'dragon' ? 'dragon' : 'chaos'),
     /** Le ‹ de l'en-tête referme d'abord ce qui est ouvert (fiche, détail) avant de revenir au Hub. */
     back() {

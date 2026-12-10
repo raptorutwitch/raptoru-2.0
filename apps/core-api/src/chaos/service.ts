@@ -1870,10 +1870,17 @@ export class ChaosService {
     await this.sweep(q, channelId);
     const now = this.clock.now();
     const reason = 'reason' in cmd ? cmd.reason?.trim() || null : null;
+    // From the extension (the console's Chaos section, docs/chaos/EXTENSION_INTERACTIONS.md § 9): every stop, removal
+    // or refund carries its reason, and nobody acts on their own purchase (the host's `self_refund` rule).
+    const fromExt = actor.via === 'extension';
     const row = async (id: string) => {
       const r = await this.byId(q, id);
       if (!r || r.channel_id !== channelId)
         throw new ChaosError(404, 'request_not_found');
+      if (fromExt && !hasReason(reason))
+        throw new ChaosError(400, 'reason_required', 'a reason is required');
+      if (fromExt && r.viewer_id === actor.id)
+        throw new ChaosError(403, 'self_moderation');
       return r;
     };
     switch (cmd.action) {
@@ -2026,6 +2033,8 @@ export class ChaosService {
       case 'credit_grant': {
         const e = effectById(cmd.effect);
         if (!e) throw new ChaosError(404, 'unknown_effect');
+        if (fromExt && cmd.viewer_id === actor.id)
+          throw new ChaosError(403, 'self_moderation');
         const id = randomUUID();
         const name =
           cmd.viewer_name ??

@@ -1,84 +1,148 @@
-/* Jeu des mots (docs/ROADMAP.md § 3.3 A) — the extension's module, shell v2. Loaded with its view (app/lazy-views.js).
-   On the socle's scale (--g) and text floors (--fs-N), scoped to .wg. Letter tiles for the shuffles still to find (the
-   game's own reveal level), a quiet list of the words found; the golden word in gold (the chat's 🪙), a sky accent of
-   its own (apart from Commandes' teal and Music's emerald). The module holds its own scroll, like Music. */
+/* Jeu des mots (docs/WORD_GAME_EXTENSION.md) — the extension's module, shell v2. Loaded with its view (app/lazy-views.js).
+   On the socle's scale (--g) and text floors (--fs-N), scoped to .wg, in the Raptoru Live identity (tokens.css --rx-*):
+   a compact info panel, the live's board (leader, streak, record), a grid of word cards — violet letter tiles, the
+   golden word in gold, the Jetons in the token's gold, a coloured countdown per reward phase — and a compact history
+   popup. The module holds its own scroll, like Music. */
 body.component-view .jdm-module[data-module="word_game"] .jdm-module__body,
 .jdm-module[data-module="word_game"] .jdm-module__body { overflow: hidden; }
 
 .wg {
-  --wg-acc: #38bdf8;
   --wg-gold: #facc15;
-  --wg-ok: #34d399;
-  --wg-text: #f4efff;
-  --wg-mute: #a99cc4;
+  --wg-token: var(--rx-token, #f2c65f);
+  --wg-ink: var(--rx-ink, #f4efff);
+  --wg-mute: var(--rx-muted, #a99cc4);
   --wg-who: #f0abfc;
-  --wg-tile: linear-gradient(180deg, #2f2552, #221939);
-  --wg-line: rgba(196, 164, 255, 0.16);
+  --wg-violet: #a855f7;
+  --wg-pink: #ec4899;
+  --wg-sky: #7cc4ff;
+  --wg-ok: var(--rx-ok, #5ee6a0);
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: calc(6 * var(--g));
   min-width: 0;
   min-height: 0;
-  color: var(--wg-text);
+  color: var(--wg-ink);
   container-type: inline-size;
 }
 .wg [hidden] { display: none !important; }
 
-/* ---------------------------------------------------------------- status band: live, progress, streak */
-.wg-band { display: grid; gap: calc(4 * var(--g)); padding: calc(7 * var(--g)) calc(9 * var(--g)); border-radius: calc(11 * var(--g)); background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--wg-line); }
-.wg-status { display: flex; gap: calc(6 * var(--g)); align-items: baseline; margin: 0; color: var(--wg-mute); font-size: var(--fs-12); line-height: 1.3; }
-.wg-dot { flex: none; width: calc(7 * var(--g)); height: calc(7 * var(--g)); border-radius: 50%; background: var(--wg-mute); transform: translateY(-0.05em); }
-.wg[data-tone="live"] .wg-dot { background: #f43f5e; box-shadow: 0 0 0 calc(3 * var(--g)) rgba(244, 63, 94, 0.18); }
-.wg[data-tone="live"] .wg-status { color: var(--wg-text); }
-.wg[data-tone="stopped"] .wg-dot { background: #f59e0b; }
-.wg-progress { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(8 * var(--g)); align-items: center; font-size: var(--fs-11); color: var(--wg-mute); }
-.wg-progress b { position: relative; height: calc(5 * var(--g)); border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.wg-progress b::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--wg-p, 0%); border-radius: inherit; background: linear-gradient(90deg, var(--wg-acc), var(--wg-ok)); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.wg-streak { margin: 0; font-size: var(--fs-11); font-weight: 700; color: #fdba74; }
+/* ---------------------------------------------------------------- info panel: how to play + the live's status */
+.wg-info { position: relative; padding: calc(6 * var(--g)) calc(8 * var(--g)); border-radius: calc(11 * var(--g)); background: linear-gradient(100deg, rgba(168, 85, 247, 0.28), rgba(236, 72, 153, 0.14) 70%, rgba(124, 196, 255, 0.1)); box-shadow: inset 0 0 0 1px rgba(214, 170, 255, 0.3); }
+.wg-info__in { display: flex; gap: calc(8 * var(--g)); align-items: center; }
+.wg-info__ico { flex: none; display: grid; place-items: center; width: calc(28 * var(--g)); height: calc(28 * var(--g)); border-radius: calc(8 * var(--g)); background: linear-gradient(140deg, #a855f7, #ec4899); box-shadow: 0 calc(2 * var(--g)) calc(8 * var(--g)) rgba(236, 72, 153, 0.35); font-size: var(--fs-15); }
+.wg-info__text { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--wg-ink); font-size: var(--fs-12); line-height: 1.3; }
+.wg-info__text b { color: #fff; font-weight: 800; }
+.wg-info__text small { display: block; color: var(--wg-mute); font-size: var(--fs-10_5); }
+.wg-pill { flex: none; display: inline-flex; gap: calc(5 * var(--g)); align-items: center; padding: calc(3 * var(--g)) calc(8 * var(--g)); border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--wg-mute); font-size: var(--fsm-10); font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+.wg-pill i { width: calc(7 * var(--g)); height: calc(7 * var(--g)); border-radius: 50%; background: currentColor; }
+.wg[data-tone="live"] .wg-pill { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+.wg[data-tone="live"] .wg-pill i { background: #f43f5e; box-shadow: 0 0 0 calc(3 * var(--g)) rgba(244, 63, 94, 0.25); animation: wg-pulse 1.6s ease-in-out infinite; }
+.wg[data-tone="stopped"] .wg-pill { background: rgba(255, 191, 110, 0.16); color: var(--rx-warn, #ffbf6e); }
+@keyframes wg-pulse { 50% { opacity: 0.45; } }
 
-/* ---------------------------------------------------------------- lists */
+/* ---------------------------------------------------------------- board: leader, streak, record of the live */
+.wg-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(5 * var(--g)); }
+.wg-stat { display: flex; gap: calc(6 * var(--g)); align-items: center; min-width: 0; padding: calc(5 * var(--g)) calc(7 * var(--g)); border-radius: calc(10 * var(--g)); background: var(--wg-bg); box-shadow: inset 0 0 0 1px var(--wg-ln); }
+.wg-stat > i { flex: none; font-size: var(--fs-15); font-style: normal; }
+.wg-stat > span { display: grid; min-width: 0; line-height: 1.15; }
+.wg-stat small { color: var(--wg-c); font-size: var(--fsm-9_5); font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+.wg-stat b { overflow: hidden; color: var(--wg-ink); font-size: var(--fs-12); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.wg-stat b.is-none { color: var(--wg-mute); font-weight: 700; }
+.wg-stat em { overflow: hidden; color: var(--wg-c); font-size: var(--fs-10_5); font-style: normal; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.wg-stat--lead { --wg-bg: rgba(242, 198, 95, 0.1); --wg-ln: rgba(242, 198, 95, 0.3); --wg-c: var(--wg-token); }
+.wg-stat--streak { --wg-bg: rgba(251, 146, 60, 0.11); --wg-ln: rgba(251, 146, 60, 0.32); --wg-c: #fdba74; }
+.wg-stat--best { --wg-bg: rgba(124, 196, 255, 0.09); --wg-ln: rgba(124, 196, 255, 0.28); --wg-c: var(--wg-sky); }
+
+/* ---------------------------------------------------------------- words to find */
 .wg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(8 * var(--g)); }
-.wg-h { margin: calc(4 * var(--g)) 0 calc(5 * var(--g)); color: var(--wg-mute); font-size: var(--fs-10); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.wg-list { display: grid; gap: calc(6 * var(--g)); margin: 0; padding: 0; list-style: none; }
-.wg-empty { margin: calc(6 * var(--g)) 0; padding: calc(12 * var(--g)); border-radius: calc(11 * var(--g)); background: rgba(255, 255, 255, 0.03); color: var(--wg-mute); font-size: var(--fs-13); font-weight: 700; text-align: center; }
+.wg-head { display: flex; gap: calc(8 * var(--g)); align-items: center; justify-content: space-between; margin: 0 0 calc(5 * var(--g)); }
+.wg-h { margin: 0; color: var(--wg-mute); font-size: var(--fsm-10); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.wg-h em { margin-left: calc(4 * var(--g)); padding: 0 calc(6 * var(--g)); border-radius: 99px; background: rgba(168, 85, 247, 0.25); color: #e9d5ff; font-style: normal; }
+.wg-histbtn { display: inline-flex; flex: none; gap: calc(5 * var(--g)); align-items: center; min-height: calc(26 * var(--g)); padding: 0 calc(9 * var(--g)); border: 0; border-radius: 99px; background: linear-gradient(120deg, rgba(168, 85, 247, 0.38), rgba(236, 72, 153, 0.3)); box-shadow: inset 0 0 0 1px rgba(214, 170, 255, 0.4); color: #fff; font: inherit; font-size: var(--fs-11_5); font-weight: 800; cursor: pointer; }
+.wg-histbtn:hover { filter: brightness(1.15); }
+.wg-histbtn:focus-visible, .wg-pop__close:focus-visible { outline: 2px solid #f0abfc; outline-offset: 2px; }
+.wg-histbtn em { min-width: calc(18 * var(--g)); padding: 0 calc(5 * var(--g)); border-radius: 99px; background: rgba(0, 0, 0, 0.3); font-size: var(--fsm-10); font-style: normal; text-align: center; }
 
-/* A word to find: its shuffled letters as tiles. */
-.wg-word { display: grid; gap: calc(4 * var(--g)); padding: calc(7 * var(--g)) calc(8 * var(--g)); border-radius: calc(11 * var(--g)); background: rgba(56, 189, 248, 0.06); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.22); }
-.wg-word small { display: flex; gap: calc(6 * var(--g)); align-items: center; color: var(--wg-mute); font-size: var(--fs-10); }
+.wg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(252 * var(--g))), 1fr)); gap: calc(6 * var(--g)); margin: 0; padding: 0; list-style: none; }
+.wg-card { --ph: var(--wg-violet); display: grid; gap: calc(5 * var(--g)); padding: calc(7 * var(--g)) calc(8 * var(--g)); border-radius: calc(12 * var(--g)); background: linear-gradient(150deg, rgba(168, 85, 247, 0.17), rgba(30, 22, 51, 0.9) 60%); box-shadow: inset 0 0 0 1px rgba(214, 170, 255, 0.22), inset calc(3 * var(--g)) 0 0 var(--ph); }
+.wg-card[data-phase="fast"] { --ph: var(--wg-gold); }
+.wg-card[data-phase="wait"] { --ph: var(--wg-sky); }
+.wg-card[data-phase="grow"] { --ph: var(--wg-pink); }
+.wg-card[data-phase="max"] { --ph: #fb923c; }
+.wg-card__top, .wg-card__foot { display: flex; flex-wrap: wrap; gap: calc(4 * var(--g)) calc(6 * var(--g)); align-items: center; min-width: 0; }
+.wg-card__foot { justify-content: space-between; }
+.wg-num { color: #d8b4fe; font-size: var(--fsm-10); font-weight: 900; letter-spacing: 0.04em; }
+.wg-chip { padding: calc(1 * var(--g)) calc(6 * var(--g)); border-radius: 99px; font-size: var(--fsm-10); font-weight: 800; white-space: nowrap; }
+.wg-chip--gold { background: linear-gradient(90deg, rgba(250, 204, 21, 0.3), rgba(245, 158, 11, 0.22)); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.5); color: #fde68a; }
+.wg-age { display: inline-flex; gap: calc(3 * var(--g)); align-items: center; margin-left: auto; color: var(--wg-mute); font-size: var(--fsm-10); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wg-age i { font-style: normal; }
+.wg-age b { color: #ddd6fe; font-weight: 800; }
+
 .wg-tiles { display: flex; flex-wrap: wrap; gap: calc(3 * var(--g)); }
-.wg-tiles i { display: grid; place-items: center; width: calc(21 * var(--g)); height: calc(24 * var(--g)); border-radius: calc(5 * var(--g)); background: var(--wg-tile); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--wg-line); color: var(--wg-text); font-size: var(--fs-14); font-style: normal; font-weight: 800; text-transform: uppercase; }
-.wg-word.is-golden { background: rgba(250, 204, 21, 0.07); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.45), 0 0 calc(12 * var(--g)) rgba(250, 204, 21, 0.12); }
-.wg-word.is-golden .wg-tiles i { color: var(--wg-gold); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(250, 204, 21, 0.4); }
-.wg-gold { color: var(--wg-gold); font-style: normal; font-weight: 800; }
-.wg-fast { font-style: normal; }
+.wg-tiles i { display: grid; place-items: center; width: calc(20 * var(--g)); height: calc(24 * var(--g)); border-radius: calc(5 * var(--g)); background: linear-gradient(180deg, #8b5cf6, #6d28d9); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25); color: #fff; font-size: var(--fs-14); font-style: normal; font-weight: 900; text-transform: uppercase; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
 
-/* A word found: discovered, quieter, who and when. */
-.wg-found { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: calc(7 * var(--g)); align-items: center; padding: calc(6 * var(--g)) calc(8 * var(--g)); border-radius: calc(10 * var(--g)); background: rgba(52, 211, 153, 0.05); box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.16); }
-.wg-check { display: grid; place-items: center; width: calc(20 * var(--g)); height: calc(20 * var(--g)); border-radius: 50%; background: rgba(52, 211, 153, 0.18); color: var(--wg-ok); font-size: var(--fs-11); font-weight: 900; }
-.wg-found__main { display: flex; flex-wrap: wrap; gap: 0 calc(6 * var(--g)); align-items: baseline; min-width: 0; }
-.wg-found__main b { font-size: var(--fs-13); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-.wg-found__main small { flex-basis: 100%; overflow: hidden; color: var(--wg-mute); font-size: var(--fs-10); text-overflow: ellipsis; white-space: nowrap; }
+.wg-amt { display: inline-flex; gap: calc(4 * var(--g)); align-items: baseline; white-space: nowrap; }
+.wg-amt i { align-self: center; font-size: var(--fs-12); font-style: normal; }
+.wg-amt b { color: var(--wg-token); font-size: var(--fs-15); font-weight: 900; font-variant-numeric: tabular-nums; }
+.wg-amt small { color: var(--wg-mute); font-size: var(--fsm-10); font-weight: 700; }
+.wg-phase { display: inline-flex; gap: calc(4 * var(--g)); align-items: center; padding: calc(2 * var(--g)) calc(7 * var(--g)); border-radius: 99px; background: color-mix(in srgb, var(--ph) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ph) 45%, transparent); color: color-mix(in srgb, var(--ph) 55%, white); font-size: var(--fs-10_5); font-weight: 800; white-space: nowrap; }
+.wg-phase i { font-style: normal; }
+.wg-phase b { color: #fff; font-variant-numeric: tabular-nums; }
+
+/* The golden word: gold tiles, a gold frame. */
+.wg-card.is-golden { background: linear-gradient(150deg, rgba(250, 204, 21, 0.2), rgba(30, 22, 51, 0.92) 62%); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.55), inset calc(3 * var(--g)) 0 0 var(--ph), 0 0 calc(14 * var(--g)) rgba(250, 204, 21, 0.14); }
+.wg-card.is-golden .wg-tiles i { background: linear-gradient(180deg, #fcd34d, #d97706); color: #3b2300; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); }
+
+.wg-empty { display: grid; gap: calc(2 * var(--g)); justify-items: center; margin: calc(4 * var(--g)) 0; padding: calc(12 * var(--g)); border-radius: calc(12 * var(--g)); background: linear-gradient(150deg, rgba(168, 85, 247, 0.14), rgba(124, 196, 255, 0.06)); box-shadow: inset 0 0 0 1px rgba(214, 170, 255, 0.2); color: var(--wg-ink); font-size: var(--fs-13); font-weight: 800; text-align: center; }
+.wg-empty i { font-size: var(--fs-18); font-style: normal; }
+.wg-empty small { color: var(--wg-mute); font-size: var(--fs-11); font-weight: 600; }
+.wg-empty small:empty { display: none; }
+
+/* ---------------------------------------------------------------- a find, as it happens */
+.wg-toast { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: calc(1 * var(--g)); align-items: center; justify-content: center; margin: 0; padding: 0 calc(10 * var(--g)); border-radius: inherit; background: linear-gradient(110deg, #065f46, #134e4a 60%, #1e1633); box-shadow: inset 0 0 0 1px rgba(94, 230, 160, 0.6), 0 0 calc(16 * var(--g)) rgba(94, 230, 160, 0.25); color: #ecfdf5; font-size: var(--fs-12); }
+.wg-toast span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-toast i { margin-right: calc(4 * var(--g)); font-style: normal; }
+.wg-toast b { font-weight: 900; text-transform: uppercase; letter-spacing: 0.03em; }
+.wg-toast em { margin-left: calc(4 * var(--g)); color: var(--wg-token); font-style: normal; font-weight: 900; }
+.wg-toast.is-in { animation: wg-toast-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes wg-toast-in { from { opacity: 0; transform: translateY(calc(-8 * var(--g))) scale(0.97); } }
 .wg-who { color: var(--wg-who); font-weight: 700; }
-.wg-found .wg-gold, .wg-found .wg-fast { font-size: var(--fs-10); }
-.wg-pts { color: var(--wg-ok); font-size: var(--fs-11); font-weight: 800; white-space: nowrap; }
-.wg-found.is-golden { background: rgba(250, 204, 21, 0.06); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.3); }
-.wg-found.is-golden .wg-check { background: rgba(250, 204, 21, 0.18); color: var(--wg-gold); }
-.wg-found.is-new { animation: wg-found-in 2.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes wg-found-in {
-  0% { transform: scale(0.96); box-shadow: inset 0 0 0 2px var(--wg-ok), 0 0 calc(18 * var(--g)) rgba(52, 211, 153, 0.45); }
-  30% { transform: scale(1.01); }
-  100% { transform: none; }
-}
+
+/* ---------------------------------------------------------------- history popup (compact, inside the module) */
+.wg-pop { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: calc(6 * var(--g)); background: rgba(8, 5, 16, 0.62); backdrop-filter: blur(2px); }
+.wg-pop__sheet { display: flex; flex-direction: column; width: min(100%, calc(390 * var(--g))); max-height: 100%; overflow: hidden; border-radius: calc(13 * var(--g)); background: linear-gradient(170deg, #2a1d47, #1a1230); box-shadow: inset 0 0 0 1px rgba(214, 170, 255, 0.32), 0 calc(10 * var(--g)) calc(30 * var(--g)) rgba(0, 0, 0, 0.55); }
+.wg-pop__head { display: flex; gap: calc(8 * var(--g)); align-items: center; justify-content: space-between; padding: calc(7 * var(--g)) calc(8 * var(--g)) calc(7 * var(--g)) calc(11 * var(--g)); border-bottom: 1px solid rgba(214, 170, 255, 0.18); }
+.wg-pop__head h3 { margin: 0; font-size: var(--fs-13); font-weight: 900; }
+.wg-pop__close { display: grid; place-items: center; width: calc(26 * var(--g)); height: calc(26 * var(--g)); border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: var(--wg-ink); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.wg-pop__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(6 * var(--g)); }
+.wg-hist { display: grid; gap: calc(4 * var(--g)); margin: 0; padding: 0; list-style: none; }
+.wg-hist__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: calc(2 * var(--g)) calc(8 * var(--g)); align-items: baseline; padding: calc(5 * var(--g)) calc(8 * var(--g)); border-radius: calc(9 * var(--g)); background: rgba(255, 255, 255, 0.045); box-shadow: inset calc(3 * var(--g)) 0 0 var(--wg-ok); }
+.wg-hist__row.is-golden { background: rgba(250, 204, 21, 0.07); box-shadow: inset calc(3 * var(--g)) 0 0 var(--wg-gold); }
+.wg-hist__word { overflow: hidden; font-size: var(--fs-12_5); font-weight: 900; letter-spacing: 0.04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.wg-hist__pts { justify-self: end; color: var(--wg-token); font-size: var(--fs-12); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wg-hist__meta { color: var(--wg-mute); font-size: var(--fs-10_5); white-space: nowrap; }
+.wg-hist__bonus { display: flex; flex-wrap: wrap; gap: calc(3 * var(--g)); justify-content: flex-end; }
+.wg-b { padding: 0 calc(5 * var(--g)); border-radius: 99px; background: rgba(255, 255, 255, 0.08); font-size: var(--fsm-9_5); font-style: normal; font-weight: 800; white-space: nowrap; }
+.wg-b--fast { background: rgba(250, 204, 21, 0.16); color: #fde047; }
+.wg-b--golden { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+.wg-b--age { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; }
+.wg-b--combo { background: rgba(168, 85, 247, 0.22); color: #e9d5ff; }
+.wg-b--breaker { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+.wg-hist__none, .wg-hist__more { margin: calc(6 * var(--g)) 0; color: var(--wg-mute); font-size: var(--fs-11); text-align: center; }
 
 /* ---------------------------------------------------------------- narrow boxes (mobile, small panel) */
-@container (max-width: 340px) {
-  .wg-tiles i { width: calc(18 * var(--g)); height: calc(21 * var(--g)); font-size: var(--fs-12); }
-  .wg-found { grid-template-columns: auto minmax(0, 1fr); }
-  .wg-pts { grid-column: 2; justify-self: start; }
+@container (max-width: 360px) {
+  .wg-info__text { font-size: var(--fs-11_5); }
+  .wg-pill { padding: calc(2 * var(--g)) calc(6 * var(--g)); }
+  .wg-stat { gap: calc(4 * var(--g)); padding: calc(4 * var(--g)) calc(5 * var(--g)); }
+  .wg-stat > i { font-size: var(--fs-12); }
+  .wg-tiles i { width: calc(18 * var(--g)); height: calc(22 * var(--g)); font-size: var(--fs-13); }
+  .wg-stat b { font-size: var(--fs-11_5); }
+  .wg-stat__jt { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wg-found.is-new { animation: none; }
-  .wg-progress b::after { transition: none; }
+  .wg-toast.is-in, .wg[data-tone="live"] .wg-pill i { animation: none; }
 }

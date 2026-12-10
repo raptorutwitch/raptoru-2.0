@@ -75,7 +75,7 @@ function summary() {
 
 registerModerationSection({
   key: 'chaos',
-  label: 'FX',
+  label: 'Chaos',
   color: FX_COLOR,
   get icon() {
     return glyph(globalThis.document, 'chaos', '').outerHTML;

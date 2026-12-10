@@ -34,6 +34,7 @@ import { internalLabCall } from './lab-internal.js';
 import { TwitchNames } from './twitch-names.js';
 import { loyaltyViewerRoutes } from '../loyalty/viewer-status.js';
 import { progressionViewerPrefsRoutes } from '../http/progression-routes.js';
+import { viewerFavoritesRoutes } from './viewer-favorites.js';
 
 // Public Core assembly of the viewer frontier (/v1/ext/*) and the Studio cockpit (/v1/studio/cockpit/*):
 // the Lab services and routes (Moderation V2, Tombola, test wallet, Bonk / Soundboard / TTS admission)
@@ -203,6 +204,8 @@ export function createPublicFrontier(
     ...progressionViewerPrefsRoutes(core.progression, channelId),
     // Mini-profile: the JWT viewer's subscription and presence multiplier (Loyalty's own rules), in-process only.
     ...loyaltyViewerRoutes(db, clock, core.loyalty.modes, channelId),
+    // Hub favourites of the extension: the JWT viewer's pinned shortcuts, in-process only.
+    ...viewerFavoritesRoutes(db, clock, channelId),
   ]);
   const app =
     o.userLookup ??

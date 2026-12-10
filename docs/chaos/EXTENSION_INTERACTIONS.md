@@ -26,7 +26,16 @@ fluidité, modération dans la vraie console, bouclier, badge Tombola).
   variable partagée ni composant Bonk n'est touché).
 - Sélecteur segmenté à la place du titre de l'en-tête (molette, glisser, flèches ; deux sous-modules : pas de carrousel).
 - **Plus d'onglet Régie** pour les viewers. Les modérateurs ont le **bouclier** de l'en-tête (générique, § 9) : sur
-  Chaos il ouvre la section **FX** de la vraie console de modération, sur Bonk la section Bonk.
+  Chaos il ouvre la section **Chaos** (ex-« FX ») de la vraie console de modération, sur Bonk la section Bonk, sur
+  Overlay la section Dragon.
+- **Identité des onglets (10/12, développé, non validé par Antoni)** : trois onglets **Chaos** (étincelle, framboise),
+  **Bonk** (marteau, ambre → rouge) et **Overlay** (dragon, turquoise du Dragon ; renommé : il personnalise le dragon de
+  l'overlay). Chaque pictogramme garde sa couleur même non choisi ; l'onglet choisi = pastille pleine de sa couleur, nom
+  blanc et gras ; bordure du sélecteur et lueur discrète en haut du module à la couleur de l'onglet. Le volet Overlay
+  commence par une légende d'une ligne « Dragon · ses couleurs sur l'overlay, vues par tout le stream ». L'id interne
+  reste `dragon` (`ixTab=dragon`, mémoire, bouclier). En-tête trop étroit même en pictogrammes (panneau 318 px avec la
+  Tombola : 36 px de place) : le sélecteur passe en haut du module, centré, avec les noms (`fitSwitch`, view.js) au lieu
+  de glisser sous le solde ; il revient dès qu'il y a la place. Mobile 390/360 et PC : dans l'en-tête comme avant.
 
 ## 2. Catalogue
 
@@ -222,9 +231,39 @@ fictive, annoncée comme telle (capture du stream : § 13).
   - Attribution : commande Core `chaos.credit.grant` (Studio = streamer ; modérateur avec la permission `chaos.credits`),
     `chaos.credit.revoke` ; récompenses et événements plus tard par le même chemin.
 
-## 9. Modération : la section FX dans la vraie console (D4)
+## 9. Modération : la section Chaos (ex-FX) dans la vraie console (D4)
 
-**Intégré dans le vrai shell** (code de production, branche locale) :
+**Section Chaos sur le Core (10/12, développé, non validé par Antoni)** — code de production :
+`modules/interactions/module.js` (enregistrement : ligne « Chaos » de la console + bloc Chaos de la fiche viewer),
+`fx-core.js` (lit `overview.chaos`, déjà relu par la console toutes les 2 s ; envoie les commandes `chaos` de
+`/moderation/v2/actions`), `moderation-fx.js` + `moderation-fx.css` (la vue, la même pour le Core et le faux Core du
+Lab : `moderation-fx.js` n'est plus « Lab seulement », il était déjà branché au Core par `fx-core.js` ; une seule vue,
+pas deux à tenir à jour). Aucune nouvelle route : le Core avait déjà toute la modération Chaos dans D4 (même porte,
+mêmes permissions et même journal que Bonk, TTS, Sons) ; la porte module-host du Dragon n'aurait fait que la doubler.
+
+- **Achats récents** : heure, effet (pictogramme), acheteur (ouvre sa fiche), réglage, motif, **état** en puce colorée
+  (En attente, À l'écran, Joué, Arrêté, Retiré, Jamais démarré, Pas démarré ; « · rendu » s'il a été remboursé),
+  montant (`N J`, crédit, offert) ; au-dessus, à l'écran (**Arrêter**) et en attente (**Retirer**), comme avant.
+- **Rembourser** seulement là où le Core dit `refundable` (terminé, payé, pas encore rendu) ; règles de remboursement
+  inchangées (§ 10 bis) : retirer = rendu par défaut, arrêter = rendu d'office sous 25 % ou au choix, après coup une fois.
+- **Motif obligatoire** (3 caractères au moins) pour arrêter, retirer, rembourser, crédit : tapé dans la section, gardé
+  dans le journal (audit du Core). **Une clé d'idempotence par question** : un double clic ou un nouvel essai après une
+  réponse perdue est répondu une fois par le Core (`txOnce`). Refus en mots (`chaosErrorText`).
+- **Core (10/12)** : depuis l'extension, `stop` / `cancel` / `refund` sans motif → `reason_required` ; sur son propre
+  achat, ou un crédit pour soi → `self_moderation` (règle `self_refund` du socle). Permissions inchangées : arrêter et
+  retirer = tout modérateur ; rembourser après coup = « Admin Wallet » (`refund.manual`) ; offrir un effet / un crédit =
+  « Admin Wallet ». Remboursement unique : verrou de la chaîne (`for update`), mise à jour conditionnelle
+  `refund_status = 'none'`, clé unique du registre ; testé sur PostgreSQL réel (`chaos.integration.test.ts`, deux Core :
+  retraits et remboursements simultanés, même clé ou non → un seul remboursement).
+- **Fiche viewer** : bloc « Chaos » (ses 5 dernières demandes parmi les 30 dernières de la chaîne, `overview.chaos.recent`,
+  avec les mêmes boutons) ; rien s'il n'a rien acheté. La console passe désormais `overview()` au bloc de fiche
+  (`shared/moderation-v2.js`, une ligne).
+- Étroit (panneau 318 px, mobile) : l'achat sur sa ligne, état, montant et boutons dessous.
+- Tests : Core `chaos.test.ts` (motif, jamais sur soi, même clé = un remboursement), `chaos.integration.test.ts` (vrai
+  PostgreSQL, CI) ; extension `test/chaos-moderation.test.js` ; aperçu : `preview/fixtures-interactions.js` (overview et
+  commandes Chaos en mémoire de la page), `smoke.mjs` ouvre la section Chaos et y rembourse.
+
+**Intégré dans le vrai shell** (code de production) :
 
 - **Point d'extension générique de la console** (`shared/module-registry.js` `registerModerationSection`, lu par
   `shared/moderation-v2.js`) : une section ajoutée = une ligne de plus dans la navigation des modules (même composant

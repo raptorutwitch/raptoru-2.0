@@ -135,6 +135,8 @@ export const PROD_MIGRATIONS: readonly string[] = Object.freeze([
   '20261205130000_sound_files.sql',
   // Chaos V2 lot 2: requests, Studios, effect credits, charges, D4 restrictions with `chaos`; Lab twin 20261206120000.
   '20261206130000_chaos.sql',
+  // Extension Hub favourites (docs/extension/HUB_FAVORIS.md): the main Core's façade only, no Lab twin.
+  '20261210130000_ext_viewer_favorites.sql',
 ]);
 
 /** Lab schema, in order (dedicated Lab database only). */

@@ -1,4 +1,5 @@
 import { eventTitlesView, levelUpPrefBody } from '@raptoru/schemas';
+import { favoritesBody } from './viewer-favorites.js';
 import { type MusicAudience, musicOpenTo } from './music-audience.js';
 import { moduleFacade } from '@raptoru/schemas';
 import { commandsMine, commandsPublic, commandsTeam } from './commands-ext.js';
@@ -232,6 +233,8 @@ export class ExtFacade {
     if (method === 'GET' && path === '/tts/state') return this.ttsState(who);
     if (path === '/viewer/preferences')
       return this.viewerPreferences(who, method, body);
+    if (path === '/viewer/favorites')
+      return this.viewerFavorites(who, method, body);
     if (method === 'GET' && path === '/viewer/progression')
       return this.viewerProgression(who);
     // Bonk « Twitch » source: always the account of the JWT (never an id sent by the client).
@@ -376,6 +379,7 @@ export class ExtFacade {
       channelId: this.C,
       method,
       path,
+      query,
       body,
       viewer: who.viewer
         ? { id: who.viewer.id, display_name: who.viewer.display_name }
@@ -898,6 +902,27 @@ export class ExtFacade {
     try {
       return ok(
         await this.core<Json>(path, method !== 'POST' ? undefined : prefBody!),
+      );
+    } catch (e) {
+      return refused(e);
+    }
+  }
+
+  /** Hub favourites (viewer-favorites.ts): the JWT viewer's own list only — read, or written whole. */
+  private async viewerFavorites(
+    who: Who,
+    method: string,
+    body: Json | undefined,
+  ): Promise<ExtReply> {
+    if (!who.viewer) return fail(403, 'identity_required');
+    const list = method === 'POST' ? favoritesBody(body) : null;
+    if (method === 'POST' && !list) return fail(400, 'invalid_payload');
+    try {
+      return ok(
+        await this.core<Json>(
+          `/v1/lab/viewer-favorites/${who.viewer.id}`,
+          list ?? undefined,
+        ),
       );
     } catch (e) {
       return refused(e);

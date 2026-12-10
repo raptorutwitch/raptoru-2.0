@@ -110,6 +110,10 @@ Modération (D4, `/moderation/v2/actions`, module `chaos`, permissions vérifié
 `gift {effect, choice}` (gratuit, devant la file), `credit_grant {viewer_id, effect, constraints, reason}`,
 `credit_revoke {credit_id, reason}` ; blocages et délais personnels : commandes existantes avec `module: 'chaos'`.
 Overview : clé `chaos` = `{ module_state, active, queue, burst, recent, credits_pending }`.
+Depuis l'extension (`via: 'extension'`, 10/12) : `stop`, `cancel`, `refund` exigent un motif de 3 caractères au moins
+(`reason_required`), jamais sur son propre achat ni un crédit pour soi (`self_moderation`, 403) ; Studio et le Dock
+inchangés. Permissions inchangées : `stop` / `cancel` = tout modérateur (+ `refund` s'ils rendent, tout modérateur),
+`refund` après coup = `refund.manual` (« Admin Wallet »), comme les autres modules D4.
 
 ## 3. Studio
 

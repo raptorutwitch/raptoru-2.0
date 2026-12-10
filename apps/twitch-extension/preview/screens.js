@@ -1,14 +1,31 @@
 // The preview's starting screens and frames (shared by the page, index.js, and the smoke test, smoke.mjs).
 // A screen is only where the frame OPENS: from there, the extension's own navigation works as for a viewer.
 // `open`: the query that opens it (demoModule = a module of the Hub; casinoGame = a Mini-jeux tile, opened by the
-// casino demo as a viewer would; previewOpen = the mini-profile). `module`: the module the frame must show open.
+// casino demo as a viewer would; previewOpen = the mini-profile, or its Historique tab). `module`: the module the frame must show open.
 
 export const SCREENS = [
   { id: 'hub', label: 'Hub (accueil)', open: '' },
+  // Hub favourites (docs/extension/HUB_FAVORIS.md): their editor open, the fake viewer's favourites pre-filled.
+  {
+    id: 'favoris',
+    label: 'Hub › Personnaliser les favoris',
+    open: 'previewOpen=favoris',
+  },
+  // The Hub as Production's Core builds the session today (fixtures-hub.js): no Commandes, Roue du Sub, Événements.
+  {
+    id: 'hubprod',
+    label: 'Hub (règles Production)',
+    open: 'previewEnv=production',
+  },
   {
     id: 'profile',
     label: 'Wallet et mini-profil',
     open: 'previewOpen=profile',
+  },
+  {
+    id: 'profilehist',
+    label: 'Mini-profil › Historique',
+    open: 'previewOpen=profilehist',
   },
   {
     id: 'interactions',
@@ -16,15 +33,28 @@ export const SCREENS = [
     open: 'demoModule=interactions',
     module: 'interactions',
   },
+  // The Interactions tabs (Chaos · Bonk · Overlay) when Chaos is offered; below, Bonk and Dragon alone (Chaos closed).
+  {
+    id: 'ixbonk',
+    label: 'Interactions › Bonk (onglet)',
+    open: 'demoModule=interactions&ixTab=bonk',
+    module: 'interactions',
+  },
+  {
+    id: 'ixoverlay',
+    label: 'Interactions › Overlay (Dragon)',
+    open: 'demoModule=interactions&ixTab=dragon',
+    module: 'interactions',
+  },
   {
     id: 'bonk',
-    label: 'Interactions › Bonk',
+    label: 'Bonk (seul, Chaos fermé)',
     open: 'demoModule=bonk',
     module: 'bonk',
   },
   {
     id: 'dragon',
-    label: 'Interactions › Dragon',
+    label: 'Dragon (seul, Chaos fermé)',
     open: 'demoModule=dragon',
     module: 'dragon',
   },

@@ -4,8 +4,15 @@
 // The viewer is the verified caller's identity (never a body field); a paid action needs the client's Idempotency-Key
 // (one per intent); the Core decides everything (availability, price, payment, refusals).
 
-/** `(path, body?)`: GET without body, POST with one; a refusal throws `{ status, body }` (both servers' Core client). */
-export type ModuleCoreCall = <T>(path: string, body?: unknown) => Promise<T>;
+/**
+ * `(path, body?, options?)`: GET without body, POST with one; a refusal throws `{ status, body }` (both servers' Core
+ * client). `timeoutMs`: a long-poll's own delay (a client that has a default timeout honours it).
+ */
+export type ModuleCoreCall = <T>(
+  path: string,
+  body?: unknown,
+  options?: { timeoutMs?: number },
+) => Promise<T>;
 
 export interface ModuleFacadeReply {
   status: number;
@@ -31,7 +38,9 @@ export async function moduleFacade(o: {
   call: ModuleCoreCall;
   channelId: string;
   method: string;
+  /** The extension's path; a query may come with it (`?…`) or apart in `query`. */
   path: string;
+  query?: string;
   body: unknown;
   viewer: { id: string; display_name: string } | null;
   idempotencyKey?: string | null;
@@ -46,10 +55,11 @@ export async function moduleFacade(o: {
     display_name?: string;
   } | null;
 }): Promise<ModuleFacadeReply | null> {
-  if (o.path !== '/modules/v3' && !o.path.startsWith('/modules/v3/'))
-    return null;
+  const [path = '', inlineQuery = ''] = o.path.split('?');
+  if (path !== '/modules/v3' && !path.startsWith('/modules/v3/')) return null;
+  const qs = new URLSearchParams(o.query ?? inlineQuery);
   const base = `/v1/lab/modules/${o.channelId}`;
-  const sub = o.path.slice('/modules/v3'.length);
+  const sub = path.slice('/modules/v3'.length);
   let m: RegExpExecArray | null;
   try {
     // Moderation of the host's modules (GUIDE_MODERATION.md): the shared journal and the refund of an original debit.
@@ -173,6 +183,29 @@ export async function moduleFacade(o: {
           ok: true,
           ...(await o.call<Record<string, unknown>>(
             `${base}/${m[1]}/viewer-state${q}`,
+          )),
+        },
+      };
+    }
+    // Long-poll of a module's viewer-state version (e.g. the Jeu des mots): a bare version, the same for every viewer;
+    // the extension re-reads `/state` when it changes. `after` opaque (checked by the Core), `wait_ms` capped there.
+    if (
+      o.method === 'GET' &&
+      (m = new RegExp(`^/(${ID})/changes$`).exec(sub))
+    ) {
+      const after = qs.get('after');
+      const wait = Math.min(
+        Math.max(Number(qs.get('wait_ms')) || 0, 0),
+        25_000,
+      );
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          ...(await o.call<Record<string, unknown>>(
+            `${base}/${m[1]}/changes?wait_ms=${wait}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+            undefined,
+            { timeoutMs: wait + 5_000 },
           )),
         },
       };

@@ -1,8 +1,8 @@
-// Module « Interactions » : Chaos V2 côté viewer (effets de stream achetés en Jetons) et Bonk ; la section FX de la
-// console de modération pour l'équipe. Spécification : docs/chaos/EXTENSION_INTERACTIONS.md ; contrat avec le Core :
+// Module « Interactions » : Chaos V2 côté viewer (effets de stream achetés en Jetons), Bonk et l'Overlay (Dragon) ; la
+// section Chaos de la console de modération pour l'équipe. Spécification : docs/chaos/EXTENSION_INTERACTIONS.md ; contrat avec le Core :
 // docs/chaos/CONTRAT_LOT2.md. Proposé seulement quand la session le dit (`state.chaos.enabled`, décidé par le Core :
 // `chaos.enabled` + drapeau `CHAOS_EXTENSION`), ou en Lab avec le faux Core de la maquette (backend.js).
-// Entrée seulement (carte du Hub, disponibilité, section FX) ; la vue et sa feuille arrivent à l'ouverture.
+// Entrée seulement (carte du Hub, disponibilité, section Chaos) ; la vue et sa feuille arrivent à l'ouverture.
 import { registerModerationSection, registerSessionModule } from '../../shared/module-registry.js';
 import { loadStyles } from '../../app/styles.js';
 import { hasLabBackend } from './backend.js';
@@ -17,7 +17,7 @@ registerSessionModule({
     id: 'interactions',
     label: 'Interactions',
     icon: '✦',
-    description: 'Chaos et Bonk : agis sur le stream',
+    description: 'Chaos, Bonk et Overlay : agis sur le stream',
   }),
   available: ({ state }) => state?.chaos?.enabled === true || (hasLabBackend() && Boolean(state)),
   hubFirst: true,
@@ -39,11 +39,37 @@ registerSessionModule({
   },
 });
 
-// Section « FX » de la console de modération (D4) sur le Core : présente seulement si l'overview du Core contient
-// `chaos`. En Lab, lab-modules/interactions/lab-moderation.js la remplace par celle du faux Core.
+// Section « Chaos » de la console de modération (D4) sur le Core, et le bloc Chaos de la fiche viewer : présents
+// seulement si l'overview du Core contient `chaos`. Vue : moderation-fx.js (la même que le Lab) ; données et commandes :
+// fx-core.js. En Lab, lab-modules/interactions/lab-moderation.js la remplace par celle du faux Core.
+function fxView({ document, client, repaint, overview, viewerId = null }) {
+  const host = document.createElement('div');
+  host.className = 'ix-fxhost';
+  let view = null;
+  let gone = false;
+  void Promise.all([loadStyles(['modules/interactions/moderation-fx.css']), import('./moderation-fx.js'), import('./fx-core.js')]).then(([, m, core]) => {
+    if (gone) return;
+    const fx = core.createFxCore({ client, overview });
+    view = m.createFxModeration({ document, getMock: fx.getMock, capS: fx.capS, repaint, viewerId });
+    host.replaceChildren(view.node);
+    view.paint();
+    repaint();
+  });
+  return {
+    node: host,
+    headEnd: () => view?.headEnd() ?? '',
+    action: (name) => view?.action(name),
+    paint: () => view?.paint(),
+    destroy: () => {
+      gone = true;
+      view?.destroy();
+    },
+  };
+}
+
 registerModerationSection({
   key: 'chaos',
-  label: 'FX',
+  label: 'Chaos',
   color: FX_COLOR,
   icon: CHAOS_ICON,
   available: (overview) => overview?.chaos?.enabled === true,
@@ -54,28 +80,7 @@ registerModerationSection({
     const parts = [c.active?.length ? `${c.active.length} à l’écran` : '', waiting ? `${waiting} en attente` : ''].filter(Boolean);
     return { st, text: st === 'paused' ? 'Achats suspendus' : parts.join(' · ') || 'Calme' };
   },
-  mount({ document, client, repaint, overview }) {
-    const host = document.createElement('div');
-    host.className = 'ix-fxhost';
-    let view = null;
-    let gone = false;
-    void Promise.all([loadStyles(['modules/interactions/moderation-fx.css']), import('./moderation-fx.js'), import('./fx-core.js')]).then(([, m, core]) => {
-      if (gone) return;
-      const fx = core.createFxCore({ client, overview });
-      view = m.createFxModeration({ document, getMock: fx.getMock, capS: fx.capS, repaint });
-      host.replaceChildren(view.node);
-      view.paint();
-      repaint();
-    });
-    return {
-      node: host,
-      headEnd: () => view?.headEnd() ?? '',
-      action: (name) => view?.action(name),
-      paint: () => view?.paint(),
-      destroy: () => {
-        gone = true;
-        view?.destroy();
-      },
-    };
-  },
+  mount: (env) => fxView(env),
+  // La fiche viewer : ses achats d'effets (les plus récents de la chaîne, `overview.chaos.recent`), les mêmes actions.
+  viewer: (env) => fxView(env),
 });

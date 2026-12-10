@@ -1,10 +1,12 @@
 // Mini-profil viewer (docs/MINI_PROFIL.md). L'avatar du viewer, à droite du wallet dans l'en-tête du Hub, ouvre un
 // panneau de compte flottant, sans défilement dans les formats courants : un en-tête commun (avatar, pseudo, abonnement
-// et multiplicateur de gains, ⚙ Préférences), une navigation en icônes (Accueil, Restrictions ; Historique et Classement
-// ouvrent leur destination habituelle) et des vues empilées dans une même case (hauteur stable).
-// Données RÉELLES uniquement, fournies par ui.js à chaque rendu (session du Core pour le viewer du JWT) : rien n'est
-// inventé, une donnée absente reste neutre. Ce fichier n'appelle aucune API ; ui.js ne fait que le câbler (ASTRA-P1-008).
+// et multiplicateur de gains, ⚙ Préférences), des onglets compacts (Accueil, Historique de ses actions, Restrictions ;
+// le nom de l'onglet actif seulement), le Classement (site Raptoru) au bout, puis des vues empilées dans une même case
+// (hauteur stable : l'historique défile dans la sienne).
+// Données RÉELLES uniquement, fournies par app/panel.js (ou ui.js, shell historique) à chaque rendu (session du Core pour
+// le viewer du JWT) : rien n'est inventé, une donnée absente reste neutre. Ce fichier n'appelle aucune API.
 import { fitMoney, fmtAmount as fmt, formatCompactAmount } from './currency.js';
+import { historyLine } from './history-format.js';
 import { hubIcon } from './hub-carousel.js';
 import { clockLeft, shortLeft } from './viewer-restrictions.js';
 
@@ -29,6 +31,14 @@ const ICON = {
   info: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>',
   trophy: '<path d="M8 4.5h8v4a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 3.5M16 6h3a3 3 0 0 1-3 3.5M12 12.5V16M9 19.5h6"/>',
   user: '<circle cx="12" cy="9" r="3.6"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>',
+  history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.2h3.2"/><path d="M12 8.5V12l2.6 1.6"/>',
+  help: '<circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.3M12 16.6h.01"/>',
+};
+// The tone of a history status: done, waiting, given back; anything else needs attention.
+const TONE = {
+  executed: 'ok', enabled: 'ok', played: 'ok',
+  queued: 'wait', processing: 'wait', accepted: 'wait', dispatched: 'wait', refund_pending: 'wait',
+  refunded: 'back', credit_restored: 'back', failed_no_charge: 'back', disabled: 'back', no_active: 'back',
 };
 const icon = (name, cls = 'mp-i') =>
   `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
@@ -36,7 +46,7 @@ const icon = (name, cls = 'mp-i') =>
 const SUB_STAR = '<svg class="mp-sub__star" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/></svg>';
 
 let open = false;
-let view = 'home'; // home | restr | prefs
+let view = 'home'; // home | hist | restr | prefs
 let panel = null; // one node, kept across the Hub's redraws (no replayed animation, the view and the focus stay)
 let button = null; // the current header avatar (rebuilt with the header)
 let ctx = null; // the latest data and callbacks from ui.js
@@ -188,6 +198,38 @@ function restrictionsHtml(list) {
     .join('')}</ul>`;
 }
 
+/** The viewer's own actions (the Historique screen's rows, history-format.js), newest first, in a scrolling list. */
+function historyHtml(d) {
+  if (!d.identity)
+    return `<div class="mp-empty">
+      <span class="mp-empty__icon mp-empty__icon--plain">${icon('history')}</span>
+      <strong>Historique non partagé</strong>
+      <span>Partage ton identité Twitch avec l’extension pour suivre tes actions.</span>
+    </div>`;
+  const rows = (d.actions ?? []).map((row) => historyLine(row, d.name));
+  if (!rows.length)
+    return `<div class="mp-empty">
+      <span class="mp-empty__icon mp-empty__icon--plain">${icon('history')}</span>
+      <strong>Aucune action pour l’instant</strong>
+      <span>Tes TTS, sons et Bonks apparaîtront ici.</span>
+    </div>`;
+  const items = rows
+    .map((r) => {
+      const label = [r.summary, r.cost, r.statusLabel, r.when].filter(Boolean).join(' · ');
+      return `<li class="mp-h mp-h--${TONE[r.status] ?? 'bad'}" title="${esc(label)}" aria-label="${esc(label)}">
+        <span class="mp-h__icon" aria-hidden="true">${esc(r.icon)}</span>
+        <span class="mp-h__sum">${esc(r.summary)}${r.cost ? `<small>${esc(r.cost)}</small>` : ''}</span>
+        <b class="mp-h__st">${esc(r.statusShort)}</b>
+        ${r.when ? `<time class="mp-h__when" datetime="${esc(r.iso)}">${esc(r.when)}</time>` : ''}
+      </li>`;
+    })
+    .join('');
+  const more = d.history
+    ? '<button type="button" class="mp-mini mp-hist__more" data-mp="history" title="Ouvrir l’écran Historique">Tout voir</button>'
+    : '';
+  return `<ol class="mp-hlist" aria-label="Mes ${rows.length} dernières actions">${items}</ol>${more}`;
+}
+
 function prefsHtml(d) {
   const s = d.sound;
   const disabled = !d.identity || !s.editable || s.busy;
@@ -196,6 +238,10 @@ function prefsHtml(d) {
     : s.error
       ? 'Réglage indisponible pour l’instant : réessaie dans un moment.'
       : 'Ton annonce dans le chat est toujours écrite ; ce choix ne concerne que le son sur le stream.';
+  // Small, content-sized actions of the account: the tutorial (when the shell offers it) and « Actualiser ».
+  const tutorial = ctx?.openTutorial
+    ? `<button type="button" class="mp-mini" data-mp="tutorial" title="Revoir le tutoriel de l’extension">${icon('help')}<span>Tutoriel</span></button>`
+    : '';
   return `<div class="mp-prefs">
     <div class="mp-pref">
       <span class="mp-pref__text">
@@ -205,7 +251,10 @@ function prefsHtml(d) {
       <button type="button" class="mp-switch${s.busy ? ' is-busy' : ''}" role="switch" aria-checked="${s.on === true}" data-mp="sound" aria-label="Jouer un son lorsque je monte de niveau"${disabled ? ' disabled' : ''}><i></i></button>
     </div>
     <p class="mp-pref__note${s.error ? ' is-bad' : ''}">${icon('info')}${esc(note)}</p>
-    <button type="button" class="mp-pref-row" data-mp="refresh">${icon('refresh')}<span>Actualiser l’extension</span></button>
+    <div class="mp-pref__actions">
+      ${tutorial}
+      <button type="button" class="mp-mini" data-mp="refresh" title="Actualiser l’extension" aria-label="Actualiser l’extension">${icon('refresh')}<span>Actualiser</span></button>
+    </div>
   </div>`;
 }
 
@@ -218,16 +267,24 @@ function headHtml(d) {
     <button type="button" class="mp-gear" data-mp="prefs" aria-pressed="false" aria-label="Préférences" title="Préférences">${icon('cog')}</button>`;
 }
 
+/** The history lives in the panel when the shell gives its rows (`actions`); otherwise (ui.js) a shortcut to its screen. */
+const historyInPanel = (d) => Array.isArray(d.actions);
+const tabsOf = (d) => (historyInPanel(d) ? ['home', 'hist', 'restr'] : ['home', 'restr']);
+
 function navHtml(d, nRestr) {
   const n = d.notices;
   const restr = nRestr ? ` · ${nRestr} active${nRestr > 1 ? 's' : ''}` : '';
   const unread = n ? ` · ${n} non lue${n > 1 ? 's' : ''}` : '';
+  const badge = n ? `<em class="mp-badge">${n > 9 ? '9+' : n}</em>` : '';
+  // Each tab: its icon; the selected one also shows its name (mini-profile.css), so the row stays content-sized.
+  const tab = (key, ico, label, more = '', extra = '') =>
+    `<button type="button" class="mp-tab" role="tab" id="mp-t-${key}" aria-controls="mp-v-${key}" data-tab="${key}" title="${label}${more}" aria-label="${label}${more}">${icon(ico)}<span class="mp-tab__label">${label}</span>${extra}</button>`;
   return `<div class="mp-tabs" role="tablist" aria-label="Mon profil">
-      <button type="button" class="mp-tab" role="tab" id="mp-t-home" aria-controls="mp-v-home" data-tab="home" title="Accueil" aria-label="Accueil">${icon('home')}</button>
-      <button type="button" class="mp-tab" role="tab" id="mp-t-restr" aria-controls="mp-v-restr" data-tab="restr" title="Restrictions${restr}" aria-label="Restrictions${restr}">${icon('shield')}${nRestr ? `<em class="mp-badge mp-badge--amber">${nRestr}</em>` : ''}</button>
+      ${tab('home', 'home', 'Accueil')}
+      ${historyInPanel(d) ? tab('hist', 'history', 'Historique', unread, badge) : ''}
+      ${tab('restr', 'shield', 'Restrictions', restr, nRestr ? `<em class="mp-badge mp-badge--amber">${nRestr}</em>` : '')}
     </div>
-    <span class="mp-nav__sep" aria-hidden="true"></span>
-    <button type="button" class="mp-short" data-mp="history" title="Historique${unread}" aria-label="Historique${unread}"${d.history ? '' : ' disabled'}><span class="mp-short__icon" data-icon="clock"></span>${n ? `<em class="mp-badge">${n > 9 ? '9+' : n}</em>` : ''}</button>
+    ${historyInPanel(d) ? '' : `<button type="button" class="mp-short" data-mp="history" title="Historique${unread}" aria-label="Historique${unread}"${d.history ? '' : ' disabled'}><span class="mp-short__icon" data-icon="clock"></span>${badge}</button>`}
     ${d.rankingUrl
       ? `<a class="mp-short" data-mp="ranking" href="${esc(d.rankingUrl)}" target="_blank" rel="noopener noreferrer" title="Classement — le site Raptoru, nouvel onglet" aria-label="Classement (site Raptoru, nouvel onglet)"><span class="mp-short__icon" data-icon="trophy"></span></a>`
       : '<button type="button" class="mp-short" data-mp="ranking" title="Classement — indisponible ici" aria-label="Classement (indisponible)" disabled><span class="mp-short__icon" data-icon="trophy"></span></button>'}`;
@@ -255,6 +312,7 @@ function build(document) {
     <nav class="mp-nav" aria-label="Mon profil"></nav>
     <div class="mp-body">
       <section class="mp-view" id="mp-v-home" role="tabpanel" aria-labelledby="mp-t-home" data-view="home"></section>
+      <section class="mp-view mp-view--hist" id="mp-v-hist" role="tabpanel" aria-labelledby="mp-t-hist" data-view="hist"></section>
       <section class="mp-view" id="mp-v-restr" role="tabpanel" aria-labelledby="mp-t-restr" data-view="restr"></section>
       <section class="mp-view" aria-label="Préférences" data-view="prefs"></section>
     </div>`;
@@ -273,6 +331,7 @@ function fill(document) {
   put(document, 'head', panel.querySelector('.mp-head'), headHtml(d));
   put(document, 'nav', panel.querySelector('.mp-nav'), navHtml(d, list.length));
   const homeChanged = put(document, 'home', panel.querySelector('[data-view="home"]'), homeHtml(d));
+  put(document, 'hist', panel.querySelector('[data-view="hist"]'), historyInPanel(d) ? historyHtml(d) : '');
   put(document, 'restr', panel.querySelector('[data-view="restr"]'), restrictionsHtml(list));
   put(document, 'prefs', panel.querySelector('[data-view="prefs"]'), prefsHtml(d));
   show(view);
@@ -293,7 +352,7 @@ function fitBalances() {
   fitMoney(panel, '.mp-name', 0.8);
 }
 
-/** Shows `next` (home | restr | prefs): the views share one grid cell, so the panel keeps its height. */
+/** Shows `next` (home | hist | restr | prefs): the views share one grid cell, so the panel keeps its height. */
 function show(next, { focusTab = false } = {}) {
   if (!panel) return;
   const from = panel.dataset.view;
@@ -320,11 +379,13 @@ function show(next, { focusTab = false } = {}) {
 }
 
 function onTabKeys(e) {
-  // Accueil ⇄ Restrictions with the arrow keys (the tabs pattern); Historique and Classement are ordinary buttons.
+  // The tabs pattern: the arrow keys move between the tabs (Classement is an ordinary link).
   const tab = e.target.closest?.('.mp-tab');
-  if (!tab || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  if (!tab || !ctx || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   e.preventDefault();
-  show(tab.dataset.tab === 'home' ? 'restr' : 'home', { focusTab: true });
+  const tabs = tabsOf(ctx.data);
+  const at = tabs.indexOf(tab.dataset.tab);
+  show(tabs[(at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length], { focusTab: true });
 }
 
 function onClick(e) {
@@ -353,6 +414,11 @@ function onClick(e) {
   if (act === 'refresh') {
     target.disabled = true;
     Promise.resolve(ctx?.refresh?.()).catch(() => {}).finally(() => { target.disabled = false; });
+    return;
+  }
+  if (act === 'tutorial') {
+    closeProfile();
+    ctx?.openTutorial?.();
     return;
   }
   if (act === 'history') {

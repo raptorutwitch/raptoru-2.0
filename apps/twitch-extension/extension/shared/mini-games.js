@@ -6,12 +6,13 @@
 // `ownsHeader` (the casino) takes the extension's header: its title, and its ‹ goes back to this catalogue.
 // An entry with `band: true` is not a game tile but a band under the tiles (the casino's « parties en direct »):
 // `mount(el, { open(arg) })` paints and updates it while the catalogue shows (returns its cleanup).
+// An entry with `go()` is a tile that opens another module of the Hub (Tombola, Jeu des mots: mini-games-links.js).
 
 const esc = (t) =>
   String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const KEY = 'mg:screen';
 
-export function createMiniGames({ document, games }) {
+export function createMiniGames({ document, games, initial = null }) {
   const win = document.defaultView ?? globalThis;
   const node = document.createElement('section');
   node.className = 'mg';
@@ -123,11 +124,14 @@ export function createMiniGames({ document, games }) {
   const onClick = (e) => {
     const id = e.target.closest?.('[data-game]')?.dataset.game;
     const g = id && games.find((x) => x.id === id);
-    if (g) open(g);
+    // A tile with `go` opens another module of the Hub (Tombola, Jeu des mots), not a screen of this catalogue.
+    if (g?.go) g.go();
+    else if (g) open(g);
   };
   node.addEventListener('click', onClick);
 
-  const last = games.find((g) => g.id === recalled());
+  // A game asked by the opening (a Hub favourite), else the last screen of the session.
+  const last = games.find((g) => !g.go && g.id === (initial ?? recalled()));
   if (last) open(last);
   else catalog();
 

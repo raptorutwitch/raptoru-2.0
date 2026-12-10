@@ -1,10 +1,32 @@
-/* LAB ONLY — section FX (Chaos V2) de la console de modération D4 (moderation-fx.js). La console fournit ses classes et
-   ses styles (modules/moderation/moderation.css) ; ici, seulement ce qui est propre à FX. Chargée par lab-moderation.js. */
+/* Section Chaos de la console de modération D4 et bloc Chaos de la fiche viewer (moderation-fx.js ; Core et Lab). La
+   console fournit ses classes et ses styles (modules/moderation/moderation.css) ; ici, seulement ce qui est propre à
+   Chaos. Étroit (panneau 318 px, mobile) : les boutons d'une ligne d'achat passent dessous, comme la section Dragon. */
 .ix-fxmod .ixm-row .txt { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
 .ix-fxmod .ixm-row .txt b { margin-right: calc(4 * var(--g)); color: var(--ink); font-size: var(--fs-12); }
 .ix-fxmod .ixm-pos { flex: none; width: calc(16 * var(--g)); color: var(--faint); font-size: var(--fs-11); text-align: center; }
-.ix-fxmod .ixm-h { display: flex; align-items: center; gap: calc(6 * var(--g)); min-height: calc(30 * var(--g)); }
-.ix-fxmod .ixm-h .h__what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-fxmod .ixm-h { display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--g)) calc(6 * var(--g)); height: auto; min-height: calc(30 * var(--g)); padding-top: calc(3 * var(--g)); padding-bottom: calc(3 * var(--g)); }
+.ix-fxmod .ixm-h .h__what { flex: 1 1 calc(150 * var(--g)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-fxmod .ixm-h .h__what .who { max-width: none; }
+.ix-fxmod .ixm-h .ixm-sum { color: var(--faint); font-size: var(--fs-11); }
+.ix-fxmod .ixm-h .mini { flex: none; }
+/* L'état d'un achat : une puce colorée (mêmes couleurs que la section Dragon). */
+.ix-fxmod .ixm-st { flex: none; padding: 0 calc(6 * var(--g)); border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--muted); font-size: var(--fs-10); font-weight: 700; line-height: calc(17 * var(--g)); white-space: nowrap; }
+.ix-fxmod .ixm-st--done { color: #9ee9bf; }
+.ix-fxmod .ixm-st--active { background: rgba(184, 64, 92, .22); color: #ffc2cf; }
+.ix-fxmod .ixm-st--queued { color: #ffe2bb; }
+.ix-fxmod .ixm-st--failed,
+.ix-fxmod .ixm-st--expired,
+.ix-fxmod .ixm-st--interrupted { color: #ffb3bf; }
+.ix-fxmod .ixm-st i { color: #9ee9bf; font-style: normal; }
+.ix-fxmod .ixm-h .ixm-acts { margin-left: auto; }
+.ix-fxmod .ixm-h .ixm-acts .btn { min-height: calc(26 * var(--g)); padding: 0 calc(9 * var(--g)); font-size: var(--fs-11_5); }
+.ix-fxmod--viewer { margin-top: calc(4 * var(--g)); }
+/* Étroit : l'achat sur sa ligne, puis l'état, le montant et les boutons dessous (toujours dans le même ordre). */
+.ix-fxmod { container: ixfx / inline-size; }
+@container ixfx (max-width: 400px) {
+  .ix-fxmod .ixm-h .h__what { flex-basis: calc(100% - 70 * var(--g)); }
+  .ix-fxmod .ixm-h .ixm-st { margin-left: calc(52 * var(--g)); }
+}
 .ix-fxmod .ixm-ask {
   display: grid;
   gap: calc(6 * var(--g));

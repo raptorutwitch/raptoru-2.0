@@ -11,6 +11,7 @@
 import { errorLabel } from './api.js';
 import { createMiniGames } from './mini-games.js';
 import { casinoGames } from './casino/casino.js';
+import { linkedGames } from './mini-games-links.js';
 import { createMachine, face } from './random-ban-machine.js';
 import { createChargesGauge } from './random-ban-gauge.js';
 import { registerViewerModule } from './module-registry.js';
@@ -746,11 +747,16 @@ export function createRandomBanGame({ document, client, module, back = null }) {
   };
 }
 
-/** The Hub's « Mini-jeux »: its catalog, Random Ban the first game, then the casino (docs/CASINO.md). */
-export function createRandomBanView({ document, client, module }) {
+/**
+ * The Hub's « Mini-jeux »: its catalog, Random Ban the first game, then the casino (docs/CASINO.md), then the Tombola and
+ * Jeu des mots tiles (shell v2: they open those modules, mini-games-links.js). `intent.game`: a Hub favourite opens
+ * that game directly.
+ */
+export function createRandomBanView({ document, client, module, host = null, intent = null }) {
   const sheet = ensureSheet(document);
   const view = createMiniGames({
     document,
+    initial: intent?.game ?? null,
     games: [
       {
         id: 'random_ban',
@@ -767,6 +773,7 @@ export function createRandomBanView({ document, client, module }) {
         },
       },
       ...casinoGames({ document, client }),
+      ...linkedGames({ host }),
     ],
   });
   hideUntilStyled(sheet, view.node);
@@ -776,5 +783,7 @@ export function createRandomBanView({ document, client, module }) {
 registerViewerModule('random_ban_ext', createRandomBanView, {
   icon: '🎲',
   label: 'Mini-jeux',
-  description: 'Random Ban et les jeux du stream',
+  description: 'Casino, Tombola, Jeu des mots et Random Ban',
+  // Shell v2: their tiles are in this catalogue, their cards leave the Hub while Mini-jeux is offered.
+  groups: ['raffle_join', 'word_game'],
 });

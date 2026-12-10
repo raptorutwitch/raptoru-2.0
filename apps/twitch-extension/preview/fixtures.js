@@ -308,43 +308,6 @@ export const DRAGON = {
   ],
 };
 
-/** Jeu des mots (GET /modules/v3/word_game/state): a live round, 3 shuffles to find (one golden), 4 found, a streak. */
-export function wordGameState(now = Date.now()) {
-  const ago = (min) => new Date(now - min * 60_000).toISOString();
-  const found = (id, word, by, points, min, o = {}) => ({
-    id,
-    word,
-    found_by: by,
-    points,
-    found_at: ago(min),
-    golden: false,
-    fast: false,
-    ...o,
-  });
-  return {
-    id: 'word_game',
-    enabled: true,
-    state: {
-      enabled: true,
-      live: true,
-      stopped: false,
-      to_find: [
-        { id: 'w7', shuffled: 'RGNAOD', golden: false, created_at: ago(2) },
-        { id: 'w8', shuffled: 'ELTERCI', golden: true, created_at: ago(6) },
-        { id: 'w9', shuffled: 'MAREULF', golden: false, created_at: ago(14) },
-      ],
-      found: [
-        found('w6', 'CHATEAU', 'Kiwi', 300, 1, { fast: true }),
-        found('w5', 'LICORNE', 'Kiwi', 250, 4),
-        found('w4', 'TRESOR', 'Kiwi', 1500, 9, { golden: true }),
-        found('w3', 'VOLCAN', 'Capitaine_Tofu', 200, 17),
-      ],
-      found_count: 4,
-      streak: { holder_name: 'Kiwi', count: 3 },
-    },
-  };
-}
-
 /** Dragon moderation (module host `admin`, /modules/v3/moderation/dragon/admin/<action>): both sources' history, the
  *  shared delay. Rows carry the buttons the Core allows (cancelable / refundable / replayable). */
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();

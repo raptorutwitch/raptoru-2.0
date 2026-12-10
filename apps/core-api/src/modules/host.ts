@@ -601,6 +601,18 @@ export class ModuleHost {
     return out;
   }
 
+  /** ModuleDefinition.changes: the version of a module's viewer state, by long-poll. */
+  async changes(
+    channelId: string,
+    id: string,
+    after: string | null,
+    waitMs: number,
+  ) {
+    const d = this.module(id);
+    if (!d.changes) throw new ModuleError(404, 'not_available');
+    return d.changes(this.ctxFor(d), channelId, after, waitMs);
+  }
+
   async viewerState(channelId: string, id: string, viewer: Viewer | null) {
     const d = this.module(id);
     const c = this.ctxFor(d);

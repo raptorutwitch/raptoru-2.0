@@ -11,6 +11,7 @@ export const V2_ORDER = [
   'modules/soundboard/soundboard.css',
   'app/css/currency-switch.css',
   'modules/hub/hub.css',
+  'modules/hub/favorites.css',
   'modules/events/events.css',
   'modules/tts/tts.css',
   'modules/moderation/moderation.css',

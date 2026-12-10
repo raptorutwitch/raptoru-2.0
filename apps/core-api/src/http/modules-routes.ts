@@ -153,6 +153,26 @@ export function modulesRoutes(host: ModuleHost): Route[] {
       },
     },
     {
+      // Long-poll of a module's viewer-state version (ModuleDefinition.changes): `after` opaque, `wait_ms` capped there.
+      method: 'GET',
+      pattern: at(`${M}\\/changes`),
+      auth: 'studio',
+      handle: ({ params, url }) => {
+        const after = url.searchParams.get('after');
+        if (after !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(after))
+          throw new HttpError(400, { error: 'invalid_after' });
+        const wait = Number(url.searchParams.get('wait_ms') ?? 0);
+        return mapped(() =>
+          host.changes(
+            params[0]!,
+            params[1]!,
+            after,
+            Number.isFinite(wait) ? wait : 0,
+          ),
+        );
+      },
+    },
+    {
       method: 'GET',
       pattern: at(`${M}\\/asset${A}`),
       auth: 'studio',

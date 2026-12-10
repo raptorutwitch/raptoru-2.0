@@ -137,7 +137,7 @@
   max-height: calc(100% - 56px);
   box-sizing: border-box;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   padding: var(--mp-pad);
   border: 1px solid rgba(214, 180, 255, 0.24);
   border-radius: 14px;
@@ -303,43 +303,44 @@
   transform: rotate(45deg);
 }
 
-/* Navigation : quatre petites icônes équilibrées. Accueil et Restrictions changent la vue ; Historique et Classement
-   ouvrent leur destination habituelle (l'écran Historique, le site Raptoru). L'onglet actif : icône blanche, léger fond et
-   un trait d'accent — jamais un gros aplat. */
+/* Onglets : Accueil, Historique, Restrictions — des pastilles à la taille de leur contenu, l'onglet actif seul montre
+   son nom (icône + nom, léger fond violet) ; le Classement (site Raptoru) au bout de la ligne. Jamais une barre étirée. */
 .mp-nav {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) auto minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 11px;
-  background: rgba(8, 4, 18, 0.3);
+  gap: 4px;
 }
 .mp-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-}
-.mp-nav__sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 2px;
-  background: rgba(214, 180, 255, 0.18);
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(8, 4, 18, 0.3);
 }
 .mp-tab,
 .mp-short {
   position: relative;
-  display: grid;
-  height: 30px;
-  min-width: 0;
-  place-items: center;
-  padding: 0;
+  display: inline-flex;
+  height: 28px;
+  min-width: 30px;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 7px;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--mp-faint);
   font: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     color 0.14s,
@@ -348,8 +349,11 @@
 }
 .mp-tab .mp-i,
 .mp-short .rh-icon {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+}
+.mp-tab__label {
+  display: none;
 }
 .mp-tab:hover,
 .mp-short:hover {
@@ -357,19 +361,19 @@
   color: #fff;
 }
 .mp-tab[aria-selected='true'] {
-  background: rgba(168, 85, 247, 0.14);
+  padding-right: 10px;
+  background: rgba(168, 85, 247, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(201, 140, 255, 0.35);
   color: #fff;
 }
-.mp-tab[aria-selected='true']::after {
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  width: 14px;
-  height: 2px;
-  border-radius: 2px;
-  background: #c98cff;
-  content: '';
-  transform: translateX(-50%);
+.mp-tab[aria-selected='true'] .mp-tab__label {
+  display: inline;
+}
+.mp-short {
+  margin-left: auto;
+}
+.mp-short ~ .mp-short {
+  margin-left: 0;
 }
 .mp-short:disabled {
   cursor: default;
@@ -387,15 +391,14 @@
 .mp-short:focus-visible,
 .mp-gear:focus-visible,
 .mp-cur--credits:focus-visible,
-.mp-switch:focus-visible,
-.mp-pref-row:focus-visible {
+.mp-switch:focus-visible {
   outline: 2px solid #dcc4ff;
   outline-offset: 1px;
 }
 .mp-badge {
   position: absolute;
-  top: 1px;
-  left: calc(50% + 4px);
+  top: -4px;
+  right: -4px;
   min-width: 15px;
   height: 15px;
   box-sizing: border-box;
@@ -458,9 +461,9 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   margin: 0;
-  padding: 9px 11px 10px;
+  padding: 7px 10px 8px;
   border: 1px solid;
   border-radius: 12px;
   color: #f6f1ff;
@@ -543,7 +546,7 @@ button.mp-cur--credits:hover {
 .mp-cur__val {
   display: inline-block;
   justify-self: start;
-  font-size: 21px;
+  font-size: 19px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -575,8 +578,8 @@ button.mp-cur--credits:hover {
 .mp-prog {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 12px;
+  gap: 10px;
+  padding: 9px 11px;
   border: 1px solid var(--mp-line);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.035);
@@ -805,6 +808,127 @@ button.mp-cur--credits:hover {
   color: #e2d8ff;
 }
 
+/* Historique : les dernières actions du viewer (les lignes de l'écran Historique), dans la case des vues sans la
+   grandir (contain: size) — la liste défile dans sa hauteur ; « Tout voir » ouvre l'écran Historique. */
+.mp-view--hist {
+  min-height: 150px;
+  gap: 6px;
+  contain: size;
+}
+.mp-hlist {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(214, 180, 255, 0.3) transparent;
+  scrollbar-width: thin;
+}
+.mp-h {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.mp-h__icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  line-height: 1;
+}
+.mp-h__sum {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-h__sum small {
+  margin-left: 6px;
+  color: var(--mp-faint);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+.mp-h__st {
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.mp-h--ok .mp-h__st {
+  color: #8fd6b0;
+}
+.mp-h--wait .mp-h__st {
+  color: #c8b6ff;
+}
+.mp-h--back .mp-h__st {
+  color: var(--mp-token-ink);
+}
+.mp-h--bad .mp-h__st {
+  color: #ff9fae;
+}
+.mp-h__when {
+  color: var(--mp-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mp-hist__more {
+  align-self: flex-end;
+}
+
+/* Petites actions à la taille de leur contenu (Tout voir, Tutoriel, Actualiser). */
+.mp-mini {
+  display: inline-flex;
+  height: 26px;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--mp-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mp-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.mp-mini .mp-i {
+  width: 13px;
+  height: 13px;
+}
+.mp-mini:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.mp-mini:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.mp-mini:focus-visible {
+  outline: 2px solid #dcc4ff;
+  outline-offset: 1px;
+}
+.mp-pref__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 /* Préférences (⚙) : les réglages du compte — le son de Level Up et « Actualiser ». */
 .mp-prefs {
   display: flex;
@@ -885,28 +1009,6 @@ button.mp-cur--credits:hover {
   width: 12px;
   height: 12px;
   margin-top: 1px;
-}
-.mp-pref-row {
-  display: flex;
-  min-height: 34px;
-  align-items: center;
-  gap: 9px;
-  padding: 0 10px;
-  border: 1px solid var(--mp-line);
-  border-radius: 10px;
-  background: none;
-  color: var(--mp-muted);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.mp-pref-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-}
-.mp-pref-row:disabled {
-  cursor: progress;
-  opacity: 0.6;
 }
 
 /* Panneau étroit (zoom 125–150 % ; largeur intérieure du panneau). */

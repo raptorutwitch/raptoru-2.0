@@ -630,7 +630,7 @@ describe('chaos — D4 moderation', () => {
       ),
     ).toBe('reason_required');
     await expect(
-      l.act(MOD, { action: 'cancel', id: a.request.id }),
+      l.act(MOD, { action: 'cancel', id: a.request.id, reason: 'bug du jeu' }),
     ).resolves.toMatchObject({ refunded: true });
     expect(await l.tokens()).toBe(5_000_000);
     await l.mod.act(CH, {
@@ -658,10 +658,11 @@ describe('chaos — D4 moderation', () => {
     await l.ack(item!, 'started');
     l.core.clock.advance(2000);
     await expect(
-      l.act(MOD, { action: 'stop', id: a.request.id }),
+      l.act(MOD, { action: 'stop', id: a.request.id, reason: 'trop fort' }),
     ).resolves.toMatchObject({ refunded: true });
     expect((await l.hb({ inflight: [item!.id] })).stop).toEqual([
-      { id: item!.id, reason: 'stopped_by_moderator' },
+      // The moderator's reason (mandatory from the extension) is what Studio is told.
+      { id: item!.id, reason: 'trop fort' },
     ]);
     // A late `ended` from Studio changes nothing.
     await l.ack(item!, 'ended', { played_ms: 2100 });
@@ -676,7 +677,7 @@ describe('chaos — D4 moderation', () => {
     await l.ack(ib!, 'started');
     l.core.clock.advance(10_000);
     await expect(
-      l.act(MOD, { action: 'stop', id: b.request.id }),
+      l.act(MOD, { action: 'stop', id: b.request.id, reason: 'trop fort' }),
     ).resolves.toMatchObject({ refunded: false });
     // A refund afterwards is « Admin Wallet » (refund.manual), like every module.
     await expect(
@@ -723,6 +724,88 @@ describe('chaos — D4 moderation', () => {
     });
     expect((await l.row(d.request.id)).status).toBe('queued');
     expect(await l.refused(l.buy('blur', {}, V2))).toBe('paused');
+  });
+
+  it('from the extension: a reason on every stop / removal / refund, never on one’s own purchase, a resent refund applied once', async () => {
+    const l = await lab();
+    const ME = { id: MOD.id, display_name: 'U900590' };
+    await editWallet(
+      l.core.db,
+      l.core.clock.now(),
+      CH,
+      ME.id,
+      'set',
+      { tokens: 5_000_000 },
+      'test',
+    );
+    await l.mod.whoami(CH, MOD);
+    const a = await l.buy('mirror', {}, V1);
+    for (const reason of [undefined, ' ', 'ok'])
+      expect(
+        await l.refused(
+          l.act(MOD, { action: 'cancel', id: a.request.id, reason }),
+        ),
+      ).toBe('reason_required');
+    // The same request from Studio needs no reason (its own STOP, the Dock).
+    const mine = await l.buy('zoom', {}, ME);
+    for (const command of [
+      { action: 'cancel', id: mine.request.id, reason: 'mon achat' },
+      { action: 'stop', id: mine.request.id, reason: 'mon achat' },
+    ])
+      expect(await l.refused(l.act(MOD, command))).toBe('self_moderation');
+    expect((await l.row(mine.request.id)).status).toBe('queued');
+    await l.mod.act(CH, {
+      actor: studioActor,
+      command: {
+        action: 'set_permission',
+        viewer_id: MOD.id,
+        permission: 'wallet',
+        granted: true,
+      },
+    });
+    expect(
+      await l.refused(
+        l.act(MOD, {
+          action: 'credit_grant',
+          viewer_id: MOD.id,
+          effect: 'fog',
+          constraints: {},
+          reason: 'pour moi',
+        }),
+      ),
+    ).toBe('self_moderation');
+    // Removed without refund (reason kept), then refunded afterwards: the same key twice → one refund, one answer.
+    await l.act(MOD, {
+      action: 'cancel',
+      id: a.request.id,
+      refund: false,
+      reason: 'spam',
+    });
+    expect(await l.tokens(V1)).toBeLessThan(5_000_000);
+    const refund = () =>
+      l.mod.act(CH, {
+        actor: MOD,
+        idempotency_key: 'ext-refund-key-1',
+        command: {
+          action: 'chaos',
+          command: { action: 'refund', id: a.request.id, reason: 'erreur' },
+        },
+      } as never);
+    expect(await refund()).toMatchObject({ refunded: true });
+    expect(await refund()).toMatchObject({ refunded: true });
+    expect(
+      (await l.ledger(a.request.id)).filter(([k]) => k === 'refund'),
+    ).toHaveLength(1);
+    expect(await l.tokens(V1)).toBe(5_000_000);
+    // Another key: refused, nothing more given.
+    expect(
+      await l.refused(
+        l.act(MOD, { action: 'refund', id: a.request.id, reason: 'encore' }),
+      ),
+    ).toBe('already_refunded');
+    expect(
+      (await l.ledger(a.request.id)).filter(([k]) => k === 'refund'),
+    ).toHaveLength(1);
   });
 
   it('a blocked viewer and a viewer under a personal cooldown are refused before any debit', async () => {
@@ -854,7 +937,11 @@ describe('chaos — effect credits and charges', () => {
     // 10 pending for the whole channel: another viewer's blink is refused (burst_full).
     expect(await l.refused(l.buy('blink', blink, V2))).toBe('burst_full');
     // Removed by moderation before it played: the Jetons and the charge come back at once.
-    await l.act(MOD, { action: 'cancel', id: first.request.id });
+    await l.act(MOD, {
+      action: 'cancel',
+      id: first.request.id,
+      reason: 'test charge',
+    });
     s = await l.chaos.state(CH, V1);
     expect(s.charges['blink:ponctuel']!.n).toBe(1);
     expect(await l.ledger(first.request.id)).toHaveLength(2);

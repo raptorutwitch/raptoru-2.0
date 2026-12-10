@@ -1,28 +1,37 @@
-// LAB ONLY — section « FX » (Chaos V2) de la console de modération (D4, shared/moderation-v2.js). Elle y entre par le
-// point d'extension générique `registerModerationSection` (shared/module-registry.js, enregistrée par lab-moderation.js) :
-// une ligne « FX » dans la navigation des modules, son contenu dans le panneau, ses actions d'en-tête (`headEnd`, boutons
-// `data-xact`) rendues par la console. Mêmes classes et mêmes styles que les autres modules (`sec`, `rows`, `row` /
-// `row--now`, `who`, `meta tnum`, `icon-btn`, lignes `h`, `statebtn`, `statenote`, modules/moderation/moderation.css).
-// Données et actions : le faux Core (store.js → model.js), JAMAIS la Production. Au branchement : read models
-// `/moderation/v2/chaos/*` et commandes `/moderation/v2/actions` (permissions vérifiées par le Core), comme TTS et
-// Soundboard — contrat : docs/chaos/EXTENSION_INTERACTIONS.md § 9.
+// Section « Chaos » (Chaos V2) de la console de modération (D4, shared/moderation-v2.js) et bloc Chaos de la fiche
+// viewer. Une seule vue pour deux sources : le Core (module.js → fx-core.js : `overview.chaos`, commandes `chaos.*` de
+// `/moderation/v2/actions`, permissions vérifiées, journalisées et rendues une seule fois par le Core) et, en Lab, le faux
+// Core de la maquette (lab-modules/interactions/lab-moderation.js). Elle entre par `registerModerationSection` : une
+// ligne dans la navigation des modules, son contenu dans le panneau, ses actions d'en-tête (`headEnd`, boutons
+// `data-xact`) rendues par la console. Mêmes classes que les autres modules (`sec`, `rows`, `row` / `row--now`, `who`,
+// `meta tnum`, `icon-btn`, lignes `h`, `statebtn`, `statenote`, modules/moderation/moderation.css), même dialogue que la
+// section Dragon (question, motif obligatoire, une clé d'idempotence par question). docs/chaos/EXTENSION_INTERACTIONS.md § 9.
 import { EFFECTS, durationRange, defaultChoice, effectById, normalizeChoice } from './catalog.js';
 import { creditTerms, mmss } from './rules.js';
 import { glyph } from './glyphs.js';
+import { newIdempotencyKey } from '../../shared/api.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR');
 const hhmm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const ST = { done: 'joué', expired: 'jamais démarré', removed: 'arrêté', cancelled: 'retiré', interrupted: 'interrompu', failed: 'pas démarré' };
+// Les mots de l'état d'une demande (puce colorée, comme la section Dragon).
+const ST = { queued: 'En attente', active: 'À l’écran', done: 'Joué', expired: 'Jamais démarré', removed: 'Arrêté', cancelled: 'Retiré', interrupted: 'Interrompu', failed: 'Pas démarré' };
+const OPEN = new Set(['queued', 'active']);
+// Le Core dit ce qui se rembourse (`refundable`) ; le faux Core du Lab : une demande terminée, payée, pas encore rendue.
+const refundable = (r) => r.refundable ?? (!OPEN.has(r.state) && Boolean(r.price || r.credit) && !r.refunded);
+const MIN_REASON = 3;
 const STATUS = { open: ['active', 'Ouverts'], paused: ['paused', 'Suspendus'], offline: ['disabled', 'Hors live'], disabled: ['disabled', 'Chaos coupé'], engine_down: ['disabled', 'Studio coupé'] };
 export const FX_COLOR = '#b8405c';
 
-/** `getMock()` : le faux Core partagé ; `capS()` : plafond Sécurité simulé ; `repaint()` : redessiner la console. */
-export function createFxModeration({ document, getMock, capS, now = Date.now, repaint = () => {}, lab = false }) {
+/**
+ * `getMock()` : le Core (fx-core.js) ou le faux Core du Lab ; `capS()` : plafond Sécurité ; `repaint()` : redessiner la
+ * console. `viewerId` : le bloc Chaos de la fiche de ce viewer (ses achats, les mêmes actions), rien s'il n'a rien acheté.
+ */
+export function createFxModeration({ document, getMock, capS, now = Date.now, repaint = () => {}, lab = false, viewerId = null }) {
   const win = document.defaultView;
   const node = document.createElement('div');
-  node.className = 'ix-fxmod';
-  let ask = null; // { kind, id } : la question en cours (arrêter, retirer, rembourser, tout arrêter, crédit, offrir)
+  node.className = `ix-fxmod${viewerId ? ' ix-fxmod--viewer' : ''}`;
+  let ask = null; // { kind, id, key } : la question en cours (arrêter, retirer, rembourser, tout arrêter, crédit, offrir)
   let note = null; // { text, tone } : le retour de la dernière action
   let noteTimer = 0;
   let allHistory = false;
@@ -32,7 +41,9 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
   const icon = (name) => glyph(document, name, '').outerHTML;
   const mini = (effect) => `<span class="mini" style="--c:${FX_COLOR}">${icon(effect)}</span>`;
   const name = (r) => (r.by === 'mod' ? 'Modération' : r.mine ? 'Toi' : r.buyer.name);
-  const who = (r) => `<span class="who">${esc(name(r))}</span>`;
+  // Le nom ouvre la fiche du viewer (la console écoute `open-viewer`) ; dans sa propre fiche, pas de lien.
+  const who = (r) =>
+    r.by !== 'mod' && r.buyer?.id && !viewerId ? `<button class="who" data-act="open-viewer" data-id="${esc(r.buyer.id)}">${esc(name(r))}</button>` : `<span class="who">${esc(name(r))}</span>`;
   const paid = (r) => (r.credit ? '<span class="meta">crédit</span>' : r.price ? `<span class="meta tnum">${fmt(r.price)} J</span>` : '<span class="meta">offert</span>');
   const sec = (t, end = '') => `<div class="sec"><span>${t}</span>${end}</div>`;
   const hact = (act, ic, tip, danger = false) =>
@@ -54,7 +65,9 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
   function askHtml(snap) {
     if (!ask) return '';
     const r = ask.id ? [...snap.active, ...snap.queue, ...snap.burst, ...snap.history].find((x) => x.id === ask.id) : null;
-    const reason = `<input class="ixm-reason" data-reason maxlength="80" placeholder="Motif (obligatoire sans remboursement)" value="${esc(draft.reason)}">`;
+    // Plus rien à faire (terminé, rendu entre-temps) : la question se ferme d'elle-même.
+    if (ask.id && !r && ask.kind !== 'revoke') return '';
+    const reason = `<input class="ixm-reason" data-reason maxlength="200" placeholder="Motif (obligatoire, gardé dans le journal)" aria-label="Motif" value="${esc(draft.reason)}">`;
     const keep = '<button class="btn btn--sm" data-fx="ask-close">Annuler</button>';
     const pay = r?.credit ? 'le crédit' : `${fmt(r?.price)} J`;
     if (ask.kind === 'stopall')
@@ -83,7 +96,7 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
       return `<div class="ixm-ask"><p>Retirer la demande de ${esc(name(r))} (${esc(r.label)}) ? Jamais démarrée : rendre ${pay} est conseillé.</p>${reason}
         <div class="ixm-acts">${r.price || r.credit ? `<button class="btn btn--sm btn--primary" data-fx="do-cancel" data-refund="1">Retirer et rendre ${pay}</button>` : ''}<button class="btn btn--sm" data-fx="do-cancel" data-refund="0">${r.price || r.credit ? 'Sans rembourser' : 'Retirer'}</button>${keep}</div></div>`;
     if (ask.kind === 'refund')
-      return `<div class="ixm-ask"><p>Rendre ${pay} à ${esc(name(r))} pour ${esc(r.label)} (${ST[r.state] ?? r.state}) ?</p><input class="ixm-reason" data-reason maxlength="80" placeholder="Motif (obligatoire)" value="${esc(draft.reason)}">
+      return `<div class="ixm-ask"><p>Rendre ${pay} à ${esc(name(r))} pour ${esc(r.label)} (${(ST[r.state] ?? r.state).toLowerCase()}) ? Une seule fois.</p>${reason}
         <div class="ixm-acts"><button class="btn btn--sm btn--primary" data-fx="do-refund">Rembourser</button>${keep}</div></div>`;
     if (ask.kind === 'revoke')
       return `<div class="ixm-ask"><p>Retirer ce crédit pas encore utilisé ?</p><input class="ixm-reason" data-reason maxlength="80" placeholder="Motif (obligatoire)" value="${esc(draft.reason)}">
@@ -94,51 +107,65 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
   const waitingRow = (r, pos) => `<div class="row ixm-row"><span class="ixm-pos tnum">${pos}</span>${mini(r.effect)}${who(r)}<span class="txt"><b>${esc(r.label)}</b> ${esc(r.summary)}</span>${paid(r)}
     <span class="meta tnum hide-narrow" title="Départ estimé">~${mmss(r.eta)}</span><button class="icon-btn icon-btn--xs trash" data-fx="ask-cancel" data-id="${r.id}" title="Retirer la demande" aria-label="Retirer la demande de ${esc(name(r))}">${icon('close')}</button></div>`;
 
+  /** Une ligne d'historique : heure, effet, acheteur, état, montant, et les actions que la demande permet encore. */
+  const histRow = (r) => {
+    const acts = [
+      r.state === 'active' ? `<button class="btn btn--sm" data-fx="ask-stop" data-id="${r.id}">Arrêter</button>` : '',
+      r.state === 'queued' ? `<button class="btn btn--sm" data-fx="ask-cancel" data-id="${r.id}">Retirer</button>` : '',
+      refundable(r) ? `<button class="btn btn--sm" data-fx="ask-refund" data-id="${r.id}">Rembourser</button>` : '',
+    ].join('');
+    return `<div class="h ixm-h"><span class="h__t tnum">${hhmm(r.finished ?? r.created)}</span>${mini(r.effect)}<span class="h__what">${who(r)} · <b>${esc(r.label)}</b> <span class="ixm-sum">${esc(r.summary)}</span>${r.reason ? ` · « ${esc(r.reason)} »` : ''}</span>
+      <span class="ixm-st ixm-st--${esc(r.state)}">${esc(ST[r.state] ?? r.state)}${r.refunded ? '<i> · rendu</i>' : ''}</span>${paid(r)}${acts ? `<span class="ixm-acts">${acts}</span>` : ''}</div>`;
+  };
+
   function paint() {
     const snap = getMock().snapshot(now());
     const focusReason = document.activeElement?.matches?.('[data-reason]') && node.contains(document.activeElement);
     const caret = focusReason ? document.activeElement.selectionStart : null;
     let b = '';
     if (note) b += `<div class="statenote ixm-note ixm-note--${note.tone}" role="status">${esc(note.text)}</div>`;
-    if (snap.status === 'paused') b += `<div class="statenote statenote--paused">${icon('pause')}Achats suspendus · file conservée</div>`;
-    if (lab) b += '<p class="ixm-lab">Lab · faux Core : aucune action ne touche le live.</p>';
-    b += askHtml(snap);
-    b += sec(`À l’écran · ${snap.active.length}/${snap.maxActive}`);
-    b += snap.active.length
-      ? `<div class="rows">${snap.active
-          .map(
-            (r) => `<div class="row row--now ixm-row" style="--c:${FX_COLOR}">${mini(r.effect)}${who(r)}<span class="txt"><b>${esc(r.label)}</b> ${esc(r.summary)}</span>${paid(r)}
+    if (viewerId) {
+      // Fiche viewer : ses demandes (en cours d'abord, puis les dernières), rien du tout s'il n'a jamais acheté d'effet.
+      const seen = new Set();
+      const mine = [...snap.active, ...snap.queue, ...snap.burst, ...snap.history].filter((r) => r.buyer?.id === viewerId && r.by !== 'mod' && !seen.has(r.id) && seen.add(r.id));
+      if (!mine.length && !ask && !note) return void (node.innerHTML = '');
+      b += sec('Chaos') + askHtml(snap);
+      b += mine.length ? `<div class="rows hist">${mine.slice(0, 5).map(histRow).join('')}</div>` : '';
+    } else {
+      if (snap.status === 'paused') b += `<div class="statenote statenote--paused">${icon('pause')}Achats suspendus · file conservée</div>`;
+      if (lab) b += '<p class="ixm-lab">Lab · faux Core : aucune action ne touche le live.</p>';
+      b += askHtml(snap);
+      b += sec(`À l’écran · ${snap.active.length}/${snap.maxActive}`);
+      b += snap.active.length
+        ? `<div class="rows">${snap.active
+            .map(
+              (r) => `<div class="row row--now ixm-row" style="--c:${FX_COLOR}">${mini(r.effect)}${who(r)}<span class="txt"><b>${esc(r.label)}</b> ${esc(r.summary)}</span>${paid(r)}
               <span class="meta tnum">${mmss(r.remaining)}</span><button class="icon-btn icon-btn--xs stopic" data-fx="ask-stop" data-id="${r.id}" title="Arrêter" aria-label="Arrêter ${esc(r.label)}">${icon('stop')}</button>
               <span class="thin"><i style="width:${Math.round(r.progress * 100)}%"></i></span></div>`,
-          )
-          .join('')}</div>`
-      : '<div class="empty">Rien à l’écran</div>';
-    b += sec(`En attente · ${snap.queue.length}/${snap.queueMax}`);
-    b += snap.queue.length ? `<div class="rows">${snap.queue.map((r) => waitingRow(r, r.position)).join('')}</div>` : '<div class="empty">File vide</div>';
-    if (snap.burst.length) b += sec(`Clignements en attente · ${snap.burst.length}/${snap.burstMax}`) + `<div class="rows">${snap.burst.map((r, i) => waitingRow(r, i + 1)).join('')}</div>`;
-    const recent = snap.history.slice(0, allHistory ? 30 : 5);
-    const more = snap.history.length > 5 ? `<button class="linkish" data-fx="toggle-history">${allHistory ? 'Moins' : `Tout · ${snap.history.length}`}</button>` : '';
-    b += sec('Récents', more);
-    b += recent.length
-      ? `<div class="rows hist">${recent
-          .map((r) => {
-            const can = (r.price || r.credit) && !r.refunded;
-            return `<div class="h ixm-h"><span class="h__t tnum">${hhmm(r.finished ?? r.created)}</span>${mini(r.effect)}<span class="h__what"><b>${esc(name(r))}</b> · ${esc(r.label)}${r.reason ? ` · « ${esc(r.reason)} »` : ''}</span>
-              <span class="h__st">${ST[r.state] ?? r.state}${r.refunded ? ' · rendu' : ''}</span>${can ? `<button class="btn btn--sm" data-fx="ask-refund" data-id="${r.id}">Rembourser</button>` : ''}</div>`;
-          })
-          .join('')}</div>`
-      : '<div class="empty">Aucun effet récemment</div>';
-    const pending = snap.allCredits.filter((c) => c.state === 'available');
-    b += sec(`Crédits offerts en attente · ${pending.length}`);
-    b += pending.length
-      ? `<div class="rows">${pending
-          .slice(0, 6)
-          .map(
-            (c) => `<div class="row ixm-row">${mini(c.effect)}<span class="who">${esc(c.viewer.id === '42' ? 'Toi' : c.viewer.name)}</span><span class="txt"><b>${esc(effectById(c.effect).label)}</b> ${esc(creditTerms(c))} · ${esc(c.reason)}</span>
+            )
+            .join('')}</div>`
+        : '<div class="empty">Rien à l’écran</div>';
+      b += sec(`En attente · ${snap.queue.length}/${snap.queueMax}`);
+      b += snap.queue.length ? `<div class="rows">${snap.queue.map((r) => waitingRow(r, r.position)).join('')}</div>` : '<div class="empty">File vide</div>';
+      if (snap.burst.length) b += sec(`Clignements en attente · ${snap.burst.length}/${snap.burstMax}`) + `<div class="rows">${snap.burst.map((r, i) => waitingRow(r, i + 1)).join('')}</div>`;
+      // L'historique des achats : ce qui est terminé (ce qui joue ou attend est juste au-dessus).
+      const done = snap.history.filter((r) => !OPEN.has(r.state));
+      const recent = done.slice(0, allHistory ? 30 : 5);
+      const more = done.length > 5 ? `<button class="linkish" data-fx="toggle-history">${allHistory ? 'Moins' : `Tout · ${done.length}`}</button>` : '';
+      b += sec('Achats récents', more);
+      b += recent.length ? `<div class="rows hist">${recent.map(histRow).join('')}</div>` : '<div class="empty">Aucun effet récemment</div>';
+      const pending = snap.allCredits.filter((c) => c.state === 'available');
+      b += sec(`Crédits offerts en attente · ${pending.length}`);
+      b += pending.length
+        ? `<div class="rows">${pending
+            .slice(0, 6)
+            .map(
+              (c) => `<div class="row ixm-row">${mini(c.effect)}<span class="who">${esc(c.viewer.id === '42' ? 'Toi' : c.viewer.name)}</span><span class="txt"><b>${esc(effectById(c.effect).label)}</b> ${esc(creditTerms(c))} · ${esc(c.reason)}</span>
               <span class="meta hide-narrow">${esc(c.source.by)}</span><button class="icon-btn icon-btn--xs trash" data-fx="ask-revoke" data-id="${c.id}" title="Retirer le crédit" aria-label="Retirer le crédit">${icon('close')}</button></div>`,
-          )
-          .join('')}</div>`
-      : '<div class="empty">Aucun crédit en attente</div>';
+            )
+            .join('')}</div>`
+        : '<div class="empty">Aucun crédit en attente</div>';
+    }
     node.innerHTML = b;
     if (focusReason) {
       const input = node.querySelector('[data-reason]');
@@ -185,6 +212,13 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
       },
     );
 
+  // Chaque arrêt, retrait, remboursement ou crédit garde son motif dans le journal (le Core le vérifie aussi).
+  const reasoned = () => {
+    if (draft.reason.trim().length >= MIN_REASON) return true;
+    say(`Un motif est obligatoire (${MIN_REASON} caractères au moins).`, 'error');
+    return false;
+  };
+
   function act(name, id) {
     const mock = getMock();
     const t = now();
@@ -192,7 +226,7 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
       ask = null;
       gift = null;
     } else if (name.startsWith('ask-')) {
-      ask = { kind: name.slice(4), id };
+      ask = { kind: name.slice(4), id, key: newIdempotencyKey() };
       draft.reason = '';
     } else if (name === 'toggle-pause') {
       const paused = mock.snapshot(t).status === 'paused';
@@ -200,7 +234,8 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
     } else if (name === 'toggle-history') allHistory = !allHistory;
     else if (name === 'do-stopall') return done(mock.moderation.stopAll(t), 'Tout est arrêté, achats suspendus.');
     else if (name === 'do-stop' || name === 'do-cancel') return null; // traité avec le bouton (remboursement)
-    else if (name === 'do-refund') return done(mock.moderation.refund(ask.id, draft.reason.trim(), t), 'Rendu au viewer.');
+    else if (name.startsWith('do-') && name !== 'do-stopall' && name !== 'do-gift' && !reasoned()) return paint();
+    else if (name === 'do-refund') return done(mock.moderation.refund(ask.id, draft.reason.trim(), t, ask.key), 'Rendu au viewer.');
     else if (name === 'do-revoke') return done(mock.moderation.revokeCredit(ask.id, draft.reason.trim(), t), 'Crédit retiré.');
     else if (name === 'do-credit') {
       // Faux Core : la liste des viewers ; Core : le pseudo, retrouvé par le Core (recherche de la console).
@@ -243,10 +278,11 @@ export function createFxModeration({ document, getMock, capS, now = Date.now, re
       return paint();
     }
     if (name === 'do-stop' || name === 'do-cancel') {
+      if (!ask || !reasoned()) return paint();
       const mock = getMock();
       const op = name === 'do-stop' ? mock.moderation.remove : mock.moderation.cancel;
       const refund = b.dataset.refund === '1';
-      return done(op(ask.id, { refund, reason: draft.reason.trim() || null }, now()), refund ? 'Retiré et rendu.' : 'Retiré sans remboursement (motif noté).');
+      return done(op(ask.id, { refund, reason: draft.reason.trim(), key: ask.key }, now()), refund ? (name === 'do-stop' ? 'Arrêté et rendu.' : 'Retiré et rendu.') : 'Sans remboursement (motif noté).');
     }
     act(name, b.dataset.id);
   });
