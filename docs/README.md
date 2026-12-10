@@ -55,6 +55,7 @@ déplacer**.
 | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)                                                     | OBS 33.0.1, plugins, SE.Live, sauvegardes, observations ouvertes            | Référence                                                  |
 | [RELEASE_2026-11-10.md](RELEASE_2026-11-10.md)                                                   | livraison du 10/11 (Music Hub, audit, socle v2), retours arrière            | Exécuté                                                    |
 | [TWITCH_OAUTH.md](TWITCH_OAUTH.md)                                                               | comptes Twitch, profils OAuth                                               | Référence                                                  |
+| [TWITCH_TIMEOUT_EXTENSION.md](TWITCH_TIMEOUT_EXTENSION.md)                                       | timeouts / bans Twitch et extension (PC vs mobile), options                 | Enquête (décision d'Antoni)                                |
 | [../Raptoru Studio — Infrastructure Spec.md](../Raptoru%20Studio%20—%20Infrastructure%20Spec.md) | vision d'origine (24/09)                                                    | Historique (vision)                                        |
 
 ## 3. Chantiers récents
