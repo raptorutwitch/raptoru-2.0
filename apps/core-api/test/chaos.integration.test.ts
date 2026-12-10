@@ -280,6 +280,84 @@ describe.skipIf(!isLocal)('chaos, real Postgres, two Cores', () => {
     await settle();
   });
 
+  it('the console’s Chaos section (extension moderators): concurrent removals and refunds, same key or not, from two Cores → refunded once', async () => {
+    const mods: LabActor[] = ['900791', '900792'].map((id) => ({
+      id,
+      login: `m${id}`,
+      display_name: `M${id}`,
+      role: 'moderator',
+      via: 'extension',
+    }));
+    const [mA, mB] = [moderation(A, a), moderation(B, b)];
+    for (const m of mods) {
+      await mA.whoami(CH, m);
+      // « Admin Wallet »: a refund afterwards (refund.manual).
+      await mA.act(CH, {
+        actor: studioActor,
+        command: {
+          action: 'set_permission',
+          viewer_id: m.id,
+          permission: 'wallet',
+          granted: true,
+        },
+      });
+    }
+    const send = (
+      m: LabModerationService,
+      actor: LabActor,
+      command: Record<string, unknown>,
+      key?: string,
+    ) =>
+      m.act(CH, {
+        actor,
+        command: { action: 'chaos', command } as never,
+        ...(key ? { idempotency_key: key } : {}),
+      });
+    // A waiting request: two moderators remove it (refunded) while both also refund it afterwards.
+    const V = v(61);
+    await fund(V);
+    const { request } = await buy(A, 'mirror', V);
+    const reason = 'doublon';
+    await Promise.allSettled([
+      send(mA, mods[0]!, { action: 'cancel', id: request.id, reason }),
+      send(mB, mods[1]!, { action: 'cancel', id: request.id, reason }),
+      send(mA, mods[0]!, { action: 'refund', id: request.id, reason }),
+      send(mB, mods[1]!, { action: 'refund', id: request.id, reason }),
+    ]);
+    expect(await refunds(request.id)).toBe(1);
+    expect(await tokens(V)).toBe(START);
+
+    // Removed without refund, then one refund sent 6 times at once on both Cores (3 with one key, 3 with others).
+    const W = v(62);
+    await fund(W);
+    const { request: r2 } = await buy(B, 'zoom', W);
+    await send(mA, mods[0]!, {
+      action: 'cancel',
+      id: r2.id,
+      refund: false,
+      reason: 'spam',
+    });
+    const refund = (m: LabModerationService, key?: string) =>
+      send(m, mods[1]!, { action: 'refund', id: r2.id, reason }, key);
+    const out = await Promise.allSettled([
+      refund(mA, 'ext-same-refund'),
+      refund(mB, 'ext-same-refund'),
+      refund(mA, 'ext-same-refund'),
+      refund(mA),
+      refund(mB),
+      refund(mB, 'ext-other-key'),
+    ]);
+    // The same key answers the first result again; any other send is refused: never a second credit.
+    expect(out.filter((r) => r.status === 'fulfilled').length).toBeGreaterThan(
+      0,
+    );
+    for (const r of out)
+      if (r.status === 'rejected') expect(codeOf(r)).toBe('already_refunded');
+    expect(await refunds(r2.id)).toBe(1);
+    expect(await tokens(W)).toBe(START);
+    await settle();
+  });
+
   it('ACKs replayed and out of order from both Cores: one final state, refunded at most once, the balance consistent', async () => {
     for (let round = 0; round < 4; round++) {
       const V = v(40 + round);
