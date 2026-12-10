@@ -1,6 +1,6 @@
 // Fictitious data of the shell for the whole-extension preview (fake-ebs.js): the viewer's « Mes actions » (the
 // session's action_receipts / recent_activity, shown by the mini-profile's Historique tab and the Historique screen)
-// and an open Tombola that the viewer has not joined (its notification at the bottom of every screen). Times are
+// and an open Tombola that the viewer has not joined (its tab at the top of every screen). Times are
 // relative to the page load. Never real viewers: the names are invented.
 
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();

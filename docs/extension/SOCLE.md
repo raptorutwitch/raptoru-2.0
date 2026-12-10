@@ -27,7 +27,7 @@ shell v2 change la plomberie (entrée, mesure, chargement, feuilles), pas le com
 | `app/layout.js`                        | **la seule mesure** : `data-surface`, `data-profile`, `data-touch`, `data-mq`, `--kg`, `--kt`, `--vw`, `--vh` |
 | `app/mq.js`, `app/mq-eval.js`          | requêtes de taille historiques, réévaluées sur la boîte de composition                                        |
 | `app/panel.js`                         | panneau (Hub, chrome, hôte des modules) ; issu de `shared/ui.js`                                              |
-| `app/raffle-bubble.js`                 | notification « Tombola ouverte ! » en bas de chaque écran (voir sous le tableau)                              |
+| `app/raffle-bubble.js`                 | onglet « Tombola » qui descend du bord haut de chaque écran (voir sous le tableau)                            |
 | `app/lazy-views.js`                    | vues chargées à la demande (+ leurs feuilles), préchargement une fois le Hub affiché                          |
 | `app/styles.js`                        | insertion des feuilles dans **un ordre canonique** (cascade identique au legacy)                              |
 | `app/css/tokens.css`                   | échelles, planchers de texte, couleurs de l'identité                                                          |
@@ -36,13 +36,17 @@ shell v2 change la plomberie (entrée, mesure, chargement, feuilles), pas le com
 | `modules/<id>/<id>.css`                | feuille d'un module (copie mise à l'échelle de sa feuille historique)                                         |
 | `shared/box.js`                        | `boxWidth(node)` : largeur en pixels de composition, pour tout seuil JS                                       |
 
-**Notification Tombola** (10/12) : tant qu'une tombola est ouverte, que le viewer n'y est pas inscrit et ne l'a pas
-masquée, une carte flottante centrée en bas de la fenêtre, de la largeur de son contenu : « Tombola ouverte ! » (ouvre
-la page), « Rejoindre » (`client.joinRaffle`, le Core décide ; « Voir » sans identité partagée), « × » (masquée pour
-cette tombola, `localStorage` `raptoru-live:raffle-toast-hidden`). Règle d'emplacement : `#panel` lui réserve sa
-hauteur en bas (`--rl-rt-space`, `modules/tombola/tombola.css`) tant qu'elle est là, donc rien n'est jamais caché
-dessous (mise Casino, envoi TTS, tir Bonk…). Entrée par le bas une fois par tombola, pulsation douce, coupées en
-animations réduites. Plus de pastille Tombola dans la barre du Hub ni dans l'en-tête des modules.
+**Onglet Tombola** (10/12, remplace la notification du bas) : tant qu'une tombola est ouverte et que le viewer n'y est
+pas inscrit, un petit onglet descend du bord haut de l'extension, centré, de la taille de son contenu : point
+d'activité, « Tombola » (ouvre la page), « Join » dessous (`client.joinRaffle`, le Core décide ; « Voir » sans identité
+partagée ; « Inscrit ✓ » quelques secondes puis il disparaît), flèche pour le replier. Replié (retenu pour cette
+tombola, `localStorage` `raptoru-live:raffle-tab-folded`), seule une languette fléchée reste en haut ; un clic le
+redéploie. Il se superpose à l'interface : **aucune place réservée, aucune dimension de l'écran ne change** (le smoke
+de l'aperçu le vérifie). Règle d'emplacement (`tabTop`, `app/raffle-bubble.js`) : accroché au bord haut, il ne couvre
+que la zone du titre ; s'il y couvrirait un contrôle d'en-tête (onglets Interactions, cloche du Hub sur petite
+largeur…), il se pose sous cet en-tête, mesuré à chaque rendu et au redimensionnement. Descente à l'apparition et au
+redéploiement, pulsation douce de tout l'onglet, coupées en animations réduites. Styles : `modules/tombola/tombola.css`. Plus de pastille Tombola dans la barre du
+Hub ni dans l'en-tête des modules.
 
 ## 3. Responsive : la composition 651×434 et ses échelles
 

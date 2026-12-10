@@ -118,13 +118,37 @@ for (const frame of sizes)
       open = 'mini-profile not open';
     if (screen.id === 'profilehist' && !(await page.$('.mp-panel .mp-h')))
       open = 'mini-profile history empty';
-    // The open Tombola (fixtures-shell.js) is announced at the bottom of every screen but its own page.
-    if (
-      open === 'ok' &&
-      screen.id !== 'raffle' &&
-      !(await page.$('.rl-raffle-toast'))
-    )
-      open = 'Tombola notification missing';
+    // The open Tombola (fixtures-shell.js): its tab hangs from the top of every screen but its own page, over the
+    // interface — the screen's size is the same with and without it.
+    if (open === 'ok' && screen.id !== 'raffle') {
+      const tab = await page.evaluate(() => {
+        const node = document.querySelector('.rl-raffle-tab');
+        if (!node) return 'missing';
+        // The shell and the screen it shows (Hub or module): size, place, scroll height.
+        const box = () =>
+          [
+            document.getElementById('panel'),
+            document.querySelector('.rh-hub, .jdm-module'),
+          ]
+            .map((e) => {
+              const r = e?.getBoundingClientRect();
+              return r ? `${r.x},${r.y} ${r.width}x${r.height}` : '-';
+            })
+            .concat(document.scrollingElement.scrollHeight)
+            .join(' ');
+        const withTab = box();
+        // Detached (not only hidden: a :has() rule would still see it), then put back.
+        const parent = node.parentNode;
+        const next = node.nextSibling;
+        node.remove();
+        const without = box();
+        parent.insertBefore(node, next);
+        return withTab === without
+          ? 'ok'
+          : `changes the layout (${withTab} / ${without})`;
+      });
+      if (tab !== 'ok') open = `Tombola tab ${tab}`;
+    }
     if (
       screen.id === 'favoris' &&
       !(await page.$('.rh-all:not([hidden]) .rh-fv__chip'))

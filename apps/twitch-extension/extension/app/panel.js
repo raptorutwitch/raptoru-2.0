@@ -616,10 +616,10 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     restoreScrollPositions();
   }
 
-  // Notification « Tombola » (app/raffle-bubble.js) : en bas du Hub et de chaque module, tant qu'elle est ouverte, que le
-  // viewer n'y est pas inscrit et ne l'a pas masquée (état de la session : state.raffle, lu par le sondage du socle et
-  // par le signal Twitch). « Tombola ouverte ! » ouvre sa page, dont le retour rend le module tel qu'il était ;
-  // « Rejoindre » inscrit sur place (la même action que la page). Pas une entrée du centre de notifications.
+  // Onglet « Tombola » (app/raffle-bubble.js) : descend du bord haut du Hub et de chaque module, tant qu'elle est ouverte
+  // et que le viewer n'y est pas inscrit (replié : une languette) ; état de la session : state.raffle, lu par le sondage
+  // du socle et par le signal Twitch. « Tombola » ouvre sa page, dont le retour rend le module tel qu'il était ; « Join »
+  // inscrit sur place (la même action que la page). Pas une entrée du centre de notifications.
   const raffleBubble = createRaffleBubble({
     document,
     icon: (name, className) => hubIcon(document, name, className),
@@ -1695,7 +1695,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
     }
 
     if (tutorialOpen && !openModule) root.append(tutorialDialog(experience.tutorial));
-    // The Tombola notification floats at the bottom of every screen (Hub and modules), which reserves its height.
+    // The Tombola tab hangs from the top edge of every screen (Hub and modules), over it: no layout change.
     const raffleToast = raffleShortcut();
     if (raffleToast) root.append(raffleToast);
   }
