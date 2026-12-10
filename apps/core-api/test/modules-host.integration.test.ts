@@ -192,19 +192,21 @@ describe.skipIf(!isLocal)('module host, real Postgres, two Cores', () => {
       { tokens: 1_000 },
       'test',
     );
-    const { activity } = await A.viewer(CH, 'dragon', 'appliquer', {
-      viewer: buyer,
-      idempotency_key: 'dragon-mod-race-1',
-      input: {
-        color1: '#112233',
-        color2: '#445566',
-        line: '#ffeedd',
-        mode: 'gradient',
-        frame1: '#00ff00',
-        frame2: '#0000ff',
-        frameMode: 'solid',
-      },
-    });
+    const buy = (key: string) =>
+      A.viewer(CH, 'dragon', 'appliquer', {
+        viewer: buyer,
+        idempotency_key: key,
+        input: {
+          color1: '#112233',
+          color2: '#445566',
+          line: '#ffeedd',
+          mode: 'gradient',
+          frame1: '#00ff00',
+          frame2: '#0000ff',
+          frameMode: 'solid',
+        },
+      });
+    const { activity } = await buy('dragon-mod-race-1');
     const mod2: LabActor = { ...mod, id: '900334', display_name: 'Modo 2' };
     const id = activity.activity_id;
     const out = await Promise.allSettled([
@@ -231,8 +233,10 @@ describe.skipIf(!isLocal)('module host, real Postgres, two Cores', () => {
         [id],
       ),
     ).toHaveLength(1);
+    // A canceled request keeps no palette (its result says why): the replay is of another, applied one.
+    const kept = (await buy('dragon-mod-race-2')).activity.activity_id;
     const replay = {
-      activity_id: id,
+      activity_id: kept,
       reason: 'rejeu',
       key: 'dragon-replay-key-1',
     };
