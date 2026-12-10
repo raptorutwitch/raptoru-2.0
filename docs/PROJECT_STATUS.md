@@ -24,11 +24,11 @@ SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public**
 
 **Où on en est (10/12, soir)** :
 
-- Production à jour de `main` (livraison du 10/12, GO écrit d'Antoni) : Core **`454991c8`** (Jeu des mots, modération
-  Dragon ; sans migration), bot `df3adb5e` (à jour : `main` ne lui apporte que des schémas partagés qu'il ne lit pas),
-  Studio **0.1.52** publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site `581e0017` (PR #117).
-- Extension : publique **`be1744e75f63`** (20/11) ; **72 commits** depuis (Casino, Interactions Chaos / Bonk / Dragon,
-  modération, Jeu des mots) ; **ZIP final `4b5064476488`** (inventaire `e11904e45c28` validé sur GO écrit), à
+- Production à jour de `main` (livraison du 10/12 soir, GO écrit d'Antoni) : Core **`170324c5`** (rebranding (PR #174 : Hub regroupé et favoris, languette Tombola, profil, onglets Interactions, modération Chaos, Jeu des mots temps réel) ;
+  migration `20261210130000_ext_viewer_favorites` appliquée après sauvegarde), bot `df3adb5e` (à jour : `main` ne lui apporte que des schémas partagés qu'il ne lit pas),
+  Studio **0.1.53** publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site `581e0017` (PR #117).
+- Extension : publique **`be1744e75f63`** (20/11) ; **84 commits** depuis (Casino, Interactions Chaos / Bonk / Dragon,
+  modération, Jeu des mots, rebranding) ; **ZIP final `6b71ef89c091`** (inventaire `ad015cb4c63b` validé sur GO écrit), à
   téléverser par Antoni ; Hosted Test `388143f86d52` (09/12) utilisé en live. **La prochaine étape majeure est la publication Twitch de cette version = la V1 officielle**
   ([ROADMAP.md](ROADMAP.md) § 0).
 - Derniers lots (08 → 10/12) : Dragon Overlay complet (rendu, palettes administrables, presets, modération Studio,
@@ -63,7 +63,7 @@ SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public**
 | Site raptoru.fr                    | `581e0017` (PR #117 : kit des cosmétiques, documentation ; aucun effet visible)                                                                                                                       | `raptoru.fr/api/status` le 10/12                         | redéployer le commit précédent dans Coolify                                         |
 | Extension **publique**             | **`be1744e75f63`** (prouvée par Antoni le 20/11)                                                                                                                                                      | `apps/twitch-extension/PUBLISHED`                        | console Twitch                                                                      |
 | Extension **Hosted Test**          | `388143f86d52` téléversée par Antoni le 09/12 (avant le lot du soir)                                                                                                                                  | [REPRISE.md](REPRISE.md) § 0                             | —                                                                                   |
-| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-4b5064476488-depuis-be1744e-72-commits-shell-v2.zip`, SHA-256 `be8843e2…31d412f8`, inventaire `e11904e45c28` validé                                                      | `Worktrees\agent\…\release\`                             | —                                                                                   |
+| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip`, SHA-256 `792bf346…1d90d76`, inventaire `ad015cb4c63b` validé                                                       | `Worktrees\agent\…\release\`                             | —                                                                                   |
 | Drapeaux du Core                   | `CASINO_EXTENSION=on`, `MUSIC_HUB_EXTENSION=on`, `CHAOS_EXTENSION=on` (27/11) ; réglages `dragon.enabled` 1, `chaos.enabled` **à relever dans Studio**                                                | API Coolify (20/11, 27/11), Studio                       | `off` + redémarrage (GO)                                                            |
 | OBS                                | **33.0.1**, plugins réparés le 10/11, SE.Live désactivé ; « Scène Dofus » ajoutée le 09/12                                                                                                            | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)             | § 4 de ce document                                                                  |
 | Staging `raptoru-core-staging`     | version non revérifiée                                                                                                                                                                                | —                                                        | —                                                                                   |
@@ -94,6 +94,7 @@ L'état de chaque module (développé, livré, validé, problèmes, reste, matur
 
 | Date     | Événement                                                                                                                                                                                                                                                       | Preuve                                                                                             |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 10/12    | Rebranding de l'extension (GO écrit) : Core `170324c5` (favoris, migration), Studio 0.1.53, ZIP final `6b71ef89c091` (84 commits) ; aperçu à jour                                                                                                               | [INVENTAIRE_RELEASES.md](INVENTAIRE_RELEASES.md) § 0 ter                                           |
 | 10/12    | Livraison finale de la consolidation (GO écrit) : Core `454991c8` (Jeu des mots, modération Dragon), Studio 0.1.52, site `581e0017` (PR #117), ZIP final `4b5064476488` ; aperçu local de toute l'extension ; dépôt privé du Panthéon ; enquête timeouts Twitch | [REPRISE.md](REPRISE.md) § 0                                                                       |
 | 10/12    | Bilan global avant la V1 officielle ; ligne Dragon du Dock acceptée par Antoni                                                                                                                                                                                  | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)                                                   |
 | 09/12    | Core `bc11fc93` (17:04 UTC) puis `ba422280` (Antoni, Coolify, en live) ; Studio 0.1.48 → 0.1.51 ; Dragon en service (palettes, presets, modération, « Couleur Dragon ») ; Blackjack ; scènes OBS ; Chatbox ; achats Dragon réels pendant le live                | [REPRISE.md](REPRISE.md) § 0, [DRAGON_OVERLAY.md](DRAGON_OVERLAY.md)                               |
@@ -152,14 +153,15 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 
 ## 12. Ce qui demande encore Antoni
 
-1. **Studio 0.1.52** : « Rechercher une mise à jour » puis installer (hors live).
-2. **Extension** : téléverser le ZIP `raptoru-live-PRODUCTION-4b5064476488-depuis-be1744e-72-commits-shell-v2.zip`
+1. **Studio 0.1.53** : « Rechercher une mise à jour » puis installer (hors live).
+2. **Extension** : téléverser le ZIP `raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip`
    (dossier `Worktrees/agent/apps/twitch-extension/release/`) en Hosted Test hors live, recette PC + téléphones,
    soumission, Release ([ROADMAP.md](ROADMAP.md) § 0).
 3. **Sauvegarde du 10/12** : Coolify › `raptoru-prod-postgres` › Backups › ligne du 10/12 04:00 (32 095 461 o) ›
    Download, puis déposer le fichier dans `Documents/Sauvegarde Raptoru 2.0/prod-db-2026-12-10/` ; l'agent le vérifie
    (`scripts/vps/verify-pgdump.mjs`) et l'inscrit dans [BACKUPS.md](BACKUPS.md).
-4. **Rebranding** : parcourir l'aperçu (« Apercu extension complete.cmd ») et écrire le rapport ergonomique et graphique.
+4. **Rebranding** (livré le 10/12, non validé) : recette en Hosted Test, surtout l'appui long des favoris et la
+   languette Tombola dans l'application Twitch mobile.
 5. **Validations** : Jeu des mots, modération Dragon (console, fiches), palettes et presets Dragon ; Blackjack du
    09/12 ; scène Dofus (webcam, chatbox).
 6. **Décisions** : timeouts et bans Twitch ([TWITCH_TIMEOUT_EXTENSION.md](TWITCH_TIMEOUT_EXTENSION.md) ; comportement
@@ -170,6 +172,6 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 
 ## 13. Prochaine priorité
 
-**Rebranding de l'extension** à partir du rapport d'Antoni (mandat dédié, sur l'aperçu local), puis **V1 officielle** :
+**V1 officielle** (le rebranding est livré le 10/12, à recetter en Hosted Test) :
 bloquants de la revue Twitch, Hosted Test et soumission
 ([ROADMAP.md](ROADMAP.md) § 0, [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)).

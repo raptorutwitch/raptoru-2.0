@@ -1,6 +1,6 @@
 # Reprise : point d'entrée unique (Claude Code, Codex, ChatGPT ou autre)
 
-**Checkpoint du 10/12/2026 (soir) : livraison finale de la consolidation, avant le rebranding** (mandat d'Antoni
+**Checkpoint du 10/12/2026 (soir) : rebranding de l'extension livré** (mandat d'Antoni
 « Livraison finale de la consolidation et préparation du rebranding »). À lire **en premier**, puis vérifier l'état soi-même (§ 4). Les règles de
 [`../CLAUDE.md`](../CLAUDE.md) priment sur tout outil ou plugin. Version précédente de ce fichier (22/11 → 09/12, avec
 tous les blocs datés Casino, Chaos, Chatbox, Dragon) :
@@ -15,10 +15,10 @@ Plateforme de stream auto-hébergée du streamer Twitch raptoru_ (id 83603689). 
 Le Core décide (données, Jetons, règles), le bot LeCroupier_ parle à Twitch, Raptoru Studio (Electron, PC d'Antoni)
 pilote OBS, l'extension Twitch et raptoru.fr parlent aux viewers. SAMMI abandonné. Dépôt public : aucun secret.
 
-Production (10/12 13:20 UTC) : Core 454991c8 (= main ; Jeu des mots, modération Dragon), bot df3adb5e (à jour),
-Studio 0.1.52 publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site 581e0017 (PR #117), extension publique
-be1744e75f63 (20/11). 72 commits d'extension non publiés (Casino, Interactions, modération, Jeu des mots) : ZIP
-4b5064476488 prêt (inventaire e11904e45c28 validé sur GO écrit), à téléverser par Antoni.
+Production (10/12 17:20 UTC) : Core 170324c5 (= main ; rebranding, favoris), bot df3adb5e (à jour),
+Studio 0.1.53 publiée (installée : 0.1.51 jusqu'au clic d'Antoni), site 581e0017 (PR #117), extension publique
+be1744e75f63 (20/11). 84 commits d'extension non publiés (Casino, Interactions, modération, Jeu des mots, rebranding) : ZIP
+6b71ef89c091 prêt (inventaire ad015cb4c63b validé sur GO écrit), à téléverser par Antoni.
 PROCHAINE ÉTAPE : V1 officielle = publication Twitch de cette version (docs/ROADMAP.md § 0, docs/BILAN_V1_2026-12-10.md).
 Derniers lots : Dragon Overlay complet (09/12 ; palettes au Core, presets, modération Studio, « Couleur Dragon », ligne
 du Dock acceptée par Antoni le 10/12), Blackjack (Split d'As, fin de manche, émotes), scènes OBS, Chatbox.
@@ -29,17 +29,17 @@ partir du rapport ergonomique d'Antoni (il parcourt l'aperçu). Timeouts Twitch 
 jusqu'à une décision dédiée (docs/TWITCH_TIMEOUT_EXTENSION.md). Futurs : monnaies
 personnalisées et Événements, défis, cosmétiques, catalogue des commandes, Le Panthéon (dépôt privé
 raptorutwitch/pantheon). StreamElements ne garde que les dons.
-REBRANDING passe 1 (10/12, LOCAL, non poussé, à valider visuellement par Antoni) : branche feat/rebrand-extension
-(worktree rb-hub ; aperçu servi depuis Worktrees/scenes-caps détaché dessus) : Hub regroupé, favoris (Core
-/v1/ext/viewer/favorites + migration 20261210130000 NON appliquée), notification Tombola « Join », profil, onglets
-Interactions, modération Chaos. Après ses retours : passe 2, puis push/PR/CI, déploiement Core (migration) et ZIP.
+REBRANDING LIVRÉ (10/12 soir, GO écrit, PR #174, main 170324c5) : Core 170324c5 déployé (migration favoris appliquée
+après sauvegarde ; retour 454991c8), bot df3adb5e inchangé, Studio 0.1.53 publiée, ZIP 6b71ef89c091 (84 commits,
+inventaire ad015cb4c63b) à téléverser par Antoni. Hub et favoris, languette Tombola, profil, onglets Interactions,
+modération Chaos, Jeu des mots temps réel. Non validé par Antoni (sauf la roue des raccourcis).
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
 
-- **Gestes en attente d'Antoni** : installer Studio 0.1.52 (« Rechercher une mise à jour ») ; téléverser le ZIP
-  `4b5064476488` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
-  Coolify (BACKUPS.md § 2) ; parcourir l'aperçu et écrire le rapport du rebranding ; décisions : timeouts, remboursement
+- **Gestes en attente d'Antoni** : installer Studio 0.1.53 (« Rechercher une mise à jour ») ; téléverser le ZIP
+  `6b71ef89c091` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
+  Coolify (BACKUPS.md § 2) ; recetter le rebranding en Hosted Test ; décisions : timeouts, remboursement
   des points par un modérateur, Économie Casino de la V1.
 - **Piège découvert le 09/12** : dans Coolify, « Redeploy » relance le SHA **épinglé** par l'outil, pas `main`
   ([OPERATIONS.md](OPERATIONS.md) § 3).
