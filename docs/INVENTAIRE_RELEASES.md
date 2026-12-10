@@ -12,7 +12,18 @@ Aucune archive n'a été créée, copiée ni versionnée. Les ZIP **ne vont jama
 Les 7 statuts à ne pas confondre : sur `main` → construit → publié → déployé → activé → vérifié en test → **testé en
 live**. Seul « validé par Antoni » vaut validation ([PROJECT_STATUS.md](PROJECT_STATUS.md) § 2).
 
-## 0 ter. Livraison du 10/12/2026 soir (fait foi sur le § 0 bis)
+## 0 ter. Rebranding de l'extension, 10/12/2026 soir (fait foi sur la livraison qui suit)
+
+GO écrit d'Antoni (mandat « Dernière passe ergonomique avant livraison »).
+
+| Élément         | Valeur                                                                                                                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core            | **`170324c5`** (favoris des viewers, modération Chaos depuis l'extension, long-poll du Jeu des mots), déployé le 10/12 à 17:18–17:20 UTC hors live (déploiement `tbmpzwfus3tatsruxmxtobyb`, sauvegarde faite juste avant la migration `20261210130000_ext_viewer_favorites`) ; retour : `454991c8` |
+| Bot             | `df3adb5e`, inchangé (il ne lit pas `module-facade.ts`)                                                                                                                                                                                                                                            |
+| Studio          | **0.1.53** publiée (`170324c5`) ; installée : 0.1.51 jusqu'au clic d'Antoni                                                                                                                                                                                                                        |
+| Prête à publier | `raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip`, SHA-256 `792bf346489f2ed904f83a0bd4a12472c6523263336deeb5fed057bea1d90d76`, inventaire `ad015cb4c63b` validé (84 commits) ; dans `Worktrees/agent/apps/twitch-extension/release/`. Remplace `4b5064476488`          |
+
+## 0 ter (a). Livraison du 10/12/2026 soir
 
 GO écrit d'Antoni (mandat « Livraison finale de la consolidation et préparation du rebranding »).
 
