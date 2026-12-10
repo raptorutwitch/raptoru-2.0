@@ -273,12 +273,12 @@ await registry.loadHostModules({
 });
 
 // ?previewOpen=: opened as a viewer would, by a tap — profile: the mini-profile (the avatar right of the wallet);
-// profilehist: its Historique tab; favoris: the « Tous » list; bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
+// profilehist: its Historique tab; favoris: the favourites editor (« Tous », then « Personnaliser les favoris »); bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
 const OPEN = {
   profile: ['.mp-avatar-btn'],
   profilehist: ['.mp-avatar-btn', '[data-tab="hist"]'],
   bjwatch: ['[data-watch]'],
-  favoris: ['.rh-all-toggle'],
+  favoris: ['.rh-all-toggle', '.rh-fv-entry'],
 };
 const taps = OPEN[query.get('previewOpen')];
 /** `sel` in the page or in an open shadow root (the casino draws in its own). */

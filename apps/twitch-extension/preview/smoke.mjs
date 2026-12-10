@@ -20,6 +20,59 @@ const shotsAt = process.argv.indexOf('--shots');
 const shots = shotsAt > 0 ? process.argv[shotsAt + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 
+/**
+ * Hub favourites (docs/extension/HUB_FAVORIS.md): logos only, in their own row under the dots; their editor (opened by
+ * previewOpen=favoris) reorders by dragging — the first logo dropped on the third slot — without being drawn again.
+ */
+async function checkFavorites(page) {
+  const bar = await page.evaluate(() => {
+    const row = document.querySelector('.rh-rail + .rh-favs');
+    return (
+      row && {
+        pins: row.querySelectorAll('.rh-fav[data-fav]').length,
+        text: row.innerText.trim(),
+      }
+    );
+  });
+  if (!bar?.pins || bar.text)
+    return 'favourites: no logo-only row under the dots';
+  await page
+    .waitForSelector('.rh-all.is-fv-editing .rh-fe__item', { timeout: 5000 })
+    .catch(() => {});
+  const cells = await page.$$eval('.rh-fe__cell', (list) =>
+    list.map((c) => {
+      const r = c.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    }),
+  );
+  if (cells.length !== 8) return 'favourites editor not open';
+  const order = () =>
+    page.$$eval('.rh-fe__cell .rh-fe__item', (list) =>
+      list.map((p) => p.dataset.fav),
+    );
+  const before = await order();
+  await page.evaluate(
+    () => (document.querySelector('.rh-fe').dataset.smoke = 'kept'),
+  );
+  const [[x0, y0], , [x1, y1]] = cells;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  for (let k = 1; k <= 8; k++)
+    await page.mouse.move(x0 + ((x1 - x0) * k) / 8, y0 + ((y1 - y0) * k) / 8);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  const after = await order();
+  const want = [before[1], before[2], before[0], ...before.slice(3)];
+  if (after.join() !== want.join())
+    return `favourites editor: drag gave ${after.join(' ')}`;
+  const kept = await page.evaluate(
+    () =>
+      document.querySelector('.rh-all:not([hidden]) .rh-fe')?.dataset.smoke ===
+      'kept',
+  );
+  return kept ? 'ok' : 'favourites editor drawn again or closed by the drag';
+}
+
 const server = await startPreview(Number(process.env.PORT || 4482));
 const root = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
@@ -125,11 +178,8 @@ for (const frame of sizes)
       !(await page.$('.rl-raffle-toast'))
     )
       open = 'Tombola notification missing';
-    if (
-      screen.id === 'favoris' &&
-      !(await page.$('.rh-all:not([hidden]) .rh-fv__chip'))
-    )
-      open = 'favourites not shown';
+    if (screen.id === 'favoris' && open === 'ok')
+      open = await checkFavorites(page);
     // The console's Dragon section (a module section, docs/DRAGON_OVERLAY.md § 12.1): its fictitious history.
     if (screen.id === 'moderation' && open === 'ok') {
       await page

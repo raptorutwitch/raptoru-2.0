@@ -1503,7 +1503,9 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
       tutorial.append(el('span', 'rh-tuto__q', '?'));
       tutorial.addEventListener('click', openTutorial);
       util.append(utilLeft, launcherHost, utilRight, tutorial);
-      dock.append(rail, util);
+      // Under the dots: the favourites (logos only, shared/hub-favorites.js), then the centred « Tous » button.
+      const favoritesBar = el('div', 'rh-favs');
+      dock.append(rail, favoritesBar, util);
       hub.append(top, stage, dock, allModules);
       if (notificationCenterOpen) hub.append(notificationCenterDrawer());
       attachProfilePanel(document, hub);
@@ -1528,8 +1530,7 @@ export function createModulePanel({ root, client, onRefresh, initialModule = nul
         });
         const carousel = hubCarousel;
         hubFavorites.mount({
-          dockHost: utilRight,
-          shelfHost: dock,
+          bar: favoritesBar,
           popover: allModules,
           has: (id) => Boolean(moduleById(id)),
           open: (sc) => navigateTo(sc.module, sc.intent),

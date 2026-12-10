@@ -107,6 +107,40 @@ export function shortcutGroups(has) {
   return groups;
 }
 
+// --- Reordering (the favourites editor, hub-favorites.js): pure, so the drag and the keyboard share one rule ------
+
+/** `list` with the entry at `from` moved to `to` (clamped); the same list when nothing moves. */
+export function moveTo(list, from, to) {
+  const target = Math.max(0, Math.min(list.length - 1, to));
+  if (from < 0 || from >= list.length || from === target) return list;
+  const next = list.slice();
+  next.splice(target, 0, next.splice(from, 1)[0]);
+  return next;
+}
+
+/**
+ * The slot under the pointer while dragging: the nearest of the slots' centres `{ x, y }` (one row or two; the ends
+ * catch everything beyond them).
+ */
+export function slotAt(point, centres) {
+  const d = (c) => (point.x - c.x) ** 2 + (point.y - c.y) ** 2;
+  let best = 0;
+  centres.forEach((c, i) => {
+    if (d(c) < d(centres[best])) best = i;
+  });
+  return best;
+}
+
+/**
+ * The whole list once the favourites shown were put in `order`: a favourite not shown now (its module not offered)
+ * keeps its place; the shown ones fill their places in the new order.
+ */
+export function applyShownOrder(items, order) {
+  const shown = new Set(order);
+  let k = 0;
+  return items.map((id) => (shown.has(id) ? order[k++] : id));
+}
+
 /** A stored list, cleaned: known ids only, no duplicate, at most the limit (an old or foreign list never breaks the Hub). */
 export function cleanFavorites(list) {
   const out = [];

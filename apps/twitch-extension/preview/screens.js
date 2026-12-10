@@ -5,10 +5,10 @@
 
 export const SCREENS = [
   { id: 'hub', label: 'Hub (accueil)', open: '' },
-  // Hub favourites (docs/extension/HUB_FAVORIS.md): the « Tous » list open, the fake viewer's favourites pre-filled.
+  // Hub favourites (docs/extension/HUB_FAVORIS.md): their editor open, the fake viewer's favourites pre-filled.
   {
     id: 'favoris',
-    label: 'Hub › Favoris (liste « Tous »)',
+    label: 'Hub › Personnaliser les favoris',
     open: 'previewOpen=favoris',
   },
   // The Hub as Production's Core builds the session today (fixtures-hub.js): no Commandes, Roue du Sub, Événements.

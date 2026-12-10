@@ -38,13 +38,26 @@ tel que la Production le construit aujourd'hui.
   Interactions sur leur onglet, ou dans leur module quand Interactions n'est pas proposé), chaque jeu du Casino, Random
   Ban, Tombola, Jeu des mots, et les autres modules. 8 au plus dans le Hub. Un favori dont le module n'est pas proposé
   maintenant reste dans la liste, invisible.
-- Où : **barre du bas, moitié droite, après le bouton « Tous »** — aucune hauteur prise au carousel, la moitié gauche
-  garde la bulle Tombola. Pastilles rondes aux couleurs du module ; le nom au survol (PC) ; ce qui ne tient pas passe
-  derrière « +n ». **Téléphone en portrait** : une rangée de puces nommées au-dessus des points (la place y est), les
-  pastilles s'effacent.
-- Gestion : la liste « Tous » (grille) est conservée et devient le lieu des favoris — en haut « Favoris » (puces
-  nommées, un toucher ouvre), « Modifier » : ‹ › pour déplacer, × pour retirer, ☆ par module et sous-module pour
-  ajouter. Hors édition, la grille des modules suit (« Tous les modules »).
+- Où (passe 2, 10/12, corrections d'Antoni) : le bas du Hub se lit de haut en bas — (1) carousel, (2) points de
+  pagination (réduits : 5 px, l'actif 14 px), (3) **barre des favoris**, (4) bouton carré « Tous les modules »,
+  **centré**. Favoris = **logos seuls** (pastilles rondes de 24 px aux couleurs du module), sans nom permanent sur PC
+  comme sur téléphone ; le nom au survol (PC) et dans le nom accessible. Un toucher ouvre le module ou le sous-module.
+  8 au plus : la barre tient sur une ligne partout (panel 318 compris), plus de « +n ». Aucun favori : un ☆ en
+  pointillés ouvre l'éditeur.
+- « Tous » et personnalisation, deux choses séparées : « Tous » ouvre la **grille des modules** ; à son pied, une entrée
+  « ☆ Personnaliser les favoris › » bascule la même fenêtre en **éditeur** (vue dédiée).
+- L'éditeur : en-tête « Mes favoris n/8 » + **« Terminer »** (ferme et montre la barre) ; un plateau de **8 cases
+  fixes** (logos seuls, × pour retirer, cases vides en pointillés ; panel et petit téléphone : 2 rangées de 4) ; un
+  rappel du geste ; « Ajouter » : le catalogue (une ligne par module avec ses sous-modules, ☆ / ★), seule partie qui
+  défile ; la note « Enregistrés sur ton compte / cet appareil ».
+  - Réordonner : **glisser** à la souris (PC), **appui long (320 ms) puis glisser** au doigt ; ← → au clavier sur un
+    logo, Suppr pour le retirer. Les voisins glissent vers leur nouvelle case ; l'ordre est enregistré au lâcher.
+  - Stabilité : la fenêtre ne change pas de taille pendant l'édition (8 cases toujours là, catalogue dont seules les
+    couleurs changent, note sur une ligne) ; aucun bouton ne bouge ; les nœuds sont construits une fois et modifiés
+    sur place — ni flash, ni démontage, ni réouverture, même quand le panel redessine le Hub (l'éditeur est gardé par
+    le contrôleur et rattaché au nouveau Hub, sans l'animation d'ouverture).
+  - Modèle pur (testé) : `moveTo`, `slotAt`, `applyShownOrder` (`shared/hub-shortcuts.js`) ; un favori dont le module
+    n'est pas proposé garde sa place quand on réordonne les autres.
 - Persistance : le compte du viewer via le Core — `GET` / `POST /v1/ext/viewer/favorites` `{ items: [...] }`, identité
   du JWT seulement, 12 ids au plus, uniques, forme `module` ou `module.sous_module`, liste écrite en entier (idempotent).
   Table `ext_viewer_favorites`, migration `supabase/migrations/20261210130000_ext_viewer_favorites.sql` (Production,
@@ -52,11 +65,14 @@ tel que la Production le construit aujourd'hui.
   (identité non partagée, Lab servi par Studio, démo, Core plus ancien). Un compte qui n'a jamais choisi reprend la
   liste de l'appareil. Code : `shared/hub-favorites.js`, `modules/hub/favorites.css`, `apps/core-api/src/ext/viewer-favorites.ts`.
 - Aperçu : favoris préremplis (Blackjack, Overlay Dragon, Soundboard, Tombola), modifiables en mémoire de la page
-  (`preview/fixtures-hub.js`) ; écran « Hub › Favoris (liste « Tous ») ».
+  (`preview/fixtures-hub.js`) ; écran « Hub › Personnaliser les favoris » (`previewOpen=favoris` : « Tous » puis
+  l'entrée). Le test de fumée (`preview/smoke.mjs`) vérifie la barre (logos seuls sous les points) et un glisser
+  dans l'éditeur, sans redessin.
 
 ## Reste à faire
 
 - Déployer exige la migration (classe D pour l'étape de déploiement) : sans elle, la route répond une erreur et
   l'extension garde les favoris sur l'appareil.
-- Glisser-déposer pour réordonner (aujourd'hui ‹ ›) si Antoni le demande.
+- Glisser au doigt vérifié en headless (événements tactiles simulés) seulement : à essayer sur un vrai téléphone dans
+  l'app Twitch (appui long, pas de menu contextuel, pas de défilement parasite).
 - Le Lab servi par Studio (`lab-ebs.ts`) n'a pas la route : favoris sur l'appareil en Lab.
