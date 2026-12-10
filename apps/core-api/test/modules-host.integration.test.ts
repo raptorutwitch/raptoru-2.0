@@ -178,4 +178,77 @@ describe.skipIf(!isLocal)('module host, real Postgres, two Cores', () => {
       await a.query("select 1 from module_activity where module_id = 'dragon'"),
     ).toHaveLength(1);
   });
+  it('dragon moderation from two Cores: cancel and refunds racing → the Jetons back once; one replay per intent key', async () => {
+    const [A, B] = [host(a), host(b)];
+    await A.ctx.settings.set(CH, 'dragon.enabled', 1, 'test');
+    await A.ctx.settings.set(CH, 'dragon.cooldown_mode', 2, 'test');
+    const buyer = { id: '900351', display_name: 'Acheteur' };
+    await editWallet(
+      a,
+      clock.now(),
+      CH,
+      buyer.id,
+      'set',
+      { tokens: 1_000 },
+      'test',
+    );
+    const { activity } = await A.viewer(CH, 'dragon', 'appliquer', {
+      viewer: buyer,
+      idempotency_key: 'dragon-mod-race-1',
+      input: {
+        color1: '#112233',
+        color2: '#445566',
+        line: '#ffeedd',
+        mode: 'gradient',
+        frame1: '#00ff00',
+        frame2: '#0000ff',
+        frameMode: 'solid',
+      },
+    });
+    const mod2: LabActor = { ...mod, id: '900334', display_name: 'Modo 2' };
+    const id = activity.activity_id;
+    const out = await Promise.allSettled([
+      A.admin(CH, 'dragon', 'annuler', {
+        actor: mod,
+        input: { activity_id: id, reason: 'a' },
+      }),
+      B.admin(CH, 'dragon', 'annuler', {
+        actor: mod2,
+        input: { activity_id: id, reason: 'b' },
+      }),
+      A.refund(CH, { actor: mod2, activity_id: id, reason: 'c' }),
+      B.refund(CH, { actor: mod, activity_id: id, reason: 'd' }),
+    ]);
+    expect(out.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const wallet = await a.query<{ tokens: number }>(
+      'select tokens from lab_wallets where channel_id = $1 and viewer_id = $2',
+      [CH, buyer.id],
+    );
+    expect(Number(wallet[0]!.tokens)).toBe(1_000);
+    expect(
+      await a.query(
+        "select 1 from lab_wallet_ledger where interaction_id = $1 and kind = 'refund'",
+        [id],
+      ),
+    ).toHaveLength(1);
+    const replay = {
+      activity_id: id,
+      reason: 'rejeu',
+      key: 'dragon-replay-key-1',
+    };
+    const replays = await Promise.all([
+      A.admin(CH, 'dragon', 'rejouer', { actor: mod, input: replay }),
+      B.admin(CH, 'dragon', 'rejouer', { actor: mod2, input: replay }),
+    ]);
+    expect(
+      new Set(
+        replays.map((r) => (r.result as { activity_id: string }).activity_id),
+      ).size,
+    ).toBe(1);
+    expect(
+      await a.query(
+        "select 1 from module_activity where module_id = 'dragon' and action = 'rejouer' and status = 'queued'",
+      ),
+    ).toHaveLength(1);
+  });
 });

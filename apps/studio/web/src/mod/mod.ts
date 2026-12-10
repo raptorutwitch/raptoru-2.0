@@ -23,6 +23,8 @@ import {
   type Drawer,
 } from '../ds/ds.js';
 import { ApiError, STUDIO_HEADERS } from '../http.js';
+// The Dragon block of the viewer card (its own file, the same actions as Modération › Dragon).
+import { dragonModeration } from '../pages/moderation-dragon.js';
 
 /** `music`: Music Hub purchases (post-live 11/11) — in the history and refundable, never a desk module. */
 export type ModModule =
@@ -1271,6 +1273,7 @@ function cardHtml(id: string, v: Card) {
     <h4 class="d-lb m-h">Notes de l’équipe · ${v.notes?.length ?? 0}</h4>
     ${v.notes?.length ? v.notes.map((n) => `<p class="m-note">${esc(n.text)}<small>${when(n.created_at)} · ${esc(actorName(n.author))}</small></p>`).join('') : '<p class="d-note">Aucune note.</p>'}
     ${live.length ? `<h4 class="d-lb m-h">En ce moment</h4>${live.map(activityRow).join('')}` : ''}
+    <div data-dr-card></div>
     <h4 class="d-lb m-h">Activité récente<button type="button" class="m-all" data-jump="ix">Voir tout</button></h4>
     ${recent.length ? recent.map(activityRow).join('') : '<p class="d-note">Rien aujourd’hui.</p>'}
     <h4 class="d-lb m-h">Mouvements<button type="button" class="m-all" data-jump="j">Voir tout</button></h4>
@@ -1317,6 +1320,11 @@ export function openViewer(id: string) {
   });
   const foot = () =>
     `<button type="button" class="d-btn sm" data-b ${card?.staff ? 'disabled title="Membre de l’équipe"' : ''}>${ic('ban')}Bloquer</button><button type="button" class="d-btn sm" data-c ${card?.staff ? 'disabled' : ''}>${ic('clock')}Cooldown</button><button type="button" class="d-btn ghost sm" data-w="1">${ic('plus')}Créditer</button><button type="button" class="d-btn ghost sm" data-w="-1">${ic('minus')}Débiter</button><button type="button" class="d-btn ghost sm" data-n>${ic('note')}Note</button>`;
+  const dr = dragonModeration(id);
+  const drawDragon = () => {
+    const slot = s.el.querySelector<HTMLElement>('[data-dr-card]');
+    if (slot) slot.innerHTML = dr.html();
+  };
   const load = async () => {
     try {
       card = await modGet<Card>(`viewers/${id}`);
@@ -1325,13 +1333,16 @@ export function openViewer(id: string) {
     }
     learn(id, card.display_name);
     rememberLedger(card.wallet_ledger);
-    if (s.isOpen())
+    if (s.isOpen()) {
       s.set({
         kicker: ROLE[card.role] ?? 'Viewer',
         title: card.display_name,
         body: cardHtml(id, card),
         foot: foot(),
       });
+      drawDragon();
+      void dr.read().then(drawDragon);
+    }
   };
   void load();
   const off = onModChange(() => void load());
@@ -1344,6 +1355,7 @@ export function openViewer(id: string) {
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>('button');
     if (!b || !card) return;
+    if (b.closest('[data-dr-card]')) return void dr.click(b).then(drawDragon);
     if (b.matches('[data-b]')) blockForm(b, id, name(), ctx());
     if (b.matches('[data-c]')) cooldownForm(b, id, name(), ctx());
     if (b.dataset.w)

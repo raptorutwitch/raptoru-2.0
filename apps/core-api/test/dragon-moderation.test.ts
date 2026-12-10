@@ -331,3 +331,187 @@ describe('Dragon history', () => {
     });
   });
 });
+
+describe('Dragon moderation from the extension (moderators, docs/DRAGON_OVERLAY.md § 12)', () => {
+  const BROADCASTER_EXT = {
+    id: '83603689',
+    display_name: 'Streamer',
+    role: 'broadcaster' as const,
+    via: 'extension' as const,
+  };
+  const MOD2 = { ...MOD, id: '900372', display_name: 'Modo 2' };
+
+  it('a viewer and a non-moderator are refused every action; the configuration is never reachable from the extension', async () => {
+    const { apply, admin, redeem } = await lab();
+    const r = await apply(A);
+    const red = await redeem(B, 'inconnue');
+    const calls: [string, unknown][] = [
+      ['historique', {}],
+      ['delais', null],
+      ['reset_delai', { reason: 'x' }],
+      ['annuler', { activity_id: r.activity.activity_id, reason: 'x' }],
+      ['rejouer', { activity_id: r.activity.activity_id, reason: 'x' }],
+      ['rembourser_points', { redemption_id: red.redemption_id, reason: 'x' }],
+    ];
+    for (const [name, input] of calls)
+      expect(await code(admin(name, input, VIEWER)), name).toBe('forbidden');
+    // The palettes and the preview kit: the streamer's Studio only, even with his own extension JWT.
+    expect(await code(admin('palettes', null, MOD))).toBe('forbidden');
+    expect(await code(admin('palettes', null, BROADCASTER_EXT))).toBe(
+      'forbidden',
+    );
+    expect(await code(admin('palettes', null, STUDIO))).toBe('ok');
+  });
+
+  it('points refund: once per redemption (twice, at once), never one’s own, never a reward Raptoru does not own; journaled', async () => {
+    const { core, admin, redeem } = await lab();
+    const red = await redeem(A, 'inconnue');
+    // The unknown colour's automatic refund was already asked at reception: nothing more.
+    expect(
+      await code(
+        admin(
+          'rembourser_points',
+          { redemption_id: red.redemption_id, reason: 'x' },
+          MOD,
+        ),
+      ),
+    ).toBe('already_refunded');
+    const ok = await redeem(B, 'glace');
+    expect(
+      await code(
+        admin('rembourser_points', { redemption_id: ok.redemption_id }, MOD),
+      ),
+    ).toBe('reason_required');
+    const both = await Promise.all([
+      code(
+        admin(
+          'rembourser_points',
+          { redemption_id: ok.redemption_id, reason: 'raté' },
+          MOD,
+        ),
+      ),
+      code(
+        admin(
+          'rembourser_points',
+          { redemption_id: ok.redemption_id, reason: 'raté' },
+          MOD2,
+        ),
+      ),
+    ]);
+    expect(both.sort()).toEqual(['already_refunded', 'ok']);
+    const asked = await core.db.query<{ payload: { status: string } }>(
+      `select payload from cp_twitch_actions where channel_id = $1 and payload->>'redemption_id' = $2`,
+      [CH, ok.redemption_id],
+    );
+    expect(asked.map((a) => a.payload.status)).toEqual(['CANCELED']);
+    const hist = (await admin('historique', { viewer_id: B.id }, MOD))
+      .result as { items: { refund: string | null; refundable: boolean }[] };
+    expect(hist.items[0]).toMatchObject({
+      refund: 'queued',
+      refundable: false,
+    });
+    // His own redemption: refused to the moderator (from the extension).
+    core.clock.advance(301_000);
+    const mine = await redeem(
+      { id: MOD.id, display_name: MOD.display_name },
+      'glace',
+    );
+    expect(
+      await code(
+        admin(
+          'rembourser_points',
+          { redemption_id: mine.redemption_id, reason: 'moi' },
+          MOD,
+        ),
+      ),
+    ).toBe('self_refund');
+    // A reward Raptoru did not create: Twitch would refuse, nothing is asked.
+    await core.db.query(
+      'update cp_rewards set managed_by_raptoru = false where channel_id = $1',
+      [CH],
+    );
+    expect(
+      await code(
+        admin(
+          'rembourser_points',
+          { redemption_id: mine.redemption_id, reason: 'x' },
+          MOD2,
+        ),
+      ),
+    ).toBe('reward_not_managed');
+    const journal = await core.db.query<{ ended_by: string }>(
+      `select ended_by from module_activity where channel_id = $1 and action = 'rembourser_points'`,
+      [CH],
+    );
+    expect(journal).toHaveLength(1);
+  });
+
+  it('Jetons: a refund asked twice (and a cancel racing it) gives the Jetons back once', async () => {
+    const { core, apply, tokens, admin } = await lab(2);
+    const r = await apply(A);
+    const id = r.activity.activity_id;
+    expect(await tokens(A)).toBe(4_500);
+    const out = await Promise.all([
+      code(
+        core.modules.refund(CH, { actor: MOD, activity_id: id, reason: 'a' }),
+      ),
+      code(
+        core.modules.refund(CH, { actor: MOD2, activity_id: id, reason: 'b' }),
+      ),
+      code(admin('annuler', { activity_id: id, reason: 'c' }, MOD)),
+    ]);
+    expect(out.filter((x) => x === 'ok')).toHaveLength(1);
+    expect(await tokens(A)).toBe(5_000);
+  });
+
+  it('replay: one intent key = one free request (resent at once), never one’s own; the history shows no phantom row', async () => {
+    const { core, apply, admin } = await lab(2);
+    const r = await apply(A);
+    core.clock.advance(1_000);
+    const input = {
+      activity_id: r.activity.activity_id,
+      reason: 'raté',
+      key: 'intent-replay-0001',
+    };
+    const [x, y] = (await Promise.all([
+      admin('rejouer', input, MOD),
+      admin('rejouer', input, MOD2),
+    ])) as { result: { activity_id: string } }[];
+    expect(x!.result.activity_id).toBe(y!.result.activity_id);
+    const queued = await core.db.query(
+      `select 1 from module_activity where channel_id = $1 and action = 'rejouer' and status = 'queued'`,
+      [CH],
+    );
+    expect(queued).toHaveLength(1);
+    const hist = (await admin('historique', {}, MOD)).result as {
+      items: { origin: string; viewer: { id: string | null } }[];
+    };
+    expect(hist.items.map((i) => [i.origin, i.viewer.id])).toEqual([
+      ['rejeu', A.id],
+      ['extension', A.id],
+    ]);
+    const own = await core.modules.viewer(CH, 'dragon', 'appliquer', {
+      viewer: { id: MOD.id, display_name: MOD.display_name },
+      idempotency_key: randomUUID(),
+      input: P,
+    });
+    expect(
+      await code(
+        admin(
+          'rejouer',
+          { activity_id: own.activity.activity_id, reason: 'moi' },
+          MOD,
+        ),
+      ),
+    ).toBe('self_moderation');
+    // Studio (the broadcaster's desk) keeps every action.
+    expect(
+      await code(
+        admin('rejouer', {
+          activity_id: own.activity.activity_id,
+          reason: 's',
+        }),
+      ),
+    ).toBe('ok');
+  });
+});

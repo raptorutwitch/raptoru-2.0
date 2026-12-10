@@ -277,6 +277,22 @@ export function createModerationV2View({ document, client, onChange, onBack, onC
     if (!xsecs.has(m)) xsecs.set(m, xdef(m).mount({ document, client, repaint: () => render(), overview: () => overview }));
     return xsecs.get(m);
   };
+  // A section may add its block to the viewer card (`def.viewer`): live DOM too, one per section, renewed for another viewer.
+  const xviews = new Map();
+  const xview = (d, vid) => {
+    let e = xviews.get(d.key);
+    if (e?.vid !== vid) {
+      e?.inst.destroy?.();
+      e = { vid, inst: d.viewer({ document, client, viewerId: vid, repaint: () => render() }) };
+      xviews.set(d.key, e);
+    }
+    return e.inst;
+  };
+  const xviewSlots = (vid) =>
+    moderationSections()
+      .filter((d) => d.viewer && d.available?.(overview) !== false)
+      .map((d) => `<div data-xviewer="${esc(d.key)}" data-v="${esc(vid)}"></div>`)
+      .join('');
   // Opened from a module's shield (app/panel.js): straight to that module's section. An extra section that depends on
   // the Core's overview (FX: `overview.chaos`) is applied when the overview arrives, unless the moderator moved meanwhile.
   const openSection = (m) => (nav.stack = mode() === 'compact' ? [{ v: 'home' }, { v: 'module', m }] : [{ v: 'module', m }]);
@@ -855,6 +871,7 @@ export function createModerationV2View({ document, client, onChange, onBack, onC
       <button class="btn" data-act="viewer-more" data-v="${esc(id)}" data-tip="Historique, Jetons, notes, wallet">Plus${ic('down')}</button></div>
       <button class="linkish vrestr" data-act="viewer-restr" data-v="${esc(id)}">${ic('ban')}Gérer les restrictions</button>`;
     if (live.length) b += sec('En ce moment') + `<div class="rows">${live.map((i) => queueRow(i, i.module, true)).join('')}</div>`;
+    b += xviewSlots(id);
     const recent = (v.activity ?? []).filter((a) => !isLive(a)).slice(0, 4);
     const led = (v.wallet_ledger ?? []).filter((e) => e.visible_in_moderation_activity !== false).slice(0, 4);
     b += `<div class="vblocks"><div>${sec('Activité récente', `<button class="linkish" data-act="history" data-v="${esc(id)}">Voir tout</button>`)}
@@ -979,6 +996,12 @@ export function createModerationV2View({ document, client, onChange, onBack, onC
       const show = md === 'window' && nav.viewer;
       vcol.hidden = !show;
       if (show) L.querySelector('[data-vcol-body]').innerHTML = pane('viewer', viewerView(nav.viewer), false, true);
+    }
+    // The sections' blocks of the viewer card (main pane or viewer column), moved back in after each repaint.
+    for (const slot of L.querySelectorAll('[data-xviewer]')) {
+      const inst = xview(xdef(slot.dataset.xviewer), slot.dataset.v);
+      slot.append(inst.node);
+      inst.paint?.();
     }
     L.querySelectorAll('[data-scroll]').forEach((n) => {
       if (keep[n.dataset.scroll]) n.scrollTop = keep[n.dataset.scroll];
@@ -1940,6 +1963,7 @@ export function createModerationV2View({ document, client, onChange, onBack, onC
       win.clearInterval(tick);
       ro?.disconnect();
       for (const inst of xsecs.values()) inst.destroy?.();
+      for (const e of xviews.values()) e.inst.destroy?.();
     },
   };
 }

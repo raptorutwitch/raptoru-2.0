@@ -798,10 +798,41 @@ dans le journal `module_activity` + audit ; les lectures ne sont pas journalisé
 | `reset_delai` {viewer_id?, reason}               | `viewer.cooldown` | modérateur   | tous les délais, ou celui d'un viewer                                                                                                                                           |
 | `annuler` {activity_id, reason}                  | `queue.cancel`    | modérateur   | demande en attente non prise par Studio : échec → Jetons rendus une fois, tour rendu ; `being_applied` si Studio la tient (30 s)                                                |
 | `rejouer` {activity_id \| redemption_id, reason} | `refund`          | modérateur   | nouvelle demande gratuite (0 Jeton, aucun délai pris) que Studio applique comme un achat                                                                                        |
+| `rembourser_points` {redemption_id, reason}      | `refund`          | modérateur   | les points d'un rachat « Couleur Dragon » rendus par Twitch (CANCELED), une fois par rachat, seulement pour une récompense créée par Raptoru (10/12)                            |
 
 Remboursement : celui du socle (`POST /modules/<ch>/refund`, une fois, jamais par soi-même) pour les Jetons ; le
-chemin existant Twitch (`redemptions/twitch/<id>/refund`) pour les points. Un viewer reçoit `forbidden` partout.
+chemin existant Twitch (`redemptions/twitch/<id>/refund`) pour les points dans Studio, l'action `rembourser_points`
+(même file d'actions Twitch, même clé unique par rachat) pour les modérateurs. Un viewer reçoit `forbidden` partout.
 
 Tests : `apps/core-api/test/dragon-moderation.test.ts` (modes et simultanéité, croisement extension / points, tour
 rendu, resets, annulation concurrente remboursée une fois, rejeu sans débit, historique, permissions viewer /
-modérateur / Studio). Studio : section testée par typecheck seulement ; extension (`modules/moderation/`) : non faite.
+modérateur / Studio). Studio : section testée par typecheck seulement.
+
+### 12.1 Modération depuis l'extension et fiches viewers (10/12, développé, non validé par Antoni)
+
+- **Porte** : `POST /modules/v3/moderation/<module>/admin/<action>` (`moduleFacade` de `@raptoru/schemas`, la même
+  pour le Core de Production et l'EBS du Lab) : équipe seulement (sinon `forbidden` avant le Core), module dont la
+  politique de modération est visible, acteur = l'appelant vérifié (`via: 'extension'`). Le Core vérifie la permission
+  de chaque action ; **une action sans permission (palettes, kit d'aperçu) est refusée depuis l'extension**, même au
+  streamer (`host.ts`) : c'est la configuration de Studio.
+- **Mêmes actions que Studio**, rien de nouveau côté règles : historique, délais, remise à zéro (tous ou un viewer),
+  annulation, remboursement (Jetons : remboursement du socle ; points : `rembourser_points`), rejeu. Mode, durée et
+  prix : affichés, réglés dans Studio seulement. Pas de blocage « Dragon seul » : le blocage « Tout Raptoru » de la
+  console bloque déjà le Dragon (le socle ne connaît que celui-là).
+- **Depuis l'extension, jamais sur soi** : `rejouer` et `reset_delai` de sa propre personnalisation → `self_moderation`,
+  `rembourser_points` de son propre rachat → `self_refund` (même règle que le remboursement du socle).
+- **Rejeu idempotent** : l'extension envoie une clé d'intention (`key`) par question ; une même clé renvoie le premier
+  rejeu (vérifié sous le verrou du Dragon). L'historique n'affiche plus la ligne de journal de l'action « rejouer »
+  (seules les demandes `replay_of`), et un rachat déjà validé sur Twitch n'est plus proposé au remboursement.
+- **Extension** : `shared/dragon-moderation.js` (+ `modules/dragon/moderation.css`) s'inscrit par
+  `registerModerationSection` : une ligne « Dragon » dans la console (présente quand le Core propose le Dragon), le
+  bouclier de l'onglet Dragon y mène, et un **bloc Dragon dans la fiche viewer** (ses 5 dernières personnalisations, son
+  délai en mode par viewer, les mêmes boutons ; rien quand il n'a jamais utilisé le Dragon). Nouveau point d'extension
+  générique de la console : `def.viewer(...)` (bloc de fiche viewer d'une section). Motif tapé dans la section (pas de
+  fenêtre du navigateur). Fenêtre, vidéo et compact (panneau 318 px, mobile) : les boutons d'une ligne passent dessous.
+- **Studio** : la fiche viewer (`mod/mod.ts`) a le même bloc Dragon (`dragonModeration(viewerId)`).
+- Tests : `dragon-moderation.test.ts` (refus viewer / non-modérateur sur chaque action, configuration refusée depuis
+  l'extension, remboursement des points une fois même simultané, jamais le sien, récompense non gérée, Jetons rendus une
+  fois quand deux remboursements et une annulation se croisent, rejeu une fois par clé), `ext-frontier.test.ts` (la porte
+  de l'extension), `modules-host.integration.test.ts` (PostgreSQL réel, deux Core : annulation et remboursements en
+  course, rejeu par clé), extension `test/dragon-moderation.test.js`.

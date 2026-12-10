@@ -72,8 +72,11 @@ const admin = <T>(name: string, input: unknown) =>
     (r) => r.result,
   );
 
-/** The Dragon section: its own read, its html, its clicks (the page calls them). */
-export function dragonModeration() {
+/**
+ * The Dragon section: its own read, its html, its clicks (the page calls them). With `viewerId`: the Dragon block of
+ * that viewer's card (his last personalisations, his own delay), the same actions.
+ */
+export function dragonModeration(viewerId?: string) {
   let items: Item[] | null = null;
   let delays: Delays | null = null;
   let failed = '';
@@ -81,9 +84,10 @@ export function dragonModeration() {
   async function read() {
     try {
       [items, delays] = await Promise.all([
-        admin<{ items: Item[] }>('historique', { limit: 100 }).then(
-          (r) => r.items,
-        ),
+        admin<{ items: Item[] }>(
+          'historique',
+          viewerId ? { viewer_id: viewerId, limit: 5 } : { limit: 100 },
+        ).then((r) => r.items),
         admin<Delays>('delais', null),
       ]);
       failed = '';
@@ -93,6 +97,7 @@ export function dragonModeration() {
   }
 
   function html() {
+    if (viewerId) return viewerHtml();
     const d = delays;
     const head = d
       ? `<div class="mdr-h"><p><b>Délai : ${esc(MODE[d.mode])}</b>${d.mode === 'off' ? '' : `, ${secs(d.cooldown_s * 1000)}`} · <b>${fmt(d.prix)} Jetons</b> par personnalisation${
@@ -112,6 +117,23 @@ export function dragonModeration() {
       )
       .join('');
     return `${head}${rows || `<div class="d-empty">${failed ? esc(failed) : items ? 'Aucune personnalisation pour l’instant.' : 'Lecture…'}</div>`}`;
+  }
+
+  /** The viewer card's block: nothing when the viewer never used the Dragon and waits for nothing. */
+  function viewerHtml() {
+    const wait = delays?.viewers.find((v) => v.viewer_id === viewerId);
+    if (!items?.length && !wait)
+      return failed ? `<p class="d-note bad">${esc(failed)}</p>` : '';
+    return `<h4 class="d-lb m-h">Dragon</h4>${
+      wait
+        ? `<div class="m-line"><span>Délai Dragon (par viewer)<small>encore ${secs(wait.retry_after_ms)}</small></span><button type="button" class="d-btn ghost sm" data-dr-reset="${esc(wait.viewer_id)}">Remettre à zéro…</button></div>`
+        : ''
+    }${(items ?? [])
+      .map(
+        (r) =>
+          `<div class="m-line"><span>${r.origin === 'points' ? 'Points de chaîne' : r.origin === 'rejeu' ? 'Rejeu (gratuit)' : 'Extension'} · ${colours(r.palette)}${r.text ? ` « ${esc(r.text)} »` : ''}<small>${esc(STATUS[r.status] ?? r.status)} · ${r.amount ? `${fmt(r.amount)} ${r.currency === 'points' ? 'pts' : 'J'}` : 'gratuit'}${r.refund ? ` · ${esc(REFUND[r.refund] ?? r.refund)}` : ''} · ${when(r.at)}</small></span><span class="mdr-acts">${r.cancelable ? `<button type="button" class="d-btn ghost sm" data-dr="annuler" data-id="${esc(r.id)}">Annuler…</button>` : ''}${r.refundable ? `<button type="button" class="d-btn ghost sm" data-dr="rembourser" data-id="${esc(r.id)}">Rembourser…</button>` : ''}${r.replayable ? `<button type="button" class="d-btn ghost sm" data-dr="rejouer" data-id="${esc(r.id)}">Rejouer…</button>` : ''}</span></div>`,
+      )
+      .join('')}`;
   }
 
   const reason = async (title: string, body: string, yes: string) =>

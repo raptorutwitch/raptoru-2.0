@@ -440,7 +440,9 @@ export class ModuleHost {
     return this.ctx.db.tx(async (q) => {
       const acc = await access(q, channelId, req.actor);
       if (a.permission) assertAccess(acc, a.permission);
-      else if (acc.role !== 'broadcaster')
+      // An action without a moderation permission is the streamer's Studio configuration (a kit, the palettes): never
+      // from the extension, even with the broadcaster's own JWT.
+      else if (acc.role !== 'broadcaster' || req.actor.via === 'extension')
         throw new LabForbiddenError(`${id}.${name}`, acc.role);
       const now = this.ctx.clock.now();
       const result = await a.run(this.ctxFor(d), q, {

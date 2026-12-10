@@ -54,7 +54,17 @@ export async function moduleFacade(o: {
   try {
     // Moderation of the host's modules (GUIDE_MODERATION.md): the shared journal and the refund of an original debit.
     const modJournal = new RegExp(`^/moderation/(${ID})/activity$`).exec(sub);
-    if (modJournal || sub === '/moderation/refund' || sub === '/moderation') {
+    // A module's own moderation actions (e.g. the Dragon's history, delays, cancel, replay): the Core checks each
+    // action's permission and refuses, from the extension, any action that has none (the streamer's configuration).
+    const modAdmin = new RegExp(`^/moderation/(${ID})/admin/(${ACTION})$`).exec(
+      sub,
+    );
+    if (
+      modJournal ||
+      modAdmin ||
+      sub === '/moderation/refund' ||
+      sub === '/moderation'
+    ) {
       // The journal names every viewer: team only (the refund's permission is checked again by the Core).
       if (
         !o.moderator ||
@@ -92,6 +102,23 @@ export async function moduleFacade(o: {
             ok: true,
             ...(await o.call<Record<string, unknown>>(
               `${base}/activity?module=${encodeURIComponent(m.id)}&limit=100`,
+            )),
+          },
+        };
+      }
+      if (o.method === 'POST' && modAdmin) {
+        const { modules } = await o.call<{ modules: CatalogModule[] }>(base);
+        const m = modules.find((x) => x.id === modAdmin[1]);
+        if (!m?.moderation?.visible)
+          return { status: 404, body: { ok: false, error: 'not_available' } };
+        const b = (o.body ?? {}) as { input?: unknown };
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            ...(await o.call<Record<string, unknown>>(
+              `${base}/${m.id}/admin/${modAdmin[2]}`,
+              { actor: o.moderator, input: b.input ?? null },
             )),
           },
         };

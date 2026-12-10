@@ -2,7 +2,7 @@
 // Un conteneur et une navigation : Chaos (effets de stream, palette framboise) et Bonk (le vrai écran Bonk, embarqué tel
 // quel, avec ses couleurs), choisis dans l'en-tête de l'extension. La modération des effets n'est pas un onglet viewer :
 // c'est la section « FX » de la vraie console de modération (lab-moderation.js), ouverte par le bouclier de l'en-tête
-// (app/panel.js, modérateurs seulement ; `moderationSection()` dit laquelle : FX sur Chaos, Bonk sur Bonk).
+// (app/panel.js, modérateurs seulement ; `moderationSection()` dit laquelle : FX sur Chaos, Bonk sur Bonk, Dragon sur Dragon).
 // Chaos : bandeau « en direct » (ce qui joue, la file, ma place, Mes effets, mes crédits), filtres + favoris, catalogue
 // compact réordonnable (appui long), fiche générique qui s'agrandit depuis sa carte (aperçu, préréglages, force,
 // contrôles, durée, paiement en Jetons ou avec un crédit). Tout est décrit par catalog.js : aucun cas par effet ici.
@@ -1570,7 +1570,7 @@ export function view(ctx) {
       else if (askMod && ctx.team === true) win.setTimeout(() => document.querySelector('.jdm-modshield')?.click(), 60);
     },
     /** Section de la console de modération du bouclier de l'en-tête : FX sur Chaos, Bonk sur Bonk. */
-    moderationSection: () => (tab === 'bonk' ? 'bonk' : 'chaos'),
+    moderationSection: () => (tab === 'bonk' ? 'bonk' : tab === 'dragon' ? 'dragon' : 'chaos'),
     /** Le ‹ de l'en-tête referme d'abord ce qui est ouvert (fiche, détail) avant de revenir au Hub. */
     back() {
       if (sheet) {

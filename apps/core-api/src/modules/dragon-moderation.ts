@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { dragonColorPalette, DragonColorId } from '@raptoru/schemas';
+import { CpTwitchActions } from '../channel-points/twitch-actions.js';
 import type { Queryable } from '../db/db.js';
+import type { Actor } from '../lab-moderation/store.js';
 import { type AdminAction, ModuleError } from './kit.js';
 
 // Dragon — the cooldown and the moderation (docs/DRAGON_OVERLAY.md § 12). ONE lock and ONE decision point for both
@@ -217,6 +219,11 @@ const reasonOf = (input: Record<string, unknown>) => {
 const objectOf = (input: unknown) =>
   input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
 const VIEWER_ID = /^\d{1,32}$/;
+/** From the extension, nobody moderates their own personalisation (same rule as the host's `self_refund`). */
+const notSelf = (actor: Actor, viewerId: string | null | undefined) => {
+  if (actor.via === 'extension' && viewerId && viewerId === actor.id)
+    throw new ModuleError(403, 'self_moderation');
+};
 
 /** The moderators' actions (module host `admin`: permission checked, journal row with the operator, audit). */
 export const dragonModerationActions: Record<string, AdminAction> = {
@@ -245,7 +252,8 @@ export const dragonModerationActions: Record<string, AdminAction> = {
         created_at: Date;
       }>(
         `select activity_id, action, viewer_id, viewer_name, amount, status, result, reason, ended_by, created_at
-           from module_activity where channel_id = $1 and module_id = 'dragon' and action in ('appliquer', 'rejouer')
+           from module_activity where channel_id = $1 and module_id = 'dragon'
+           and (action = 'appliquer' or (action = 'rejouer' and input->>'replay_of' is not null))
            and ($2::text is null or viewer_id = $2) order by created_at desc limit $3`,
         [channelId, viewerId, limit],
       );
@@ -267,16 +275,22 @@ export const dragonModerationActions: Record<string, AdminAction> = {
             and ($2::text is null or user_id = $2) order by received_at desc limit $3`,
         [channelId, viewerId, limit],
       );
-      const refunds = new Map(
-        (
-          await q.query<{ redemption_id: string; status: string }>(
-            `select payload->>'redemption_id' as redemption_id, status from cp_twitch_actions
-              where channel_id = $1 and kind = 'redemption_status' and payload->>'status' = 'CANCELED'
-                and payload->>'redemption_id' = any($2::text[])`,
-            [channelId, cp.map((r) => r.redemption_id)],
-          )
-        ).map((r) => [r.redemption_id, r.status]),
+      // Each redemption's status action (Twitch accepts ONE change: a refund, or a fulfilment).
+      const settled = await q.query<{
+        redemption_id: string;
+        status: string;
+        asked: string;
+      }>(
+        `select payload->>'redemption_id' as redemption_id, status, payload->>'status' as asked from cp_twitch_actions
+          where channel_id = $1 and kind = 'redemption_status' and payload->>'redemption_id' = any($2::text[])`,
+        [channelId, cp.map((r) => r.redemption_id)],
       );
+      const refunds = new Map(
+        settled
+          .filter((r) => r.asked === 'CANCELED')
+          .map((r) => [r.redemption_id, r.status]),
+      );
+      const changed = new Set(settled.map((r) => r.redemption_id));
       const items = [
         ...ext.map((r) => ({
           origin: r.action === 'rejouer' ? 'rejeu' : 'extension',
@@ -317,7 +331,7 @@ export const dragonModerationActions: Record<string, AdminAction> = {
             refund: refunds.get(r.redemption_id) ?? null,
             cancelable: false,
             refundable:
-              r.twitch_status !== 'canceled' && !refunds.has(r.redemption_id),
+              r.twitch_status !== 'canceled' && !changed.has(r.redemption_id),
             replayable: !!r.actions.find(
               (a) => a.interaction === 'dragon_color',
             )?.dragon,
@@ -352,12 +366,13 @@ export const dragonModerationActions: Record<string, AdminAction> = {
   reset_delai: {
     label: 'Remettre le délai à zéro',
     permission: 'viewer.cooldown',
-    async run(_ctx, q, { channelId, input, now }) {
+    async run(_ctx, q, { channelId, input, actor, now }) {
       const i = objectOf(input);
       const reason = reasonOf(i);
       const viewerId = i.viewer_id === undefined ? null : String(i.viewer_id);
       if (viewerId !== null && !VIEWER_ID.test(viewerId))
         throw new ModuleError(400, 'invalid_viewer');
+      notSelf(actor, viewerId);
       await lock(q, channelId);
       if (viewerId) {
         const had = await get(q, channelId, VKEY(viewerId));
@@ -416,6 +431,33 @@ export const dragonModerationActions: Record<string, AdminAction> = {
     async run(_ctx, q, { channelId, input, actor, now }) {
       const i = objectOf(input);
       const reason = reasonOf(i);
+      // The client's intent key (the extension's dialog): a resent click replays the first answer, never a second
+      // free application. Checked under the Dragon's lock, so two simultaneous sends make one replay.
+      const key =
+        typeof i.key === 'string' && /^[A-Za-z0-9_:-]{8,128}$/.test(i.key)
+          ? i.key
+          : null;
+      if (key) {
+        await lock(q, channelId);
+        const prior = (
+          await q.query<{
+            activity_id: string;
+            result: { palette?: unknown } | null;
+            reason: string | null;
+          }>(
+            `select activity_id, result, reason from module_activity where channel_id = $1 and module_id = 'dragon'
+               and action = 'rejouer' and input->>'replay_key' = $2`,
+            [channelId, key],
+          )
+        )[0];
+        if (prior)
+          return {
+            activity_id: prior.activity_id,
+            palette: prior.result?.palette ?? null,
+            reason: prior.reason,
+            replayed: true,
+          };
+      }
       let palette: Record<string, string> | null = null;
       let viewer: { id: string | null; name: string | null } = {
         id: null,
@@ -466,6 +508,7 @@ export const dragonModerationActions: Record<string, AdminAction> = {
         viewer = { id: row.user_id, name: row.user_name };
       }
       if (!palette) throw new ModuleError(409, 'nothing_to_replay');
+      notSelf(actor, viewer.id);
       const by = (actor.display_name ?? actor.id).slice(0, 64);
       const activityId = randomUUID();
       // A free queued request: Studio takes it like a purchase (module host claim/report), never debited.
@@ -478,13 +521,70 @@ export const dragonModerationActions: Record<string, AdminAction> = {
           channelId,
           viewer.id,
           viewer.name,
-          JSON.stringify({ replay_of: i.activity_id ?? i.redemption_id, by }),
+          JSON.stringify({
+            replay_of: i.activity_id ?? i.redemption_id,
+            by,
+            ...(key ? { replay_key: key } : {}),
+          }),
           JSON.stringify({ palette, by: viewer.name ?? by, replay: true }),
           now,
           reason,
         ],
       );
       return { activity_id: activityId, palette, reason };
+    },
+  },
+  // The channel points of a « Couleur Dragon » redemption back to the viewer, by Twitch (CANCELED): the moderators'
+  // side of Studio's « Rembourser » (channel-points refundRedemption), with the permission of a Jetons refund. Once per
+  // redemption (the status action's unique key: never a second refund, never after a fulfilment), only for a reward
+  // Raptoru created (Twitch lets only its creator change its redemptions).
+  rembourser_points: {
+    label: 'Rembourser les points d’un rachat « Couleur Dragon »',
+    permission: 'refund',
+    async run(ctx, q, { channelId, input, actor }) {
+      const i = objectOf(input);
+      const reason = reasonOf(i);
+      const id = typeof i.redemption_id === 'string' ? i.redemption_id : '';
+      if (!/^[A-Za-z0-9-]{1,128}$/.test(id))
+        throw new ModuleError(400, 'invalid_redemption');
+      const row = (
+        await q.query<{
+          reward_id: string | null;
+          user_id: string;
+          twitch_status: string | null;
+          actions: { interaction?: string }[];
+        }>(
+          `select reward_id, user_id, twitch_status, actions from cp_redemptions
+            where channel_id = $1 and source = 'twitch' and redemption_id = $2 for update`,
+          [channelId, id],
+        )
+      )[0];
+      if (!row?.actions.some((a) => a.interaction === 'dragon_color'))
+        throw new ModuleError(404, 'redemption_not_found');
+      if (actor.via === 'extension' && row.user_id === actor.id)
+        throw new ModuleError(403, 'self_refund');
+      if (row.twitch_status === 'canceled')
+        throw new ModuleError(409, 'already_refunded');
+      const twitch = new CpTwitchActions(ctx.db, ctx.clock);
+      if (!(await twitch.managed(q, channelId, row.reward_id)))
+        throw new ModuleError(409, 'reward_not_managed');
+      if (
+        (await twitch.redemptionStatus(q, {
+          channel_id: channelId,
+          reward_id: row.reward_id!,
+          redemption_id: id,
+          status: 'CANCELED',
+        })) === 'exists'
+      ) {
+        const asked = await twitch.ofRedemption(q, channelId, id);
+        throw new ModuleError(
+          409,
+          asked?.payload.status === 'FULFILLED'
+            ? 'already_fulfilled'
+            : 'already_refunded',
+        );
+      }
+      return { redemption_id: id, refund: 'queued', reason };
     },
   },
 };
