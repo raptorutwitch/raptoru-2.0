@@ -23,6 +23,8 @@ export const HUB_ICON_PATHS = Object.freeze({
   music: '<path d="M9 17.5V6.5l10-2v11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="6.6" cy="17.6" r="2.6" fill="currentColor"/><circle cx="16.6" cy="15.6" r="2.6" fill="currentColor"/><path d="M9 9.6l10-2" stroke="currentColor" stroke-width="1.8"/>',
   // Mini-jeux: a die (chance) in a scope (the aim).
   games: '<rect x="6" y="6" width="12" height="12" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9.6" cy="9.6" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="14.4" cy="14.4" r="1.1" fill="currentColor"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  // Jeu des mots: two letter tiles, the second one tilted (a shuffle).
+  words: '<rect x="3" y="6.5" width="8.5" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5.4 14 1.9-5 1.9 5M6 12.4h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="13" y="5" width="8.5" height="10" rx="2" transform="rotate(12 17.25 10)" fill="currentColor"/>',
   chevL: '<path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   chevR: '<path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   arrow: '<path d="M5 12h12m-4.5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',

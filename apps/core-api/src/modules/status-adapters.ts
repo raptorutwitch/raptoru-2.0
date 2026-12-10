@@ -1,5 +1,6 @@
 import type { WordGameState } from '@raptoru/schemas';
 import type { ModuleDefinition } from './kit.js';
+import { wordGameViewerState } from '../word-game/viewer-state.js';
 
 // Supervision adapters of historical modules (architecture/MIGRATIONS.md, strategy B « état seulement »): the module keeps
 // its engine, its switch, its settings and its screens; the host only READS what really works, so the Control Center
@@ -19,9 +20,19 @@ export function wordGameModule(service: {
       'Des mots à trouver dans le chat pendant le live : interrupteur et intervalle dans sa page.',
     category: 'jeux',
     capabilities: ['supervision'],
+    // Its own switch, read directly (same default as its service: on): the extension's view polls through it.
     async enabled(ctx, q, channelId) {
-      return (await service.state(channelId)).enabled;
+      return (
+        (
+          await q.query<{ enabled: boolean }>(
+            'select enabled from word_game_channels where channel_id = $1',
+            [channelId],
+          )
+        )[0]?.enabled ?? true
+      );
     },
+    // The extension's « Jeu des mots » view (ROADMAP § 3.3 A): shuffles only, never the answer of an active word.
+    viewerState: (ctx, channelId) => wordGameViewerState(ctx.db, channelId),
     async status(ctx, channelId) {
       const s = await service.state(channelId);
       return {
