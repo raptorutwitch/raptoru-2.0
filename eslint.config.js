@@ -12,6 +12,8 @@ export default defineConfig(
       'apps/studio/server/bonk-overlay/bonk-v3-core.js',
       // Responsive bench outputs (git-ignored): screenshots, reports, the casino demo's bundled local Core.
       'apps/twitch-extension/test/responsive/out/**',
+      // The whole-extension preview's bundled fake EBS (git-ignored).
+      'apps/twitch-extension/preview/out/**',
       // Local UX prototypes (untracked, never versioned).
       'prototypes/**',
     ],

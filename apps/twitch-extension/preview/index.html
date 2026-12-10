@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aperçu de l’extension</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0e0b16;
+        --panel: #17121f;
+        --line: #2c2438;
+        --text: #ece6f5;
+        --muted: #a497b8;
+        --accent: #b98aff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 10px 18px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      h1 {
+        margin: 0 8px 2px 0;
+        font-size: 16px;
+      }
+      label.field {
+        display: grid;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      select,
+      button {
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #221a2e;
+        color: var(--text);
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--accent);
+      }
+      fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: 4px;
+        padding: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      fieldset label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .note {
+        flex-basis: 100%;
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      main {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+        padding: 16px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      figcaption a {
+        margin-left: auto;
+        color: var(--accent);
+      }
+      iframe {
+        display: block;
+        border: 1px solid var(--line);
+        background: #000;
+      }
+    </style>
+    <script type="module" src="index.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Extension · aperçu complet</h1>
+      <label class="field"
+        >Écran de départ
+        <select id="screen"></select>
+      </label>
+      <label class="field"
+        >Rôle
+        <select id="role"></select>
+      </label>
+      <fieldset id="frames">
+        <legend>Cadres (côte à côte)</legend>
+      </fieldset>
+      <button type="button" id="reload">Recharger</button>
+      <p class="note">
+        Le vrai code de l’extension (shell v2), sa vraie navigation : chaque
+        cadre s’ouvre sur l’écran choisi, puis tout se clique comme un viewer.
+        Données fictives locales : aucun appel au Core, à Twitch, à OBS ni au
+        Studio ; rien n’est débité (solde fictif de 50 000 Jetons, remis à zéro
+        en rechargeant). Les cadres partagent les préférences du navigateur
+        (favoris, tutoriels vus).
+      </p>
+    </header>
+    <main id="stage"></main>
+  </body>
+</html>
