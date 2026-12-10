@@ -493,6 +493,9 @@ export function createClient({
     setViewerPreference: (on) => call('POST', '/viewer/preferences', {
       body: { level_up_sound: on === true },
     }),
+    // Hub favourites (docs/extension/HUB_FAVORIS.md): the JWT viewer's pinned shortcuts, the whole list at once.
+    getHubFavorites: () => call('GET', '/viewer/favorites'),
+    setHubFavorites: (items) => call('POST', '/viewer/favorites', { body: { items } }),
     refresh: async () => {
       if (!lastSession) return call('GET', '/session');
       const generation = sessionGeneration;

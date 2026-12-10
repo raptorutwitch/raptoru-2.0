@@ -25,6 +25,16 @@ export const HUB_ICON_PATHS = Object.freeze({
   games: '<rect x="6" y="6" width="12" height="12" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9.6" cy="9.6" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="14.4" cy="14.4" r="1.1" fill="currentColor"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   // Jeu des mots: two letter tiles, the second one tilted (a shuffle).
   words: '<rect x="3" y="6.5" width="8.5" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m5.4 14 1.9-5 1.9 5M6 12.4h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="13" y="5" width="8.5" height="10" rx="2" transform="rotate(12 17.25 10)" fill="currentColor"/>',
+  // Hub favourites (shared/hub-shortcuts.js): the sub-modules a viewer can pin, same stroke as the module icons.
+  dragon: '<path d="M4 19.5c5.2 0 8.3-3 9.2-8.2 1 3 4 5 7.8 5-2 3-5.2 4.2-9.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.2 11.3-1-6.3 4.3 3.1" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  cards: '<rect x="4.2" y="5" width="9.5" height="13.5" rx="1.8" transform="rotate(-9 9 11.7)" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10.5" y="5.5" width="9.5" height="13.5" rx="1.8" transform="rotate(8 15.2 12.2)" fill="currentColor"/>',
+  roulette: '<circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="17.2" cy="7.4" r="1.5" fill="currentColor"/>',
+  slot: '<rect x="3.5" y="5.5" width="17" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.2 5.5v13M14.8 5.5v13" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 13.6 7.4 10h-1.6M11.1 13.6l1.8-3.6h-1.6M16.6 13.6l1.8-3.6h-1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  emote: '<rect x="3.5" y="5.5" width="17" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="3.9" fill="currentColor"/><circle cx="10.6" cy="11.3" r=".7" fill="#1a1030"/><circle cx="13.4" cy="11.3" r=".7" fill="#1a1030"/><path d="M10.5 13.1c.8.9 2.2.9 3 0" fill="none" stroke="#1a1030" stroke-width=".9" stroke-linecap="round"/>',
+  wheel: '<circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 3.6v16.8M3.6 12h16.8M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+  star: '<path d="m12 3.6 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  starFill: '<path d="m12 3.6 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7Z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  close: '<path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
   chevL: '<path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   chevR: '<path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   arrow: '<path d="M5 12h12m-4.5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -406,6 +416,7 @@ export function createHubCarousel({
   return {
     get selectedId() { return modules[index()]?.id ?? null; },
     closePopover: () => setPopover(false),
+    openPopover: () => setPopover(true),
     destroy() {
       cancelAnimationFrame(raf);
       clearTimeout(wheelIdle);

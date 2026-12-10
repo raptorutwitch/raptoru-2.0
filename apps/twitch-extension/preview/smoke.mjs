@@ -116,6 +116,11 @@ for (const frame of sizes)
     await page.waitForTimeout(1500);
     if (screen.id === 'profile' && !(await page.$('.mp-panel')))
       open = 'mini-profile not open';
+    if (
+      screen.id === 'favoris' &&
+      !(await page.$('.rh-all:not([hidden]) .rh-fv__chip'))
+    )
+      open = 'favourites not shown';
     // The console's Dragon section (a module section, docs/DRAGON_OVERLAY.md § 12.1): its fictitious history.
     if (screen.id === 'moderation' && open === 'ok') {
       await page

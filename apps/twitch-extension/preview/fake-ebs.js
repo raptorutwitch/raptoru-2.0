@@ -17,6 +17,7 @@ import {
   priceOf,
 } from '../extension/modules/interactions/catalog.js';
 import * as F from './fixtures.js';
+import { hubRoute, hubSession } from './fixtures-hub.js';
 
 const query = new URLSearchParams(location.search);
 const ROLE = ['viewer', 'moderator', 'broadcaster'].includes(
@@ -63,13 +64,15 @@ async function session(path) {
     chaos: { enabled: true },
   });
   if (out.moderation?.tts) out.moderation.tts.can_moderate = team;
-  return out;
+  return hubSession(out, query);
 }
 
 let joined = false;
 let seeded = false;
 async function route(method, path, body, rawPath, key) {
   if (path === '/session' || path === '/state') return session(path);
+  const hub = hubRoute(method, path, body);
+  if (hub) return hub;
   // The streamer: the moderation console's « Tu es Streamer : toutes les permissions ».
   if (
     method === 'GET' &&
@@ -264,8 +267,12 @@ await registry.loadHostModules({
 });
 
 // ?previewOpen=: opened as a viewer would, by a tap — profile: the mini-profile (the avatar right of the wallet);
-// bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack).
-const OPEN = { profile: '.mp-avatar-btn', bjwatch: '[data-watch]' };
+// bjwatch: the first Blackjack table, as a spectator (with casinoGame=casino_blackjack); favoris: the « Tous » list.
+const OPEN = {
+  profile: '.mp-avatar-btn',
+  bjwatch: '[data-watch]',
+  favoris: '.rh-all-toggle',
+};
 const target = OPEN[query.get('previewOpen')];
 /** `sel` in the page or in an open shadow root (the casino draws in its own). */
 function deep(sel, root = document) {
