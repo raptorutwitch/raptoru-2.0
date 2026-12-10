@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FAVORITES_LIMIT,
+  applyShownOrder,
   cleanFavorites,
+  moveTo,
   orderHubModules,
   resolveShortcut,
   shortcutGroups,
+  slotAt,
 } from '../extension/shared/hub-shortcuts.js';
 import {
   FAVORITES_KEY,
@@ -136,6 +139,48 @@ describe('shortcuts', () => {
         'x_new',
       ],
     );
+  });
+});
+
+describe('reordering (the editor: drag, long press then drag, ← →)', () => {
+  it('moves one entry to a slot, clamped; the same list when nothing moves', () => {
+    const list = ['a', 'b', 'c', 'd'];
+    expect(moveTo(list, 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveTo(list, 3, 0)).toEqual(['d', 'a', 'b', 'c']);
+    expect(moveTo(list, 1, 99)).toEqual(['a', 'c', 'd', 'b']);
+    expect(moveTo(list, 0, -1)).toBe(list);
+    expect(moveTo(list, 2, 2)).toBe(list);
+    expect(moveTo(list, -1, 1)).toBe(list);
+    expect(list).toEqual(['a', 'b', 'c', 'd']); // never changed in place
+  });
+
+  it('the slot under the pointer is the nearest centre, on one row or two', () => {
+    const row = [10, 50, 90, 130].map((x) => ({ x, y: 20 }));
+    expect(slotAt({ x: 52, y: 25 }, row)).toBe(1);
+    expect(slotAt({ x: 71, y: 20 }, row)).toBe(2);
+    expect(slotAt({ x: -40, y: 0 }, row)).toBe(0); // beyond the ends
+    expect(slotAt({ x: 400, y: 90 }, row)).toBe(3);
+    // Narrow tray: two rows of four.
+    const grid = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
+      x: 20 + (i % 4) * 46,
+      y: 20 + Math.floor(i / 4) * 42,
+    }));
+    expect(slotAt({ x: 66, y: 60 }, grid)).toBe(5);
+    expect(slotAt({ x: 158, y: 18 }, grid)).toBe(3);
+  });
+
+  it('a favourite not shown now keeps its place; the shown ones take the new order', () => {
+    // `music` is pinned but not offered now: the viewer reorders the three others around it.
+    const items = ['tts', 'music', 'soundboard', 'dragon'];
+    const shown = ['tts', 'soundboard', 'dragon'];
+    const dragged = moveTo(shown, 0, 2); // tts dropped on the third slot
+    expect(applyShownOrder(items, dragged)).toEqual([
+      'soundboard',
+      'music',
+      'dragon',
+      'tts',
+    ]);
+    expect(applyShownOrder(items, shown)).toEqual(items);
   });
 });
 

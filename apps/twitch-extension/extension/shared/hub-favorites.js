@@ -1,14 +1,28 @@
 // Hub favourites (docs/extension/HUB_FAVORIS.md): the modules and sub-modules a viewer pinned (Blackjack, Overlay
-// Dragon, Soundboard…), opened in one tap from the Hub's bottom bar, managed in the « Tous » list (add, remove,
-// reorder). Kept on the viewer's account by the Core (GET / POST /viewer/favorites, the JWT's identity only); this
-// device keeps a copy — the only one when the Core cannot (identity not shared, Lab, demo, older Core).
-// One controller per panel (it outlives the Hub's redraws); `mount` paints into the Hub drawn this time.
-import { hubIcon } from './hub-carousel.js';
+// Dragon, Soundboard…). Two places:
+//   - the bar: logos only, centred under the carousel's dots, above the « Tous » button; one tap opens;
+//   - the editor: a view of fixed size inside the « Tous » list (« Personnaliser les favoris »): eight slots to
+//     reorder by dragging (mouse; long press then drag on touch; ← → on the keyboard), × to remove, ☆ to add,
+//     « Terminer ». Its nodes are built once and patched in place: nothing moves, flashes or reopens at each action.
+// Kept on the viewer's account by the Core (GET / POST /viewer/favorites, the JWT's identity only); this device keeps a
+// copy — the only one when the Core cannot (identity not shared, Lab, demo, older Core).
+// One controller per panel (it outlives the Hub's redraws, so does the editor's DOM); `mount` wires the Hub drawn now.
+import { HUB_ICON_PATHS, hubIcon } from './hub-carousel.js';
 import { readStoredIds, writeStoredIds } from './stored-ids.js';
-import { FAVORITES_LIMIT, cleanFavorites, resolveShortcut, shortcutGroups } from './hub-shortcuts.js';
+import {
+  FAVORITES_LIMIT,
+  applyShownOrder,
+  cleanFavorites,
+  moveTo,
+  resolveShortcut,
+  shortcutGroups,
+  slotAt,
+} from './hub-shortcuts.js';
 
 export const FAVORITES_KEY = 'raptoru-live:hub-favorites:v1';
 const SAVE_DELAY_MS = 350;
+/** Touch: a press this long lifts the icon (a shorter swipe is a swipe, never a drag). */
+const LONG_PRESS_MS = 320;
 
 export function createHubFavorites({ document, client }) {
   const win = document.defaultView ?? globalThis;
@@ -18,7 +32,10 @@ export function createHubFavorites({ document, client }) {
   let loadedFor;
   let saveTimer = 0;
   let editing = false;
-  let ui = null; // the Hub drawn last: { dock, section, popover, has, open, closePopover, openPopover }
+  let ui = null; // the Hub drawn last: { bar, popover, has, open, openPopover, closePopover }
+  let entry = null; // « Personnaliser les favoris », at the foot of the « Tous » grid (kept across redraws)
+  let ed = null; // the editor's nodes (kept across redraws): { root, tray, cells, pins, opts, count, note, done, key }
+  let drag = null;
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -29,10 +46,7 @@ export function createHubFavorites({ document, client }) {
   const button = (className, label) => {
     const b = el('button', className);
     b.type = 'button';
-    if (label) {
-      b.setAttribute('aria-label', label);
-      b.title = label;
-    }
+    if (label) b.setAttribute('aria-label', label);
     return b;
   };
 
@@ -74,198 +88,316 @@ export function createHubFavorites({ document, client }) {
     save();
   }
   const toggle = (id) => set(items.includes(id) ? items.filter((x) => x !== id) : [...items, id]);
-  const move = (id, by) => {
-    const from = items.indexOf(id);
-    const to = from + by;
-    if (from < 0 || to < 0 || to >= items.length) return;
-    const next = items.slice();
-    next.splice(to, 0, next.splice(from, 1)[0]);
-    set(next);
-  };
 
   /** The favourites offered now (a module not offered now keeps its place in the list, unseen). */
   const shown = () => (ui ? items.map((id) => resolveShortcut(id, ui.has)).filter(Boolean) : []);
-  const icon = (sc, className = 'rh-icon') => hubIcon(document, sc.icon, className);
   const tint = (node, sc) => {
     node.style.setProperty('--m', sc.color);
     node.style.setProperty('--m2', sc.color2);
     return node;
   };
-  const go = (sc) => {
-    ui?.closePopover?.();
-    ui?.open(sc);
+  const fullName = (sc) => {
+    const parent = sc.parent ? resolveShortcut(sc.parent, ui.has)?.label : null;
+    return parent ? `${sc.label} · ${parent}` : sc.label;
   };
-  const parentLabel = (sc) => (sc.parent ? resolveShortcut(sc.parent, ui.has)?.label ?? null : null);
 
-  // --- The dock: icons only, the name on hover (PC) and in the « Tous » list (every surface) --------------------
-  /** A favourite as a named chip (the « Tous » list, the phone's shelf): its icon in its colours, its name. */
-  function chip(sc, editable = false) {
-    const node = tint(el('div', 'rh-fv__chip'), sc);
-    node.setAttribute('role', 'listitem');
-    const openBtn = button('rh-fv__open');
-    const ic = el('span', 'rh-fv__ic');
-    ic.append(icon(sc));
-    openBtn.append(ic, el('span', 'rh-fv__name', sc.label));
-    if (editable) openBtn.disabled = true;
-    else openBtn.addEventListener('click', () => go(sc));
-    node.append(openBtn);
-    return { node, openBtn };
-  }
-
-  function paintDock() {
-    const { dock, shelf } = ui;
-    dock.replaceChildren();
+  // --- The bar: logos only (the name on hover, PC; in the accessible name everywhere) ---------------------------
+  function paintBar() {
     const list = shown();
-    // Phone held upright (favorites.css): the same favourites, named, in a row above the dots — the room is there.
-    shelf.replaceChildren(...list.map((sc) => chip(sc).node));
-    shelf.hidden = !list.length;
-    dock.classList.toggle('has-shelf', list.length > 0);
-    if (!list.length) {
-      const add = button('rh-fav rh-fav--add', 'Ajouter des favoris');
-      add.dataset.label = 'Favoris';
-      add.append(hubIcon(document, 'star'));
-      add.addEventListener('click', () => {
-        editing = true;
-        ui.openPopover();
-        paintSection();
-      });
-      dock.append(add);
-      return;
-    }
-    for (const sc of list) {
-      const parent = parentLabel(sc);
-      const pin = tint(button('rh-fav', parent ? `${sc.label} · ${parent}` : sc.label), sc);
+    const pins = list.map((sc) => {
+      const pin = tint(button('rh-fav', fullName(sc)), sc);
       pin.dataset.label = sc.label;
       pin.dataset.fav = sc.id;
-      pin.append(icon(sc));
-      pin.addEventListener('click', () => go(sc));
-      dock.append(pin);
+      pin.append(hubIcon(document, sc.icon));
+      pin.addEventListener('click', () => {
+        ui?.closePopover();
+        ui?.open(sc);
+      });
+      return pin;
+    });
+    if (!list.length) {
+      const add = button('rh-fav rh-fav--add', 'Ajouter des favoris');
+      add.dataset.label = 'Ajouter des favoris';
+      add.append(hubIcon(document, 'star'));
+      add.addEventListener('click', () => startEditing());
+      pins.push(add);
     }
-    const more = button('rh-fav rh-fav--more');
-    more.hidden = true;
-    more.addEventListener('click', () => ui.openPopover());
-    dock.append(more);
-    win.requestAnimationFrame?.(fit);
+    ui.bar.replaceChildren(...pins);
+  }
+
+  // --- « Tous » grid → editor -------------------------------------------------------------------------------------
+  function buildEntry() {
+    const b = button('rh-fv-entry');
+    b.append(hubIcon(document, 'starFill', 'rh-icon rh-fv-entry__star'), el('span', '', 'Personnaliser les favoris'), hubIcon(document, 'chevR', 'rh-icon rh-fv-entry__go'));
+    b.addEventListener('click', () => startEditing());
+    return b;
+  }
+
+  function setEditing(on) {
+    editing = on;
+    if (!on) endDrag(false);
+    if (!ui) return;
+    ui.popover.classList.toggle('is-fv-editing', on);
+    if (on) {
+      buildEditor();
+      sync();
+    }
+  }
+  function startEditing() {
+    if (!ui) return;
+    ui.openPopover();
+    setEditing(true);
+    ed.done.focus({ preventScroll: true });
+  }
+
+  // --- The editor ---------------------------------------------------------------------------------------------------
+  function buildEditor() {
+    if (!ed) {
+      const root = el('section', 'rh-fe');
+      root.setAttribute('aria-label', 'Personnaliser les favoris');
+      const head = el('header', 'rh-fe__head');
+      const title = el('span', 'rh-fe__title');
+      const count = el('small', 'rh-fe__count');
+      title.append(hubIcon(document, 'starFill'), el('span', '', 'Mes favoris'), count);
+      const done = button('rh-fe__done');
+      done.textContent = 'Terminer';
+      done.addEventListener('click', () => ui?.closePopover());
+      head.append(title, done);
+      const tray = el('div', 'rh-fe__tray');
+      tray.setAttribute('role', 'list');
+      tray.setAttribute('aria-label', 'Ordre des favoris');
+      const cells = Array.from({ length: FAVORITES_LIMIT }, () => tray.appendChild(el('div', 'rh-fe__cell')));
+      const hint = el('p', 'rh-fe__hint');
+      hint.append(
+        el('span', 'rh-fe__hint--mouse', 'Glisse une icône pour la déplacer · × pour la retirer'),
+        el('span', 'rh-fe__hint--touch', 'Appui long sur une icône puis glisse · × pour la retirer'),
+      );
+      const cat = el('div', 'rh-fe__cat');
+      const note = el('p', 'rh-fe__note');
+      root.append(head, tray, hint, el('div', 'rh-fe__label', 'Ajouter'), cat, note);
+      tray.addEventListener('pointerdown', onPointerDown);
+      tray.addEventListener('pointermove', onPointerMove);
+      tray.addEventListener('pointerup', () => endDrag(true));
+      tray.addEventListener('pointercancel', () => endDrag(true));
+      tray.addEventListener('lostpointercapture', () => endDrag(true));
+      tray.addEventListener('contextmenu', (event) => event.target.closest('.rh-fe__pin') && event.preventDefault());
+      ed = { root, tray, cells, cat, count, note, done, pins: new Map(), opts: new Map(), key: '' };
+    }
+    if (ed.root.parentElement !== ui.popover) ui.popover.append(ed.root);
+    // The catalogue: what is offered now, one line per module with its sub-modules (rebuilt only when that changes).
+    const groups = shortcutGroups(ui.has);
+    const key = groups.map((g) => [g.head.id, ...g.items.map((s) => s.id)].join(',')).join('|');
+    if (key === ed.key) return;
+    ed.key = key;
+    ed.opts.clear();
+    const singles = el('div', 'rh-fe__group');
+    const lines = [];
+    for (const group of groups) {
+      const line = group.items.length ? el('div', 'rh-fe__group') : singles;
+      for (const sc of [group.head, ...group.items]) {
+        const opt = tint(button(`rh-fe__opt${sc === group.head ? ' rh-fe__opt--head' : ''}`), sc);
+        opt.dataset.add = sc.id;
+        const ic = el('span', 'rh-fe__ic');
+        ic.append(hubIcon(document, sc.icon));
+        const star = hubIcon(document, 'star', 'rh-icon rh-fe__star');
+        opt.append(ic, el('span', 'rh-fe__name', sc.label), star);
+        opt.addEventListener('click', () => toggle(sc.id));
+        ed.opts.set(sc.id, { opt, star, label: sc === group.head ? sc.label : `${sc.label} (${group.head.label})` });
+        line.append(opt);
+      }
+      if (line !== singles) lines.push(line);
+    }
+    if (singles.childElementCount) lines.push(singles);
+    ed.cat.replaceChildren(...lines);
   }
 
   /**
-   * Keeps the bottom bar on one line: the pins that do not fit in the bar's right half go behind « +n »; when not even
-   * « +n » fits, the dock steps aside (the « Tous » list, next to it, shows every favourite).
+   * A favourite in the tray, kept by id (moved between slots, never redrawn): the item that moves holds the logo (the
+   * drag handle, focusable) and, beside it rather than inside, its × — a tap on the logo must never go to the ×
+   * (the browser's touch adjustment prefers the innermost tap target).
    */
-  function fit() {
-    const dock = ui?.dock;
-    const host = dock?.parentElement;
-    if (!host || !dock.isConnected) return;
-    const pins = [...dock.querySelectorAll('.rh-fav[data-fav]')];
-    const more = dock.querySelector('.rh-fav--more');
-    dock.hidden = false;
-    pins.forEach((p) => (p.hidden = false));
-    if (more) more.hidden = true;
-    const room = host.clientWidth;
-    let visible = pins.length;
-    while (visible > 0 && dock.offsetWidth > room) {
-      visible -= 1;
-      pins[visible].hidden = true;
-      const n = pins.length - visible;
-      more.hidden = false;
-      more.textContent = `+${n}`;
-      more.setAttribute('aria-label', `${n} autre${n > 1 ? 's' : ''} favori${n > 1 ? 's' : ''}`);
-    }
-    if (dock.offsetWidth > room) dock.hidden = true;
+  function pinFor(sc) {
+    let item = ed.pins.get(sc.id);
+    if (item) return item;
+    item = tint(el('div', 'rh-fe__item'), sc);
+    item.dataset.fav = sc.id;
+    item.setAttribute('role', 'listitem');
+    const logo = el('div', 'rh-fe__pin');
+    logo.tabIndex = 0;
+    logo.title = sc.label;
+    logo.append(hubIcon(document, sc.icon));
+    logo.addEventListener('keydown', (event) => onPinKey(event, sc.id));
+    logo.addEventListener('click', () => logo.focus({ preventScroll: true }));
+    const rm = button('rh-fe__rm', `Retirer ${sc.label} des favoris`);
+    rm.tabIndex = -1;
+    rm.append(hubIcon(document, 'close'));
+    rm.addEventListener('click', () => toggle(sc.id));
+    item.append(logo, rm);
+    ed.pins.set(sc.id, item);
+    return item;
+  }
+  const logoOf = (id) => ed.pins.get(id)?.firstChild;
+
+  /** Puts each pin of `order` in its slot (the nodes move; nothing is drawn again). */
+  function place(order) {
+    order.forEach((id, i) => {
+      const pin = ed.pins.get(id);
+      if (pin && pin.parentElement !== ed.cells[i]) ed.cells[i].append(pin);
+    });
+    ed.cells.forEach((cell, i) => cell.classList.toggle('is-empty', i >= order.length));
   }
 
-  // --- The manager, at the top of the « Tous » list ----------------------------------------------------------
-  function paintSection() {
-    const { section, popover } = ui;
-    popover.classList.toggle('is-fv-editing', editing);
-    section.classList.toggle('is-editing', editing);
-    section.replaceChildren();
+  /** The editor, patched in place from the list: the tray's slots, the catalogue's stars, the count, the note. */
+  function sync() {
+    if (!ed || !ui) return;
     const list = shown();
-    const head = el('header', 'rh-fv__head');
-    const title = el('span', 'rh-fv__title');
-    title.append(hubIcon(document, 'starFill'), el('span', '', 'Favoris'));
-    if (editing) title.append(el('small', 'rh-fv__count', `${items.length}/${FAVORITES_LIMIT}`));
-    const edit = button('rh-fv__edit');
-    edit.textContent = editing ? 'Terminé' : list.length ? 'Modifier' : 'Ajouter';
-    edit.setAttribute('aria-pressed', String(editing));
-    edit.addEventListener('click', () => {
-      editing = !editing;
-      paintSection();
-    });
-    head.append(title, edit);
-    section.append(head);
-
-    const row = el('div', 'rh-fv__row');
-    row.setAttribute('role', 'list');
-    if (!list.length && !editing) {
-      section.append(el('p', 'rh-fv__empty', 'Épingle tes modules et tes jeux préférés : ils restent en bas du Hub.'));
+    const ids = list.map((sc) => sc.id);
+    list.forEach((sc, i) => pinFor(sc).firstChild.setAttribute('aria-label', `${fullName(sc)}, ${i + 1} sur ${list.length}. Flèches gauche et droite pour déplacer, Suppr pour retirer.`));
+    for (const [id, pin] of ed.pins) if (!ids.includes(id)) pin.remove();
+    if (!drag?.live) place(ids);
+    const full = items.length >= FAVORITES_LIMIT;
+    for (const [id, { opt, star, label }] of ed.opts) {
+      const on = items.includes(id);
+      opt.classList.toggle('is-on', on);
+      opt.setAttribute('aria-pressed', String(on));
+      opt.setAttribute('aria-label', `${on ? 'Retirer' : 'Ajouter'} ${label}`);
+      opt.disabled = !on && full;
+      star.innerHTML = HUB_ICON_PATHS[on ? 'starFill' : 'star'];
     }
-    list.forEach((sc, i) => {
-      const { node, openBtn } = chip(sc, editing);
-      if (editing) {
-        const prev = button('rh-fv__mini', `Déplacer ${sc.label} vers la gauche`);
-        prev.append(hubIcon(document, 'chevL'));
-        const next = button('rh-fv__mini', `Déplacer ${sc.label} vers la droite`);
-        next.append(hubIcon(document, 'chevR'));
-        prev.disabled = i === 0;
-        next.disabled = i === list.length - 1;
-        // One step among the favourites shown (a hidden one keeps its place in the list).
-        const stepTo = (j) => move(sc.id, items.indexOf(list[j].id) - items.indexOf(sc.id));
-        prev.addEventListener('click', () => stepTo(i - 1));
-        next.addEventListener('click', () => stepTo(i + 1));
-        const remove = button('rh-fv__mini rh-fv__mini--rm', `Retirer ${sc.label} des favoris`);
-        remove.append(hubIcon(document, 'close'));
-        remove.addEventListener('click', () => toggle(sc.id));
-        node.append(prev, openBtn, next, remove);
-      }
-      row.append(node);
-    });
-    if (list.length) section.append(row);
+    ed.count.textContent = `${items.length}/${FAVORITES_LIMIT}`;
+    ed.note.textContent = full
+      ? `${FAVORITES_LIMIT} au maximum : retire-en un pour en ajouter.`
+      : source === 'account'
+        ? 'Enregistrés sur ton compte.'
+        : 'Enregistrés sur cet appareil.';
+  }
 
-    if (editing) {
-      const add = el('div', 'rh-fv__add');
-      const full = items.length >= FAVORITES_LIMIT;
-      // A module with sub-modules: its own line (Interactions › Chaos, Bonk…); the others share one wrapping line.
-      const groups = shortcutGroups(ui.has);
-      const singles = el('div', 'rh-fv__group');
-      for (const group of groups) {
-        const line = group.items.length ? el('div', 'rh-fv__group') : singles;
-        for (const sc of [group.head, ...group.items]) {
-          const on = items.includes(sc.id);
-          const opt = tint(button(`rh-fv__opt${sc === group.head ? ' rh-fv__opt--head' : ''}${on ? ' is-on' : ''}`), sc);
-          opt.setAttribute('aria-pressed', String(on));
-          opt.setAttribute('aria-label', `${on ? 'Retirer' : 'Ajouter'} ${sc.label}${sc === group.head ? '' : ` (${group.head.label})`}`);
-          opt.disabled = !on && full;
-          const ic = el('span', 'rh-fv__ic');
-          ic.append(icon(sc));
-          opt.append(ic, el('span', 'rh-fv__name', sc.label), hubIcon(document, on ? 'starFill' : 'star', 'rh-icon rh-fv__star'));
-          opt.addEventListener('click', () => toggle(sc.id));
-          line.append(opt);
-        }
-        if (line !== singles) add.append(line);
-      }
-      if (singles.childElementCount) add.append(singles);
-      section.append(add);
-      section.append(
-        el('p', 'rh-fv__note', full ? `${FAVORITES_LIMIT} favoris au maximum.` : source === 'account' ? 'Enregistrés sur ton compte.' : 'Enregistrés sur cet appareil.'),
-      );
-    } else {
-      section.append(el('div', 'rh-fv__label', 'Tous les modules'));
+  // --- Reordering: pointer (mouse: drag; touch: long press, then drag) and keyboard -------------------------------
+  function onPinKey(event, id) {
+    const order = shown().map((sc) => sc.id);
+    const from = order.indexOf(id);
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (by) {
+      event.preventDefault();
+      const next = moveTo(order, from, from + by);
+      if (next !== order) set(applyShownOrder(items, next));
+      logoOf(id)?.focus({ preventScroll: true });
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      toggle(id);
+      (logoOf(order[from + 1]) ?? logoOf(order[from - 1]) ?? ed.done).focus({ preventScroll: true });
     }
   }
 
-  // The bar's width changes with the surface (theatre mode, a rotated phone): fit again. One observer, on the bar of
-  // the Hub drawn last.
-  const resize = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => fit()) : null;
-  function watch(host) {
-    resize?.disconnect();
-    resize?.observe(host);
+  function onPointerDown(event) {
+    const pin = event.target.closest('.rh-fe__pin')?.parentElement;
+    if (!pin || event.button !== 0 || drag) return;
+    const r = pin.getBoundingClientRect();
+    drag = {
+      pin,
+      id: pin.dataset.fav,
+      pointerId: event.pointerId,
+      touch: event.pointerType === 'touch',
+      x0: event.clientX,
+      y0: event.clientY,
+      gx: event.clientX - r.left,
+      gy: event.clientY - r.top,
+      live: false,
+      timer: 0,
+    };
+    // The tray holds the pointer (it never moves; the pin does, between slots).
+    try {
+      ed.tray.setPointerCapture(event.pointerId);
+    } catch {
+      /* optional */
+    }
+    if (drag.touch) {
+      const d = drag;
+      drag.timer = win.setTimeout(() => {
+        if (drag === d) lift(d.x0, d.y0);
+      }, LONG_PRESS_MS);
+    }
+  }
+
+  function lift(x, y) {
+    drag.live = true;
+    drag.order = shown().map((sc) => sc.id);
+    drag.centres = drag.order.map((_, i) => {
+      const r = ed.cells[i].getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    drag.pin.classList.add('is-dragging');
+    ed.tray.classList.add('is-sorting');
+    win.navigator?.vibrate?.(12);
+    follow(x, y);
+  }
+
+  function onPointerMove(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag.live) {
+      const moved = Math.hypot(event.clientX - drag.x0, event.clientY - drag.y0);
+      // Touch: moving before the long press is not a drag. Mouse: a few pixels lift the icon.
+      if (drag.touch) {
+        if (moved > 8) endDrag(false);
+        return;
+      }
+      if (moved < 4) return;
+      lift(event.clientX, event.clientY);
+      return;
+    }
+    event.preventDefault();
+    follow(event.clientX, event.clientY);
+  }
+
+  /** The pin under the pointer; the others make room (they slide to their new slot). */
+  function follow(x, y) {
+    const from = drag.order.indexOf(drag.id);
+    const to = slotAt({ x, y }, drag.centres);
+    if (to !== from) {
+      drag.order = moveTo(drag.order, from, to);
+      const others = drag.order.map((id) => ed.pins.get(id)).filter((p) => p && p !== drag.pin);
+      const before = new Map(others.map((p) => [p, p.getBoundingClientRect()]));
+      place(drag.order);
+      for (const p of others) {
+        const was = before.get(p);
+        const now = p.getBoundingClientRect();
+        const dx = was.left - now.left;
+        const dy = was.top - now.top;
+        if (!dx && !dy) continue;
+        p.style.transition = 'none';
+        p.style.transform = `translate(${dx}px, ${dy}px)`;
+        void p.offsetWidth;
+        p.style.transition = '';
+        p.style.transform = '';
+      }
+    }
+    const cell = drag.pin.parentElement.getBoundingClientRect();
+    drag.pin.style.transform = `translate(${x - drag.gx - cell.left}px, ${y - drag.gy - cell.top}px)`;
+  }
+
+  /** Drop (commit: the new order is saved) or cancel (a touch that was a swipe, the editor closed). */
+  function endDrag(commit) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    win.clearTimeout(d.timer);
+    try {
+      ed?.tray.releasePointerCapture(d.pointerId);
+    } catch {
+      /* already released */
+    }
+    if (!d.live) return;
+    d.pin.classList.remove('is-dragging');
+    ed.tray.classList.remove('is-sorting');
+    d.pin.style.transform = '';
+    if (commit) set(applyShownOrder(items, d.order));
+    else sync();
   }
 
   function paint() {
-    if (!ui?.dock.isConnected) return;
-    paintDock();
-    paintSection();
+    if (!ui?.bar.isConnected) return;
+    paintBar();
+    if (editing) sync();
   }
 
   return {
@@ -278,37 +410,23 @@ export function createHubFavorites({ document, client }) {
     get source() {
       return source;
     },
-    /** Tests and the « Tous » list's closing: back to the plain list. */
-    stopEditing() {
-      editing = false;
-    },
     /**
-     * Paints into the Hub drawn now. dockHost: the bottom bar's right half (after the « Tous » button); shelfHost: the
-     * bottom block (the phone's named row goes first, above the dots); popover: the
-     * « Tous » list; has(id): offered now; open(shortcut): opens it; openPopover / closePopover: the « Tous » list.
+     * Wires the Hub drawn now. bar: the row under the dots (the logos); popover: the « Tous » list (its grid gets
+     * « Personnaliser les favoris », the editor lives in it); has(id): offered now; open(shortcut): opens it;
+     * openPopover / closePopover: the « Tous » list.
      */
-    mount({ dockHost, shelfHost, popover, has, open, openPopover, closePopover }) {
-      const dock = el('div', 'rh-favs');
-      dock.setAttribute('role', 'group');
-      dock.setAttribute('aria-label', 'Favoris');
-      dockHost.append(dock);
-      const shelf = el('div', 'rh-favshelf');
-      shelf.setAttribute('role', 'list');
-      shelf.setAttribute('aria-label', 'Favoris');
-      shelfHost.prepend(shelf);
-      const section = el('section', 'rh-fv');
-      section.setAttribute('aria-label', 'Favoris');
-      popover.prepend(section);
-      ui = { dock, shelf, section, popover, has, open, openPopover, closePopover };
+    mount({ bar, popover, has, open, openPopover, closePopover }) {
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Favoris');
+      ui = { bar, popover, has, open, openPopover, closePopover };
+      entry ??= buildEntry();
+      popover.append(entry);
+      setEditing(editing);
       paint();
-      watch(dockHost);
     },
-    /** The « Tous » list closed: it opens again as the plain list. */
+    /** The « Tous » list closed (« Terminer », a tap beside it, Échap): it opens again as the grid. */
     popoverClosed() {
-      if (!editing) return;
-      editing = false;
-      if (ui) paintSection();
+      if (editing) setEditing(false);
     },
-    refit: () => fit(),
   };
 }
