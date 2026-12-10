@@ -16,15 +16,28 @@ export const SCREENS = [
     open: 'demoModule=interactions',
     module: 'interactions',
   },
+  // The Interactions tabs (Chaos · Bonk · Overlay) when Chaos is offered; below, Bonk and Dragon alone (Chaos closed).
+  {
+    id: 'ixbonk',
+    label: 'Interactions › Bonk (onglet)',
+    open: 'demoModule=interactions&ixTab=bonk',
+    module: 'interactions',
+  },
+  {
+    id: 'ixoverlay',
+    label: 'Interactions › Overlay (Dragon)',
+    open: 'demoModule=interactions&ixTab=dragon',
+    module: 'interactions',
+  },
   {
     id: 'bonk',
-    label: 'Interactions › Bonk',
+    label: 'Bonk (seul, Chaos fermé)',
     open: 'demoModule=bonk',
     module: 'bonk',
   },
   {
     id: 'dragon',
-    label: 'Interactions › Dragon',
+    label: 'Dragon (seul, Chaos fermé)',
     open: 'demoModule=dragon',
     module: 'dragon',
   },

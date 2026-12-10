@@ -1,10 +1,33 @@
 // Section FX de la console de modération (D4) branchée sur le Core : lit `overview.chaos` (déjà relu par la console
-// toutes les 2 s) et envoie les commandes `chaos.*` par `/moderation/v2/actions` (enveloppe de la Tombola, clé
-// d'idempotence par action ; permissions vérifiées et tracées par le Core). Même forme que le faux Core du Lab pour que
-// moderation-fx.js ne change pas. docs/chaos/CONTRAT_LOT2.md § 2.4.
+// toutes les 2 s) et envoie les commandes `chaos.*` par `/moderation/v2/actions` (enveloppe de la Tombola, une clé
+// d'idempotence par question : un clic renvoyé ou un nouvel essai après une réponse perdue n'agit qu'une fois ;
+// permissions vérifiées, motif et opérateur journalisés, remboursement unique : le Core). Même forme que le faux Core du
+// Lab, pour que moderation-fx.js serve les deux. docs/chaos/EXTENSION_INTERACTIONS.md § 9.
 import { ENGINE, effectById } from './catalog.js';
+import { errorLabel, newIdempotencyKey } from '../../shared/api.js';
+
+// Les refus propres à Chaos (les autres : api.js errorLabel).
+const ERR = {
+  self_moderation: 'Tu ne peux pas agir sur ton propre achat.',
+  not_open: 'Cet effet est déjà terminé.',
+  not_terminal: 'Arrête ou retire d’abord cet effet.',
+  nothing_to_refund: 'Effet offert : rien à rembourser.',
+  request_not_found: 'Achat introuvable.',
+  credit_unavailable: 'Ce crédit n’est plus disponible.',
+  unknown_effect: 'Effet inconnu.',
+  disabled: 'Chaos est fermé.',
+  unsupported: 'Chaos n’est pas disponible pour la modération.',
+};
+export function chaosErrorText(err) {
+  const code = err?.code ?? err?.details?.error ?? err?.message;
+  if (code === 'forbidden')
+    return err?.details?.grant === 'wallet' ? 'Permission « Admin Wallet » requise.' : 'Action réservée à la modération (permission requise).';
+  return ERR[code] ?? errorLabel(code);
+}
 
 const STATUS = { queued: 'queued', claimed: 'queued', started: 'active', ended: 'done', failed: 'failed', canceled: 'cancelled', expired: 'expired' };
+// Terminé par la modération ou par Studio (`stopped_by_*`) : « Arrêté ».
+const state = (r) => (r.status === 'ended' && /^stopped_by_/.test(r.code ?? '') ? 'removed' : (STATUS[r.status] ?? r.status));
 
 const row = (r) => {
   const e = effectById(r.effect);
@@ -19,12 +42,14 @@ const row = (r) => {
     by: r.payment === 'gift' ? 'mod' : 'viewer',
     buyer: { id: r.viewer_id ?? '', name: r.viewer_name ?? '' },
     mine: false,
-    state: STATUS[r.status] ?? r.status,
+    state: state(r),
     position: r.position ?? null,
     eta: r.eta_s ?? 0,
     remaining: r.remaining_s ?? 0,
     progress: r.progress ?? 0,
     refunded: r.refund_status === 'refunded',
+    // Ce que le Core rembourse encore (terminé, payé, pas encore rendu).
+    refundable: r.refundable === true,
     reason: r.reason ?? null,
     created: Date.parse(r.created_at ?? '') || Date.now(),
     finished: Date.parse(r.ended_at ?? '') || null,
@@ -42,14 +67,13 @@ const credit = (c) => ({
 
 export function createFxCore({ client, overview }) {
   const ch = () => overview()?.chaos ?? {};
-  const key = () => `fx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  /** Une commande chaos.* : { ok } ou { ok: false, message } (le Core dit pourquoi). */
-  async function act(command) {
+  /** Une commande chaos.* : { ok } ou { ok: false, message } (le Core dit pourquoi). `key` : celle de la question. */
+  async function act(command, key = newIdempotencyKey()) {
     try {
-      await client.modV2Act({ action: 'chaos', command }, key());
+      await client.modV2Act({ action: 'chaos', command }, key);
       return { ok: true };
     } catch (err) {
-      return { ok: false, message: err?.message && !/^x$/u.test(err.message) ? err.message : (err?.code ?? 'Refusé par le Core.') };
+      return { ok: false, message: chaosErrorText(err) };
     }
   }
   const mock = {
@@ -69,9 +93,9 @@ export function createFxCore({ client, overview }) {
       };
     },
     moderation: {
-      cancel: (id, { refund = true, reason = null } = {}) => act({ action: 'cancel', id, refund, reason }),
-      remove: (id, { refund, reason = null } = {}) => act({ action: 'stop', id, refund, reason }),
-      refund: (id, reason) => act({ action: 'refund', id, reason }),
+      cancel: (id, { refund = true, reason, key } = {}) => act({ action: 'cancel', id, refund, reason }, key),
+      remove: (id, { refund, reason, key } = {}) => act({ action: 'stop', id, refund, reason }, key),
+      refund: (id, reason, _t, key) => act({ action: 'refund', id, reason }, key),
       stopAll: () => act({ action: 'stop_all' }),
       setPaused: (paused) => act({ action: 'pause', paused }),
       trigger: (effect, choice) => act({ action: 'gift', effect, choice }),

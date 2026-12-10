@@ -4,7 +4,8 @@
 // /bench/preview-ebs.js. Sources, first match wins:
 //   1. Casino, Mini-jeux (Random Ban), the shared fictitious balance: the casino demo's local Core
 //      (test/responsive/casino-demo/local-core.js — the Core's own game engines);
-//   2. Commandes, Roue du Sub, Événements, Chaos, Dragon, Jeu des mots, level: ./fixtures.js;
+//   2. Commandes, Roue du Sub, Événements, Chaos, Dragon, Jeu des mots, level: ./fixtures.js; Chaos moderation:
+//      ./fixtures-interactions.js;
 //   3. everything else (session, TTS, Soundboard, Bonk, Tombola with an open round, moderation, Music Hub): the
 //      anonymised calibration fixtures (calibration/adapter.js).
 // The frame's query: previewRole=viewer|moderator|broadcaster, previewOpen=profile|bjwatch (a first tap, below).
@@ -17,6 +18,7 @@ import {
   priceOf,
 } from '../extension/modules/interactions/catalog.js';
 import * as F from './fixtures.js';
+import { interactionsCall } from './fixtures-interactions.js';
 
 const query = new URLSearchParams(location.search);
 const ROLE = ['viewer', 'moderator', 'broadcaster'].includes(
@@ -70,6 +72,9 @@ let joined = false;
 let seeded = false;
 async function route(method, path, body, rawPath, key) {
   if (path === '/session' || path === '/state') return session(path);
+  // Chaos moderation (console section, viewer card): ./fixtures-interactions.js.
+  const ix = await interactionsCall(method, path, body, key, calibration);
+  if (ix) return ix;
   // The streamer: the moderation console's « Tu es Streamer : toutes les permissions ».
   if (
     method === 'GET' &&
