@@ -182,6 +182,16 @@ export interface ModuleDefinition {
     viewer: Viewer | null,
   ): Promise<unknown>;
   /**
+   * Long-poll of the viewer state's version (an opaque string): answers as soon as it differs from `after`, else after
+   * `waitMs`. The extension re-reads `viewerState` on a new version instead of polling it (e.g. the Jeu des mots).
+   */
+  changes?(
+    ctx: ModuleContext,
+    channelId: string,
+    after: string | null,
+    waitMs: number,
+  ): Promise<{ version: string }>;
+  /**
    * A named piece of data the extension reads once, apart from the state it polls (e.g. the Dragon's preview kit).
    * Read only, the same for every viewer; null: unknown or not there yet.
    */

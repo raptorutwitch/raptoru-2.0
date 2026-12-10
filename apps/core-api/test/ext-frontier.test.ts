@@ -1288,6 +1288,17 @@ describe('module host through the real Production doors (architecture socle)', (
       found: [],
     });
     expect(JSON.stringify(on.body).toLowerCase()).not.toContain('pangolin');
+    // Realtime: the version by long-poll (a bare version, at once when it differs), the same as the state's.
+    const ch = await ext(
+      '/modules/v3/word_game/changes?after=old&wait_ms=20000',
+      jwt,
+    );
+    expect(ch.status).toBe(200);
+    expect(ch.body).toEqual({ ok: true, version: on.body.state.version });
+    const bad = await ext('/modules/v3/word_game/changes?after=%3Cx%3E', jwt);
+    expect(bad.status).toBe(400);
+    // A module without realtime says so.
+    expect((await ext('/modules/v3/dragon/changes', jwt)).status).toBe(404);
   });
 });
 

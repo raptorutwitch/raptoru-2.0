@@ -94,6 +94,8 @@ export class WordGameService {
   private readonly bank: readonly string[];
   /** Committed wins listeners (the OBS sound events stream). */
   private readonly winListeners = new Set<(w: WordGameWinEvent) => void>();
+  /** Committed changes a viewer can see (the extension's long-poll). */
+  private readonly changeListeners = new Set<(channelId: string) => void>();
   /** The last streak phrase announced per channel (its tier and variant): the next one differs. Memory only. */
   private readonly lastStreakPhrase = new Map<
     string,
@@ -109,6 +111,24 @@ export class WordGameService {
     private readonly economy: EconomyPort = labEconomy,
   ) {
     this.bank = bank ?? loadWordBank();
+  }
+
+  /**
+   * Called after a committed change a viewer can see (a word found, a new word, a Studio action) with the channel id;
+   * returns the unsubscribe. A bare « changed »: the extension's long-poll (viewer-state.ts) re-reads the projection.
+   */
+  onChange(listener: (channelId: string) => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  private changed(channelId: string) {
+    for (const listener of this.changeListeners)
+      try {
+        listener(channelId);
+      } catch {
+        /* a broken listener never fails the game */
+      }
   }
 
   /** Called once per committed winning message (never for a replay or a rollback); returns the unsubscribe. */
@@ -172,6 +192,7 @@ export class WordGameService {
     });
     // After the commit only: a rolled back message (refused credit…) has thrown before this point.
     if (wonAt) {
+      this.changed(msg.channel_id);
       const event: WordGameWinEvent = {
         channel_id: msg.channel_id,
         message_id: msg.message_id,
@@ -378,16 +399,17 @@ export class WordGameService {
       'select channel_id from lab_stream_sessions where ended_at is null',
     );
     for (const { channel_id } of channels)
-      await this.db.tx((q) => this.advance(q, channel_id));
+      if (await this.db.tx((q) => this.advance(q, channel_id)))
+        this.changed(channel_id);
     return channels.length;
   }
 
-  /** Due (or overdue after a restart): exactly ONE word, then the next one 5–15 min from now. */
-  private async advance(q: Queryable, channelId: string) {
+  /** Due (or overdue after a restart): exactly ONE word, then the next one 5–15 min from now. True: a new word. */
+  private async advance(q: Queryable, channelId: string): Promise<boolean> {
     const now = this.clock.now();
     const { row, live } = await this.enter(q, channelId, now);
-    if (!live || !row.enabled || row.stopped || !row.next_word_at) return;
-    if (new Date(row.next_word_at) > now) return;
+    if (!live || !row.enabled || row.stopped || !row.next_word_at) return false;
+    if (new Date(row.next_word_at) > now) return false;
     await this.generate(
       q,
       channelId,
@@ -400,6 +422,7 @@ export class WordGameService {
       'update word_game_channels set next_word_at = $2, updated_at = $3 where channel_id = $1',
       [channelId, this.nextAt(row, now), now],
     );
+    return true;
   }
 
   /** The next cycle word from now, with this channel's interval (refonte H8). */
@@ -538,6 +561,7 @@ export class WordGameService {
           );
       }
     });
+    this.changed(channelId);
     return this.state(channelId);
   }
 

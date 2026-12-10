@@ -1,6 +1,9 @@
 import type { WordGameState } from '@raptoru/schemas';
 import type { ModuleDefinition } from './kit.js';
-import { wordGameViewerState } from '../word-game/viewer-state.js';
+import {
+  wordGameChanges,
+  wordGameViewerState,
+} from '../word-game/viewer-state.js';
 
 // Supervision adapters of historical modules (architecture/MIGRATIONS.md, strategy B « état seulement »): the module keeps
 // its engine, its switch, its settings and its screens; the host only READS what really works, so the Control Center
@@ -12,6 +15,7 @@ const plural = (n: number, one: string, many: string) =>
 /** Jeu des mots (docs/WORD_GAME*.md): its durable switch (H8), the live, the next word — its service's own state. */
 export function wordGameModule(service: {
   state(channelId: string): Promise<WordGameState>;
+  onChange(listener: (channelId: string) => void): () => void;
 }): ModuleDefinition {
   return {
     id: 'word_game',
@@ -20,7 +24,7 @@ export function wordGameModule(service: {
       'Des mots à trouver dans le chat pendant le live : interrupteur et intervalle dans sa page.',
     category: 'jeux',
     capabilities: ['supervision'],
-    // Its own switch, read directly (same default as its service: on): the extension's view polls through it.
+    // Its own switch, read directly (same default as its service: on): the extension's view reads through it.
     async enabled(ctx, q, channelId) {
       return (
         (
@@ -32,7 +36,13 @@ export function wordGameModule(service: {
       );
     },
     // The extension's « Jeu des mots » view (ROADMAP § 3.3 A): shuffles only, never the answer of an active word.
-    viewerState: (ctx, channelId) => wordGameViewerState(ctx.db, channelId),
+    viewerState: (ctx, channelId) =>
+      wordGameViewerState(ctx.db, channelId, ctx.clock.now()),
+    // Its realtime (docs/WORD_GAME_EXTENSION.md): a bare version by long-poll, woken by the service's committed changes.
+    changes: (ctx, channelId, after, waitMs) =>
+      wordGameChanges(ctx.db, channelId, after, waitMs, (l) =>
+        service.onChange(l),
+      ),
     async status(ctx, channelId) {
       const s = await service.state(channelId);
       return {
