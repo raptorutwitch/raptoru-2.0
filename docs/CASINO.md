@@ -551,9 +551,28 @@ Le prototype validé (`prototypes/casino-emotes`, versionné) est la deuxième m
   voit.
 - **Extension** : `shared/casino/book.js` (l'écran du prototype sur les vrais modules de la machine), `book-symbols.js`,
   `book-sfx.js`, `modules/casino/book.css`, images `assets/casino/emotes/`.
-- **Mise** : `book_min_bet` 20, `book_max_bet` 1 000 par défaut, en multiples de 10. Le gain d'un tour est payé jusqu'au
-  « gain maximum par partie » (`max_win`, 1 000 000), marqué « plafonné » au joueur. Effet mesuré par simulation
-  (3 millions de tours) : voir CASINO_V1_INTEGRATION.md § RTP et plafond.
+- **Mise (décision d'Antoni du 11/12, § 19)** : de `book_min_bet` (20) à **1 % du solde**, arrondi à la dizaine
+  inférieure, avec un minimum garanti de `book_max_bet_base` (1 000) et un plafond de `book_max_bet` (10 000). Elle ne
+  dépasse jamais le solde et reste en multiples de 10. Exemples : 50 000 Jetons → 1 000 ; 345 678 → 3 450 ;
+  1 000 000 et plus → 10 000.
+  - Le Core décide (`casino/service.ts`, `bookMaxBet`) et refuse au-delà avec `above_max` et le maximum du viewer.
+  - L'extension calcule la même valeur en direct depuis le solde : bouton MAX, message « Mise maximum : … (1 % de ton
+    solde, de 1 000 à 10 000) ». Si le solde baisse sous la mise, elle la ramène au maximum avant le tour suivant et
+    le dit.
+  - Un écran plus ancien lit `limits.book_max_bet`, que le Core remplace par le maximum du viewer
+    (`book_max_bet_ceiling` garde le plafond).
+- **Gain maximum d'un tour** (tours gratuits compris) : **×500 la mise** (`book_max_win_x`), soit 5 000 000 au plus
+  à 10 000 de mise. Au-delà, le gain est payé au plafond et marqué « plafonné » au joueur. Ce plafond remplace, pour
+  cette machine, le « gain maximum par partie » (`max_win`) des autres jeux. Tous les réglages sont dans Studio ›
+  Casino, avec le RTP du plafond choisi.
+- **RTP** : 95,23 % sans plafond (exact). Simulation de 50 millions de tours sur le moteur du Core (11/12) :
+
+  | Plafond (× la mise) | 50     | 100    | 200    | 500    | 1 000  |
+  | ------------------- | ------ | ------ | ------ | ------ | ------ |
+  | RTP                 | 78,5 % | 87,8 % | 93,3 % | 94,9 % | 95,1 % |
+  - Avec ×500, la machine rend 94,9 % à toutes les mises.
+  - Plus gros tour observé : ×5 058.
+  - Un tour à ×500 ou plus arrive une fois sur 67 600 environ ; un tour à ×100 ou plus, une fois sur 860.
 
 ## 14. Post-live du 21/11 — lots A et B (PR #99, #100)
 
@@ -1194,7 +1213,8 @@ nouvelles tables ni réactions, comme le Core actuel.
 
 Retours de viewers, mandat d'Antoni du 11/12.
 
-- **Mises des machines (10 000 contre 1 000) : voulu, réglable, pas un bug.**
+- **Mises des machines (10 000 contre 1 000) : voulu, réglable, pas un bug.** Antoni a ensuite choisi de les ouvrir
+  (même jour, § 13) : 1 % du solde, de 1 000 à 10 000, gain ×500 la mise. L'audit d'origine suit.
   - Machine : `slot_max_bet` 10 000 (règle validée, § 5).
   - Machine à émotes : `book_max_bet` 1 000 par défaut (§ 13), pour garder `book_max_bet` ≤ `max_win` ÷ 1 000. Ses
     tours gratuits montent à ×1 569 : au-delà, le plafond de gain retire du RTP (CASINO_V1_INTEGRATION.md).
@@ -1202,6 +1222,17 @@ Retours de viewers, mandat d'Antoni du 11/12.
   - L'extension lit ces plafonds du Core. Elle borne les deux machines de la même façon : la mise ne dépasse jamais
     `min(plafond, solde)`. Les paliers progressifs des boutons + / − sont communs (`bets.js`). La machine à émotes
     arrondit en plus aux multiples de 10, comme le Core. Rien n'a été harmonisé.
+- **Étude économique (11/12) pour la machine à émotes.** Options écartées :
+  - le plafond de mise seul : avec le gain plafonné à 1 000 000, le RTP tomberait à 87,8 % à 10 000 de mise et à
+    66 % à 50 000 ;
+  - 50 000 de mise : un seul tour pourrait créer 25 millions de Jetons, deux tiers des 37,4 millions des 500 plus gros
+    soldes du classement public ;
+  - des multiplicateurs par niveau de mise : moins lisible, et la parité avec le prototype validé serait perdue.
+- **Affichage du Blackjack** : vérifié sur le banc, en PC et sur téléphone (donnes 7-7-7 contre 10-6-5, As + Roi
+  splittés, As + Valet). Un 21 en 3 cartes ou après un Split affiche « 21 », jamais « BJ ». « BJ » ou « Blackjack »
+  vient toujours de l'indicateur `natural` ou du verdict du Core. Écart corrigé : dans l'historique, un naturel réglé
+  en égalité ou en gain assuré affichait « 21 ». Le Core enregistre `hands[].natural` depuis ce lot. Donne du banc :
+  `three21`.
 - **Règlement du Blackjack : conforme.** `rules.ts`, `settleHand` ; tests ajoutés dans `casino-blackjack.test.ts`.
   - Un blackjack est exactement 2 cartes à la donne, jamais sur une main splittée.
   - Un 21 en 3 cartes ou plus est un 21 ordinaire, des deux côtés (`dealerOutcome` donne 21, pas `BJ`).

@@ -37,7 +37,11 @@ const rng = { int: (n) => Math.floor(Math.random() * n) };
 // The Core's defaults (apps/core-api/src/casino/service.ts CASINO_SETTINGS → limits()).
 const LIMITS = Object.freeze({
   book_min_bet: 20,
-  book_max_bet: 1_000,
+  book_max_bet: 10_000,
+  book_max_bet_ceiling: 10_000,
+  book_max_bet_base: 1_000,
+  book_max_bet_pct: 1,
+  book_max_win_x: 500,
   bj_main_min: 100,
   bj_max_win: 1_000_000,
   bj_side_max_return: 100_000,
@@ -113,7 +117,10 @@ const HOST_MODULES = {
 
 // --- Rounds (slot, book, roulette) ---------------------------------------------------------------------------------------
 function record(game, bet, raw, outcome) {
-  const payout = Math.min(raw, LIMITS.max_win);
+  const payout = Math.min(
+    raw,
+    game === 'book' ? bet * LIMITS.book_max_win_x : LIMITS.max_win,
+  );
   const row = {
     round_id: crypto.randomUUID(),
     game,
@@ -179,6 +186,19 @@ function spinSlot(bet) {
     coffre,
   });
 }
+
+/** The Core's casino/service.ts bookMaxBet (11/12): 1 % of the balance, from 1 000 to 10 000. */
+const bookMax = (b) =>
+  Math.max(
+    LIMITS.book_min_bet,
+    Math.min(
+      LIMITS.book_max_bet_ceiling,
+      Math.max(
+        LIMITS.book_max_bet_base,
+        Math.floor((Math.max(0, b) * LIMITS.book_max_bet_pct) / 1000) * 10,
+      ),
+    ),
+  );
 
 function spinBook(bet) {
   const kind = forced.book;
@@ -250,7 +270,7 @@ function spin(game, body, key) {
       throw refuse('invalid_bet', {}, 400);
     const [min, max] =
       game === 'book'
-        ? [LIMITS.book_min_bet, LIMITS.book_max_bet]
+        ? [LIMITS.book_min_bet, bookMax(balance)]
         : [LIMITS.slot_min_bet, LIMITS.slot_max_bet];
     if (bet < min) throw refuse('below_min', { min });
     if (bet > max) throw refuse('above_max', { max });

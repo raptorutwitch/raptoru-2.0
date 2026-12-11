@@ -7,7 +7,7 @@ import * as B from '../src/casino/book.js';
 import { BlackjackService } from '../src/casino/blackjack/service.js';
 import * as R from '../src/casino/blackjack/rules.js';
 import { seededRng, type IntRng } from '../src/casino/rng.js';
-import { CasinoError } from '../src/casino/service.js';
+import { bookMaxBet, CasinoError } from '../src/casino/service.js';
 import { editWallet } from '../src/lab-moderation/store.js';
 import { setup, type TestCore } from './helpers.js';
 
@@ -604,6 +604,82 @@ describe('emote machine service — one intent, one round, paid once', () => {
       round: { outcome: { feature: unknown } };
     };
     expect(forced.round.outcome.feature).not.toBeNull();
+  });
+});
+
+// 11/12 (Antoni): the emote machine's bet follows the balance — 1 % of it, from 1 000 to 10 000, never above the
+// balance — and a round's win is capped at ×500 the bet (RTP ≈ 94.9 % at every bet, docs/CASINO.md § 13).
+describe('emote machine — the bet allowed follows the balance; the win is capped per bet', () => {
+  const L = {
+    book_min_bet: 20,
+    book_max_bet: 10_000,
+    book_max_bet_base: 1_000,
+    book_max_bet_pct: 1,
+  };
+  it('1 % of the balance, rounded down to 10, between the guaranteed 1 000 and the 10 000 ceiling', () => {
+    expect(
+      [0, 50_000, 123_456, 345_678, 500_000, 1_000_000, 8_000_000].map((b) =>
+        bookMaxBet(L, b),
+      ),
+    ).toEqual([1_000, 1_000, 1_230, 3_450, 5_000, 10_000, 10_000]);
+    expect(bookMaxBet({ ...L, book_max_bet_pct: 0 }, 9_000_000)).toBe(1_000);
+  });
+  it('the Core refuses above the viewer’s own maximum (with it), takes it at the maximum; the screen gets it', async () => {
+    const core = await lab([A, Bo], 345_678);
+    await editWallet(
+      core.db,
+      core.clock.now(),
+      CH,
+      Bo.id,
+      'set',
+      { tokens: 2_000_000 },
+      'test',
+    );
+    const refused = await core.casino
+      .spinBook(CH, A, { key: 'book-max-0001', bet: 3_460 })
+      .catch((e: CasinoError) => e);
+    expect(refused).toMatchObject({
+      code: 'above_max',
+      details: { max: 3_450 },
+    });
+    expect(await tokens(core)).toBe(345_678);
+    await core.casino.spinBook(CH, A, { key: 'book-max-0002', bet: 3_450 });
+    // The whale: 10 000, not more (the ceiling, before the wallet is even read).
+    await core.casino.spinBook(CH, Bo, { key: 'book-max-0003', bet: 10_000 });
+    expect(
+      await code(
+        core.casino.spinBook(CH, Bo, { key: 'book-max-0004', bet: 10_010 }),
+      ),
+    ).toBe('above_max');
+    const st = (await core.casino.viewerState(CH, Bo)) as unknown as {
+      limits: Record<string, number>;
+    };
+    expect(st.limits).toMatchObject({
+      book_max_bet_ceiling: 10_000,
+      book_max_bet_base: 1_000,
+      book_max_bet_pct: 1,
+      book_max_win_x: 500,
+    });
+    expect(st.limits.book_max_bet).toBe(
+      bookMaxBet(st.limits as typeof L, await tokens(core, Bo)),
+    );
+  });
+  it('a round (free spins included) is paid up to ×book_max_win_x the bet, marked « plafonné »; not the global cap', async () => {
+    const core = await lab([A], 1_000_000);
+    core.casino.rng = seededRng(5) as IntRng;
+    await core.moduleSettings.set(CH, 'casino.book_max_win_x', 50, 'test');
+    let capped: { payout: number; raw_payout: number; capped: boolean } | null =
+      null;
+    for (let i = 0; i < 40 && !capped; i++) {
+      const r = (await core.casino.spinBook(CH, A, {
+        key: `book-cap-${String(i).padStart(4, '0')}`,
+        bet: 1_000,
+        test: { bonus: 5, big: true },
+      })) as { round: { payout: number; raw_payout: number; capped: boolean } };
+      if (r.round.capped) capped = r.round;
+    }
+    expect(capped).toMatchObject({ payout: 50_000, capped: true });
+    expect(capped!.raw_payout).toBeGreaterThan(50_000);
   });
 });
 
