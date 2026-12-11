@@ -432,6 +432,7 @@ function mutate(t, fn) {
           round: last.round,
           outcome: last.outcome,
           dealer: last.dealer,
+          dealer_cards: last.dealerCards,
           player: p,
         },
         created_at: new Date().toISOString(),

@@ -1189,3 +1189,32 @@ téléversé ([INVENTAIRE_RELEASES.md](INVENTAIRE_RELEASES.md) § 0). Le plan d'
 « Réaction d'un joueur fictif », « Fermer les tables vides » ; les joueurs fictifs réagissent parfois au règlement.
 « Quatre 8 (Split jusqu'à 4 mains) » est dans « Prochaine donne » partout. Le banc de `main` (extension seule) n'a ni
 nouvelles tables ni réactions, comme le Core actuel.
+
+## 19. Audit ciblé du 11/12 : mises des machines, 21 au Blackjack, « Voir les cartes »
+
+Retours de viewers, mandat d'Antoni du 11/12.
+
+- **Mises des machines (10 000 contre 1 000) : voulu, réglable, pas un bug.**
+  - Machine : `slot_max_bet` 10 000 (règle validée, § 5).
+  - Machine à émotes : `book_max_bet` 1 000 par défaut (§ 13), pour garder `book_max_bet` ≤ `max_win` ÷ 1 000. Ses
+    tours gratuits montent à ×1 569 : au-delà, le plafond de gain retire du RTP (CASINO_V1_INTEGRATION.md).
+  - Les deux se règlent dans Studio › Casino.
+  - L'extension lit ces plafonds du Core. Elle borne les deux machines de la même façon : la mise ne dépasse jamais
+    `min(plafond, solde)`. Les paliers progressifs des boutons + / − sont communs (`bets.js`). La machine à émotes
+    arrondit en plus aux multiples de 10, comme le Core. Rien n'a été harmonisé.
+- **Règlement du Blackjack : conforme.** `rules.ts`, `settleHand` ; tests ajoutés dans `casino-blackjack.test.ts`.
+  - Un blackjack est exactement 2 cartes à la donne, jamais sur une main splittée.
+  - Un 21 en 3 cartes ou plus est un 21 ordinaire, des deux côtés (`dealerOutcome` donne 21, pas `BJ`).
+  - Deux 21 ordinaires : égalité, mise rendue.
+  - Un blackjack bat un 21 ordinaire.
+  - Deux blackjacks : égalité.
+  - Le cas signalé n'a pas pu être retrouvé : les manches d'avant le 11/12 ne gardaient pas les cartes.
+- **« Voir les cartes »** : un bouton dans le détail d'une manche (« Cette table ») et sur chaque ligne de « Mes
+  manches ». Il ouvre une vue compacte : les vraies cartes en miniature de la banque et de chaque main (Split compris),
+  le score et le résultat de chaque main. Le bouton « Historique » ramène à la liste.
+  - Le Core garde les cartes depuis ce lot : `dealerCards` et `hands[].cards` dans l'historique de la table,
+    `dealer_cards` et `player.hands[].cards` dans `casino_rounds.outcome`. JSON additif, sans migration.
+  - Une manche plus ancienne affiche ses scores et ses résultats, avec la mention « Cartes non enregistrées ». Aucun
+    tirage n'est reconstitué.
+  - Banc : `npm run test:casino-compose -w @raptoru/twitch-extension -- --only=blackjack`, états `cartes` et
+    `cartes-table`.

@@ -153,6 +153,8 @@ export interface HistoryRound {
   round: number;
   outcome: Outcome;
   dealer: number;
+  /** The dealer's real cards (since 11/12; absent in older rounds: never rebuilt). */
+  dealerCards?: Card[];
   players: {
     user: string;
     name: string;
@@ -161,7 +163,13 @@ export interface HistoryRound {
     bj: boolean;
     main: number;
     mainPaid: number;
-    hands: { total: number; verdict: string | undefined; doubled: boolean }[];
+    hands: {
+      total: number;
+      verdict: string | undefined;
+      doubled: boolean;
+      /** The hand's real cards (since 11/12). */
+      cards?: Card[];
+    }[];
     side: { spot: string; stake: number; payout: number }[];
     insurance: { stake: number; payout: number } | null;
     even: boolean;
@@ -801,6 +809,7 @@ function settle(t: TableState, ctx: Ctx) {
       round: t.round,
       outcome: t.outcome,
       dealer: total(t.dealer).total,
+      dealerCards: [...t.dealer],
       players: ps.map((x) => ({
         user: x.user,
         name: x.name,
@@ -813,6 +822,7 @@ function settle(t: TableState, ctx: Ctx) {
           total: total(h.cards).total,
           verdict: h.verdict,
           doubled: h.doubled,
+          cards: [...h.cards],
         })),
         side: Object.entries(x.result!.side).map(([spot, r]) => ({
           spot,

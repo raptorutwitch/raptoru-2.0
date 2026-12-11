@@ -135,6 +135,54 @@ describe('blackjack rules — identical to the validated prototype', () => {
   });
 });
 
+describe('blackjack settlement — natural vs ordinary 21 (viewer report, 11/12)', () => {
+  // Card ids: rank = id % 13 + 1 (0 = A♠, 9 = 10♠, 12 = K♠, 6 = 7♠; +13 = another suit).
+  const hand = (cards: number[], fromSplit = false) =>
+    R.newHand(cards, 100, { fromSplit });
+  const NAT = [0, 12]; // A K
+  const D21_3 = [12, 4, 5]; // K 5 6 = 21 in three cards
+  const P21_3 = [6, 19, 32]; // 7 7 7
+  it('a natural is exactly two cards on the deal; three cards to 21 is an ordinary 21 for both sides', () => {
+    expect(R.isNatural(NAT)).toBe(true);
+    expect(R.isNatural(P21_3)).toBe(false);
+    expect(R.dealerOutcome(D21_3)).toBe(21);
+    expect(R.dealerOutcome(NAT)).toBe('BJ');
+  });
+  it('two ordinary 21s push (stake back)', () => {
+    expect(R.settleHand(hand(P21_3), D21_3)).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
+  });
+  it('a natural beats an ordinary 21 (3:2); an ordinary 21 loses to a natural', () => {
+    expect(R.settleHand(hand(NAT), D21_3)).toEqual({
+      verdict: 'blackjack',
+      payout: 250,
+    });
+    expect(R.settleHand(hand(P21_3), NAT)).toEqual({
+      verdict: 'lose',
+      payout: 0,
+    });
+  });
+  it('two naturals push', () => {
+    expect(R.settleHand(hand(NAT), [13, 25])).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
+  });
+  it('21 in two cards after a split is an ordinary 21: 1:1 against 20, a push against a three-card 21', () => {
+    expect(R.isNatural(NAT, true)).toBe(false);
+    expect(R.settleHand(hand(NAT, true), [12, 9])).toEqual({
+      verdict: 'win',
+      payout: 200,
+    });
+    expect(R.settleHand(hand(NAT, true), D21_3)).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
+  });
+});
+
 describe('emote machine — identical to the validated prototype (RTP 95.23 %)', () => {
   it('the same draws give the same rounds (base, feature, free spins, expansion)', () => {
     for (let seed = 1; seed <= 3000; seed++) {
@@ -281,6 +329,21 @@ describe('blackjack service — tables, money, secrets', () => {
       game: 'blackjack',
     })) as unknown as { rounds: unknown[] };
     expect(JSON.stringify(h)).toContain('blackjack');
+    // The real cards are kept with the round (the « Voir les cartes » history view, 11/12): the dealer's and each hand's.
+    const [mine] = await core.db.query<{
+      outcome: {
+        dealer_cards: number[];
+        player: { hands: { cards: number[]; total: number }[] };
+      };
+    }>(
+      "select outcome from casino_rounds where game = 'blackjack' and viewer_id = $1",
+      [A.id],
+    );
+    expect(mine!.outcome.dealer_cards.map(R.valueOf)).toEqual([6, 10, 10]);
+    expect(mine!.outcome.player.hands[0]!.cards.map(R.valueOf)).toEqual([
+      10, 2, 10,
+    ]);
+    expect(s.history.at(-1)!.dealerCards).toEqual(mine!.outcome.dealer_cards);
   });
 
   it('split: two hands, two stakes, settled independently; a resent split never debits twice (post-live audit BJ-01/BJ-07)', async () => {

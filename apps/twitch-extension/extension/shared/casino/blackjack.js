@@ -1041,6 +1041,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
   const cls = (n) => (n > 0 ? 'g' : n < 0 ? 'l' : 'e');
   const VERDICT = { blackjack: 'blackjack', even: 'gain assuré', win: 'gagné', push: 'égalité', lose: 'perdu', bust: 'bust' };
   function paintHistory() {
+    if (cardsOf) return paintCards();
     const list = [...(st?.history ?? [])].reverse();
     const meUser = client.user;
     $('.hist__list').innerHTML = list.length
@@ -1066,7 +1067,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
             const line = meP
               ? [`main ${signed((meP.mainPaid ?? 0) - (meP.main ?? 0))}`, ...(meP.side ?? []).map((x) => `<i class="${x.payout ? 'g' : 'l'}">${SHORT[x.spot]} ${x.payout ? '✓' : '✗'}</i> ${signed(x.payout - x.stake)}`), ...(meP.insurance ? [`assur. ${signed(meP.insurance.payout - meP.insurance.stake)}`] : [])].join(' · ')
               : `${r.players.length} joueur${r.players.length > 1 ? 's' : ''}${bets.length ? ` · ${bets.length} pari${bets.length > 1 ? 's' : ''} banque, ${bets.filter((x) => x.payout).length} gagné${bets.filter((x) => x.payout).length > 1 ? 's' : ''}` : ''}`;
-            return `<div class="hr${isOpen ? ' open' : ''}"><button type="button" class="hround" data-round="${r.round}" aria-expanded="${isOpen}"><span class="hno">Manche ${r.round}</span><span class="hout">Banque <b>${OUT(r.outcome, r.dealer)}</b></span>${meP ? `<span class="hme ${cls(meP.net)}">${meP.net > 0 ? '+' : meP.net < 0 ? '−' : ''}${kfmt(Math.abs(meP.net))}</span>` : '<span class="hme"></span>'}<i class="chev"></i><span class="hsum">${line}</span></button>${isOpen ? `<div class="hd">${body()}<p class="hnote">net = payé − misé · retour = mise comprise</p></div>` : ''}</div>`;
+            return `<div class="hr${isOpen ? ' open' : ''}"><button type="button" class="hround" data-round="${r.round}" aria-expanded="${isOpen}"><span class="hno">Manche ${r.round}</span><span class="hout">Banque <b>${OUT(r.outcome, r.dealer)}</b></span>${meP ? `<span class="hme ${cls(meP.net)}">${meP.net > 0 ? '+' : meP.net < 0 ? '−' : ''}${kfmt(Math.abs(meP.net))}</span>` : '<span class="hme"></span>'}<i class="chev"></i><span class="hsum">${line}</span></button>${isOpen ? `<div class="hd">${body()}${cardsBtn(`t:${r.round}`)}<p class="hnote">net = payé − misé · retour = mise comprise</p></div>` : ''}</div>`;
           })
           .join('')
       : '<p class="none">Aucune manche terminée pour l’instant.</p>';
@@ -1086,6 +1087,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
   const bankTxt = (d) => (d === 'BJ' ? 'Blackjack de la banque' : d === 'BUST' ? 'La banque saute' : `Banque ${d}`);
   const netTxt = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '±0');
   function paintMyHistory() {
+    if (cardsOf) return paintCards();
     const resetAt = sessionPrefs.get().resetAt;
     const rounds = myHist ?? [];
     const { count, net } = sessionSummary(rounds, resetAt);
@@ -1100,11 +1102,73 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
         // Core ne le renvoie pas dans « Mes manches » (seulement le net et le total misé). Jamais recalculé ni inventé.
         const det = st && r.table === st.no ? st.history.find((h) => h.round === r.round)?.players.find((p) => p.user === client.user) : null;
         const parts = det ? [`main ${signed((det.mainPaid ?? 0) - (det.main ?? 0))}`, ...(det.insurance ? [`assurance ${signed(det.insurance.payout - det.insurance.stake)}`] : []), ...(det.side ?? []).map((x) => `pari ${SIDE_LABEL[x.spot]} ${signed(x.payout - x.stake)}`)] : [];
-        return `${divider}<article class="mrow${old ? ' old' : ''}"><p class="mrow__top"><span>${bankTxt(r.dealer)}</span><b class="${cls(r.net)}">${netTxt(r.net)}</b></p>${parts.length > 1 ? `<p class="mrow__bd">${parts.join(' · ')}</p>` : ''}<p class="mrow__meta"><span>Table ${r.table ?? '?'} · manche ${r.round ?? '?'} · misé ${fmt(r.bet)}</span><time>${Frame.ago(Date.parse(r.created_at))}</time></p><button type="button" class="hico mrow__share" data-share="${r.round_id}"${r.shared ? ' disabled' : ''} title="${r.shared ? 'Déjà partagée dans le chat' : 'Partager dans le chat'}" aria-label="${r.shared ? 'Manche déjà partagée dans le chat' : 'Partager cette manche dans le chat'}">${icon(r.shared ? 'check' : 'share')}</button></article>`;
+        return `${divider}<article class="mrow${old ? ' old' : ''}"><p class="mrow__top"><span>${bankTxt(r.dealer)}</span><b class="${cls(r.net)}">${netTxt(r.net)}</b></p>${parts.length > 1 ? `<p class="mrow__bd">${parts.join(' · ')}</p>` : ''}<p class="mrow__meta"><span>Table ${r.table ?? '?'} · manche ${r.round ?? '?'} · misé ${fmt(r.bet)}</span><time>${Frame.ago(Date.parse(r.created_at))}</time></p><p class="mrow__acts"><button type="button" class="hico mrow__share" data-share="${r.round_id}"${r.shared ? ' disabled' : ''} title="${r.shared ? 'Déjà partagée dans le chat' : 'Partager dans le chat'}" aria-label="${r.shared ? 'Manche déjà partagée dans le chat' : 'Partager cette manche dans le chat'}">${icon(r.shared ? 'check' : 'share')}</button>${cardsBtn(`m:${r.round_id}`)}</p></article>`;
       })
       .join('');
     $('.hist__list').innerHTML = head + (rows || '<p class="none">Aucune manche terminée pour l’instant.</p>');
   }
+  // --- « Voir les cartes » (11/12) : les VRAIES cartes d'une manche terminée, en miniature (la banque, chaque main du
+  // joueur, Split compris), son score et son résultat ; « Historique » revient à la liste. Le Core garde les cartes
+  // depuis le 11/12 : une manche plus ancienne n'a que ses totaux, on le dit — jamais un tirage reconstitué.
+  let cardsOf = null; // null : la liste ; sinon { loading } | { error } | la manche
+  const cardsBtn = (ref) => `<button type="button" class="hcards" data-cards="${esc(ref)}">${icon('double')}Voir les cartes</button>`;
+  const RES_CLS = { blackjack: 'g', even: 'g', win: 'g', push: 'e', lose: 'l', bust: 'l' };
+  const fromRound = (title, r, players) => ({
+    title,
+    dealer: { cards: r.dealerCards ?? r.dealer_cards ?? null, score: OUT(r.outcome, r.dealer) },
+    players: players
+      .map((p) => ({ name: p.user === client.user ? 'Toi' : p.name, me: p.user === client.user, hands: p.hands ?? [] }))
+      .sort((a, b) => b.me - a.me),
+  });
+  async function openCards(ref) {
+    const [kind, id] = [ref.slice(0, 1), ref.slice(2)];
+    if (kind === 't') {
+      const r = (st?.history ?? []).find((h) => String(h.round) === id);
+      cardsOf = r ? fromRound(`Manche ${r.round}${st?.no ? ` · table ${st.no}` : ''}`, r, r.players) : { error: true };
+      paintCards();
+      return void ($('.hist__list').scrollTop = 0);
+    }
+    const token = (cardsOf = { loading: true });
+    paintCards();
+    $('.hist__list').scrollTop = 0;
+    try {
+      const o = (await client.round(id))?.round?.outcome;
+      if (cardsOf !== token) return;
+      cardsOf = o?.player ? fromRound(`Manche ${o.round ?? '?'} · table ${o.table ?? '?'}`, o, [o.player]) : { error: true };
+    } catch {
+      if (cardsOf !== token) return;
+      cardsOf = { error: true };
+    }
+    paintCards();
+  }
+  function paintCards() {
+    const c = cardsOf;
+    const back = `<button type="button" class="hcards hcv__back" data-cards-back>${icon('undo')}Historique</button>`;
+    const mini = (ids) => `<span class="hcv__cards">${ids.map((x, k) => cardHTML(R.cardView(x), k)).join('')}</span>`;
+    const row = (who, cards, score, res) =>
+      `<div class="hcv__row">${cards ? mini(cards) : ''}<p><span>${who}</span><b>${score}${res ? ` <i class="${RES_CLS[res] ?? ''}">${KIND[res] ?? res}</i>` : ''}</b></p></div>`;
+    let html;
+    if (c.loading) html = '<p class="none">Chargement des cartes…</p>';
+    else if (c.error) html = '<p class="none">Cette manche n’est plus disponible.</p>';
+    else {
+      const missing = !c.dealer.cards || c.players.some((p) => p.hands.some((h) => !h.cards));
+      html =
+        `${row('Banque', c.dealer.cards, esc(c.dealer.score), null)}` +
+        c.players
+          .map(
+            (p) =>
+              `<div class="hcv__p${p.me ? ' me' : ''}"><p class="hcv__name">${esc(p.name)}</p>${p.hands
+                .map((h, k) => row(p.hands.length > 1 ? `Main ${k + 1}` : 'Main', h.cards, `${h.verdict === 'blackjack' ? 'BJ' : h.total}${h.doubled ? ' ×2' : ''}`, h.verdict))
+                .join('')}</div>`,
+          )
+          .join('') +
+        (missing ? '<p class="hnote">Cartes non enregistrées pour cette manche (jouée avant le 11/12) : seuls les scores et les résultats sont connus.</p>' : '');
+    }
+    const title = c.title ? `<p class="hcv__t">${esc(c.title)}</p>` : '';
+    $('.hist__list').innerHTML = `<section class="hcv" aria-label="Cartes de la manche"><div class="hcv__head">${back}${title}</div>${html}</section>`;
+  }
+  const closeCards = () => ((cardsOf = null), histTab === 'mine' ? paintMyHistory() : paintHistory());
+
   async function resetSession() {
     const ok = await modal('<b>Remettre le bilan à zéro ?</b><small>Le bilan recommence à 0 à partir de maintenant (pour une nouvelle soirée, par exemple). Tes Jetons, tes manches et l’historique ne changent pas.</small>', [['no', 'Annuler', ''], ['yes', 'Remettre à zéro', 'go']]);
     if (ok !== 'yes') return;
@@ -1483,6 +1547,8 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     if ((b = q('[data-watch]'))) return void openTable(b.dataset.watch);
     if ((b = q('[data-open]'))) return void openTable(b.dataset.open);
     if (q('[data-lobby]')) return void lobby();
+    if ((b = q('[data-cards]'))) return void openCards(b.dataset.cards);
+    if (q('[data-cards-back]')) return closeCards();
     if ((b = q('[data-round]'))) {
       const r = Number(b.dataset.round);
       if (open.has(r)) open.delete(r);
@@ -1497,6 +1563,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     if ((b = q('[data-ins]'))) return void (!b.disabled && insure(b.dataset.ins));
     if (q('[data-hist]')) {
       if (felt.classList.toggle('hist-open')) {
+        cardsOf = null;
         bj.classList.remove('rules-open');
         if (histTab === 'mine') void loadMyHistory();
         else paintHistory();
@@ -1505,6 +1572,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
     }
     if ((b = q('[data-htab]'))) {
       histTab = b.dataset.htab;
+      cardsOf = null;
       for (const x of host.querySelectorAll('.htabbtn')) {
         x.classList.toggle('on', x.dataset.htab === histTab);
         x.setAttribute('aria-selected', String(x.dataset.htab === histTab));
@@ -1651,6 +1719,7 @@ function coreClient(api, { onMoney = () => {} } = {}) {
     // A9/A10 : l'historique du viewer et le partage, génériques au Casino (déjà utilisés par les autres jeux).
     history: (limit = 50) => call(api.casinoHistory('blackjack', limit)),
     share: (roundId) => call(api.casinoShare(roundId)),
+    round: (roundId) => call(api.casinoRound(roundId)),
     /** Follows a table: a snapshot, then each newer state (long-poll), until unwatch. A Core that handles the reactions
      *  joins them to every answer (`onReactions`, before the state) and also answers for a new reaction (`rx`). */
     async watch(table, onState, onReactions = () => {}, onGone = () => {}) {
