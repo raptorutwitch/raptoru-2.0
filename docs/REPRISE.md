@@ -1,7 +1,6 @@
 # Reprise : point d'entrée unique (Claude Code, Codex, ChatGPT ou autre)
 
-**Checkpoint du 10/12/2026 (soir) : rebranding de l'extension livré** (mandat d'Antoni
-« Livraison finale de la consolidation et préparation du rebranding »). À lire **en premier**, puis vérifier l'état soi-même (§ 4). Les règles de
+**Checkpoint du 11/12/2026 : audit Casino livré** (après le rebranding du 10/12 soir). À lire **en premier**, puis vérifier l'état soi-même (§ 4). Les règles de
 [`../CLAUDE.md`](../CLAUDE.md) priment sur tout outil ou plugin. Version précédente de ce fichier (22/11 → 09/12, avec
 tous les blocs datés Casino, Chaos, Chatbox, Dragon) :
 [archive/REPRISE_2026-11-22_2026-12-09.md](archive/REPRISE_2026-11-22_2026-12-09.md). Résumé à coller dans ChatGPT :
@@ -33,12 +32,18 @@ REBRANDING LIVRÉ (10/12 soir, GO écrit, PR #174, main 170324c5) : Core 170324c
 après sauvegarde ; retour 454991c8), bot df3adb5e inchangé, Studio 0.1.53 publiée, ZIP 6b71ef89c091 (84 commits,
 inventaire ad015cb4c63b) à téléverser par Antoni. Hub et favoris, languette Tombola, profil, onglets Interactions,
 modération Chaos, Jeu des mots temps réel. Non validé par Antoni (sauf la roue des raccourcis).
+AUDIT CASINO LIVRÉ (11/12, GO écrit, PR #177, main 837f44c7) : Core 837f44c7 déployé hors live (sans migration ;
+retour 170324c5 ; limites relues en Production), Studio 0.1.54 publiée, ZIP final raptoru-live-PRODUCTION-837f44c72c55-depuis-be1744e-87-commits-shell-v2.zip
+(87 commits, inventaire dce832faf8c4 validé sur GO écrit) REMPLACE 6b71ef89c091. Blackjack : « Voir les cartes » dans
+l'historique (cartes enregistrées à partir de ce Core ; les anciennes manches disent « Cartes non enregistrées »), « BJ »
+pour les seuls naturels. Machine à émotes : mise max 1 % du solde (1 000 à 10 000), gain d'un tour ×500 la mise
+(RTP 94,9 %), 4 réglages Studio (docs/CASINO.md § 13, § 19). Non validé par Antoni.
 Niveaux : restauration WizeBot du 20/11 définitive (NE JAMAIS LA REJOUER).
 Suspendu : personnalité IA de LeCroupier_ (ne rien proposer). Méthode : docs/AGENT_WORKFLOW.md § 0.
 ```
 
-- **Gestes en attente d'Antoni** : installer Studio 0.1.53 (« Rechercher une mise à jour ») ; téléverser le ZIP
-  `6b71ef89c091` (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
+- **Gestes en attente d'Antoni** : installer Studio 0.1.54 (« Rechercher une mise à jour ») ; téléverser le ZIP
+  `837f44c72c55` (remplace `6b71ef89c091`) (PROJECT_STATUS § 3), recette hors live, soumission ; télécharger la sauvegarde du 10/12 depuis
   Coolify (BACKUPS.md § 2) ; recetter le rebranding en Hosted Test ; décisions : timeouts, remboursement
   des points par un modérateur, Économie Casino de la V1.
 - **Piège découvert le 09/12** : dans Coolify, « Redeploy » relance le SHA **épinglé** par l'outil, pas `main`

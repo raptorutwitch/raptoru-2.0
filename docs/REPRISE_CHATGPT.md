@@ -24,15 +24,16 @@ Soundboard, TTS, Bonk, alertes Twitch, récompenses de points de chaîne et effe
 Spotify V2, Music Hub, Dock OBS, Chatbox Raptoru, Dragon Overlay (palettes, presets, « Couleur Dragon »), boutique
 cosmétique (catalogue vide), Studio « Coulisses ».
 
-3) Versions (livraison du 10/12 soir)
-Core 170324c5 · bot df3adb5e · Studio 0.1.53 publiée (à installer par moi) · site 581e0017 · extension publique
+3) Versions (livraison du 11/12 : audit Casino)
+Core 837f44c7 · bot df3adb5e · Studio 0.1.54 publiée (à installer par moi) · site 581e0017 · extension publique
 be1744e75f63 (20/11). Tout est à jour de main sauf l'extension.
 
 4) Extension : la prochaine étape est la V1 officielle
-84 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
+87 commits ne sont pas encore publiés par Twitch : Casino V1 (4 jeux, blackjack multijoueur), Interactions (Chaos V2,
 Bonk, Dragon), modération dans l'extension (Dragon compris), Jeu des mots, correctifs mobiles, rebranding du 10/12 (Hub et favoris, languette Tombola, Jeu
-des mots temps réel). Ils tournent côté Core
-et sont utilisés en Hosted Test (388143f86d52 du 09/12). ZIP final : raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip (inventaire validé), à téléverser par moi. Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
+des mots temps réel), audit Casino du 11/12 (« Voir les cartes » au Blackjack, machine à émotes à 1 % du solde,
+gain ×500 la mise). Ils tournent côté Core
+et sont utilisés en Hosted Test (388143f86d52 du 09/12). ZIP final : raptoru-live-PRODUCTION-837f44c72c55-depuis-be1744e-87-commits-shell-v2.zip (inventaire validé), à téléverser par moi. Feuille de route V1 et points bloquants de la revue Twitch : docs/BILAN_V1_2026-12-10.md et
 docs/ROADMAP.md § 0.
 
 5) Niveaux : restauration WizeBot du 20/11 (définitive, ne jamais la rejouer)
@@ -41,7 +42,7 @@ docs/ROADMAP.md § 0.
 
 6) Mes gestes restants
 a. Télécharger la sauvegarde du 10/12 dans Coolify (Download) vers DocumentsSauvegarde Raptoru 2.0prod-db-2026-12-10.
-b. Installer Studio 0.1.53 ; téléverser le ZIP final en Hosted Test HORS live ; recette PC, iPhone, Android.
+b. Installer Studio 0.1.54 ; téléverser le ZIP final en Hosted Test HORS live ; recette PC, iPhone, Android.
 c. Recetter le rebranding (livré le 10/12) dans le Hosted Test, dont l'appui long des favoris sur mobile.
 d. Soumettre à la revue Twitch ; après approbation : Release, puis ouverture des réglages d'accès (Casino, Chaos).
 e. Valider le Dragon (palettes, presets, modération), le Jeu des mots et le Blackjack du 09/12. Décider : timeouts
