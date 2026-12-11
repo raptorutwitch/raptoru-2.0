@@ -374,6 +374,7 @@ export class BlackjackService {
             round: h.round,
             outcome: h.outcome,
             dealer: h.dealer,
+            ...(h.dealerCards ? { dealer_cards: h.dealerCards } : {}),
             player: p,
           }),
           this.economy.mode,

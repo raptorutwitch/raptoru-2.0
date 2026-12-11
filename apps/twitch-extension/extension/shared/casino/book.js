@@ -88,7 +88,16 @@ export function mountBook(D, ctx) {
   let balance = casino.me?.balance ?? null;
   let serial = 0;
   const MIN = () => casino.limits.book_min_bet;
-  const CAP = () => casino.limits.book_max_bet;
+  // Décision d'Antoni du 11/12 (le Core décide : casino/service.ts bookMaxBet) : la mise permise suit le solde —
+  // `pct` % du solde, au moins la mise garantie, au plus le plafond. Un Core plus ancien : son plafond fixe.
+  const CAP = () => {
+    const l = casino.limits;
+    if (l.book_max_bet_pct == null) return l.book_max_bet;
+    const share = Math.floor((Math.max(0, balance ?? 0) * l.book_max_bet_pct) / 1000) * 10;
+    return Math.max(MIN(), Math.min(l.book_max_bet_ceiling ?? l.book_max_bet, Math.max(l.book_max_bet_base, share)));
+  };
+  /** Le gain maximum d'un tour pour cette mise (×500 depuis le 11/12) ; un Core plus ancien : son gain max par partie. */
+  const winCap = (bet) => (casino.limits.book_max_win_x ? bet * casino.limits.book_max_win_x : casino.limits.max_win);
   const maxAllowed = () => Math.max(MIN(), Math.min(CAP(), balance ?? CAP()));
   if (!Number.isInteger(s.bet) || s.bet < MIN()) s.bet = MIN();
   if (s.bet > CAP()) s.bet = CAP();
@@ -259,7 +268,7 @@ export function mountBook(D, ctx) {
   const REFUSE = {
     invalid: () => 'Montant invalide : des chiffres, ou « 2k ».',
     min: () => `Mise minimum : ${fmt(MIN())}.`,
-    max: () => `Mise maximum : ${fmt(CAP())}.`,
+    max: () => `Mise maximum : ${fmt(CAP())}${casino.limits.book_max_bet_pct ? ` (${casino.limits.book_max_bet_pct} % de ton solde, de ${fmt(casino.limits.book_max_bet_base)} à ${fmt(casino.limits.book_max_bet_ceiling ?? casino.limits.book_max_bet)})` : ''}.`,
     balance: (b) => `Solde insuffisant pour ${fmt(b)}.`,
   };
   function setBet(v) {
@@ -361,6 +370,13 @@ export function mountBook(D, ctx) {
     const why = closedReason();
     if (why) return stopAuto(), Frame.toast(why, true), update();
     if (balance !== null && s.bet > balance) return stopAuto(), Frame.toast(REFUSE.balance(s.bet), true), update();
+    // Le solde a baissé sous la mise permise (1 % du solde) : la mise est ramenée au maximum, dit au joueur.
+    if (s.bet > CAP()) {
+      s.bet = Math.max(MIN(), Math.floor(CAP() / 10) * 10);
+      P.save();
+      Frame.toast(`Mise ramenée à ${fmt(s.bet)} (${casino.limits.book_max_bet_pct} % de ton solde).`);
+      update();
+    }
     busy = true;
     serial += 1;
     update();
@@ -451,7 +467,7 @@ export function mountBook(D, ctx) {
     } else reveal(round.round_id, 'end');
     if (round.capped && !destroyed)
       await Frame.card(
-        `<h2>Gain plafonné</h2><div class="big">+${fmt(round.payout)}</div><p>Le tirage valait ${fmt(round.raw_payout)} Jetons : le gain maximum par partie est de ${fmt(casino.limits.max_win)} Jetons (règle du Casino).</p>`,
+        `<h2>Gain plafonné</h2><div class="big">+${fmt(round.payout)}</div><p>Le tirage valait ${fmt(round.raw_payout)} Jetons : le gain maximum d’un tour est de ${fmt(winCap(round.bet))} Jetons (règle du Casino).</p>`,
         [[1, 'Compris', 'gold']],
       );
     paintBoard();
@@ -961,7 +977,7 @@ export function mountBook(D, ctx) {
     return `<table class="ptab"><thead><tr><th></th><th>×5</th><th>×4</th><th>×3</th><th>×2</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="prule">${symbolHTML(BY_ID.bonus)}<p><b>BONUS = WILD</b> : il remplace tous les symboles sur une ligne. N’importe où, 3 · 4 · 5 BONUS paient <b>${sc(3)} · ${sc(4)} · ${sc(5)}</b> et donnent <b>10 tours gratuits</b>.</p></div>
       <div class="prule"><span class="prule__ico">↔</span><p><b>Tours gratuits</b> : un symbole est tiré au hasard et devient <b>extensible</b>. S’il est sur assez de rouleaux (2 pour les 4 forts, 3 pour les autres, voisins ou non), ces rouleaux se remplissent et il paie sur les <b>10 lignes</b>, en plus des gains normaux. 3 BONUS : +10 tours.</p></div>
-      <p class="pcap">Gains de ligne de gauche à droite, une ligne = un gain. Mise ${fmt(bet)} = 10 lignes à ${fmt(bet / 10)}. Gain maximum par partie : ${fmt(casino.limits.max_win)}.</p>
+      <p class="pcap">Gains de ligne de gauche à droite, une ligne = un gain. Mise ${fmt(bet)} = 10 lignes à ${fmt(bet / 10)}. Gain maximum d’un tour : ${casino.limits.book_max_win_x ? `×${fmt(casino.limits.book_max_win_x)} la mise (${fmt(winCap(bet))})` : fmt(casino.limits.max_win)}.</p>
       <div class="plines"><span>${View.LINES_NOTE}</span>${lines}</div>
       <label class="pvol"><span>Volume</span><input type="range" min="0" max="100" value="${Math.round(Audio.volume * 100)}" data-vol aria-label="Volume des sons"></label>`;
   }

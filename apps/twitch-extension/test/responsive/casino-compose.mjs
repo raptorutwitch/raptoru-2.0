@@ -163,6 +163,20 @@ const SCENARIOS = {
     { click: '.rules [data-rules]', wait: 400 },
     { click: '.htab', wait: 500 },
     { click: '[data-htab="mine"]', wait: 900, shot: 'historique' },
+    // « Voir les cartes » (11/12) : les vraies cartes de la manche, depuis Mes manches puis Cette table.
+    { click: '[data-cards]', wait: 900, shot: 'cartes' },
+    { click: '[data-cards-back]', wait: 300 },
+    { click: '[data-htab="table"]', wait: 400 },
+    // Clics dans la page : un clic Playwright fait défiler le conteneur (overflow caché) pour montrer la cible.
+    {
+      js: 'document.querySelector(".cz-host").shadowRoot.querySelector("[data-round]").click()',
+      wait: 400,
+    },
+    {
+      js: 'document.querySelector(".cz-host").shadowRoot.querySelector(".hd [data-cards]").click()',
+      wait: 500,
+      shot: 'cartes-table',
+    },
   ],
 };
 

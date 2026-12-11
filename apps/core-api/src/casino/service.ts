@@ -109,12 +109,36 @@ export const CASINO_SETTINGS = {
     max: 10_000,
   },
   book_max_bet: {
-    label: 'Machine à émotes : mise maximum',
+    label: 'Machine à émotes : mise maximum (plafond absolu)',
+    unit: 'Jetons',
+    default: 10_000,
+    min: 10,
+    max: 100_000,
+    help: 'décision d’Antoni du 11/12 : 10 000. La mise permise à un viewer est « % du solde » ci-dessous, entre la mise garantie et ce plafond, jamais au-delà du solde (docs/CASINO.md § 13).',
+  },
+  book_max_bet_base: {
+    label: 'Machine à émotes : mise maximum garantie (quel que soit le solde)',
     unit: 'Jetons',
     default: 1_000,
     min: 10,
-    max: 10_000,
-    help: 'le gain d’un tour (tours gratuits compris) est payé jusqu’au « gain maximum par partie » : au-delà de « gain maximum ÷ 1 000 », ce plafond retire du RTP (docs/CASINO.md § 13).',
+    max: 100_000,
+    help: 'tout viewer peut miser jusqu’à ce montant (dans la limite de son solde), même si « % du solde » donne moins.',
+  },
+  book_max_bet_pct: {
+    label: 'Machine à émotes : mise maximum en % du solde',
+    unit: '%',
+    default: 1,
+    min: 0,
+    max: 100,
+    help: '1 % : 1 000 000 de solde → 10 000 de mise. 0 = la mise garantie seulement.',
+  },
+  book_max_win_x: {
+    label: 'Machine à émotes : gain maximum d’un tour (× la mise)',
+    unit: '× la mise',
+    default: 500,
+    min: 50,
+    max: 5_000,
+    help: 'tours gratuits compris ; payé à ce montant et marqué « plafonné » au-delà. RTP simulé (50 millions de tours) : ×1 000 → 95,1 %, ×500 → 94,9 %, ×200 → 93,3 %, ×100 → 87,8 %. Remplace pour cette machine le « gain maximum par partie ».',
   },
   bj_main_min: {
     label: 'Blackjack : mise principale minimum',
@@ -389,6 +413,11 @@ export class CasinoService {
     return {
       book_min_bet: bookMin,
       book_max_bet: Math.max(bookMin, v('book_max_bet')),
+      /** The absolute ceiling (book_max_bet becomes the viewer's own allowance in viewerState). */
+      book_max_bet_ceiling: Math.max(bookMin, v('book_max_bet')),
+      book_max_bet_base: Math.max(bookMin, v('book_max_bet_base')),
+      book_max_bet_pct: v('book_max_bet_pct'),
+      book_max_win_x: v('book_max_win_x'),
       bj_main_min: Math.ceil(v('bj_main_min') / 10) * 10,
       bj_max_win: v('bj_max_win'),
       bj_side_max_return: v('bj_side_max_return'),
@@ -592,6 +621,13 @@ export class CasinoService {
             });
           cap = r.cap;
           most = r.best;
+        }
+        if (game === 'book') {
+          // Decision of 11/12: the bet allowed grows with the balance (bookMaxBet); the win is capped per bet (×500).
+          const max = bookMaxBet(lim, balance);
+          if (bet > max)
+            throw new CasinoError(409, 'above_max', { max, balance });
+          cap = most = bet * lim.book_max_win_x;
         }
         if (balance < bet)
           throw new CasinoError(409, 'insufficient_tokens', {
@@ -1115,6 +1151,8 @@ export class CasinoService {
           [channelId, viewer.id],
         )
       )[0]?.at;
+      // The emote machine's bet allowed to THIS viewer now (an older screen reads limits.book_max_bet as its cap).
+      limits.book_max_bet = bookMaxBet(limits, w.tokens);
       me = {
         balance: w.tokens,
         resume: unfinished ? this.ownView(unfinished) : null,
@@ -1513,6 +1551,27 @@ function lightView(r: RoundRow) {
       : {}),
     ...(bj ? { table: bj.table, round: bj.round, dealer: bj.outcome } : {}),
   };
+}
+
+/**
+ * The emote machine's largest bet for a balance (decision of 11/12): `pct` % of the balance, rounded down to 10, at least
+ * the guaranteed bet, at most the absolute ceiling; the balance itself bounds it further (insufficient_tokens).
+ */
+export function bookMaxBet(
+  l: {
+    book_min_bet: number;
+    book_max_bet: number;
+    book_max_bet_base: number;
+    book_max_bet_pct: number;
+  },
+  balance: number,
+) {
+  const share =
+    Math.floor((Math.max(0, balance) * l.book_max_bet_pct) / 1000) * 10;
+  return Math.max(
+    l.book_min_bet,
+    Math.min(l.book_max_bet, Math.max(l.book_max_bet_base, share)),
+  );
 }
 
 /** LeCroupier_'s share message, from the real round. Short; losses too, never as a win. */

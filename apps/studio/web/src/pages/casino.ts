@@ -100,7 +100,10 @@ const LIMITS: [key: string, label: string][] = [
     'Roulette : gain max. d’un ALL-IN (0 = off)',
   ],
   ['casino.book_min_bet', 'Machine à émotes : mise minimum'],
-  ['casino.book_max_bet', 'Machine à émotes : mise maximum'],
+  ['casino.book_max_bet', 'Machine à émotes : mise maximum (plafond)'],
+  ['casino.book_max_bet_base', 'Machine à émotes : mise max. garantie'],
+  ['casino.book_max_bet_pct', 'Machine à émotes : mise max. en % du solde'],
+  ['casino.book_max_win_x', 'Machine à émotes : gain max. d’un tour'],
   ['casino.bj_main_min', 'Blackjack : mise principale minimum'],
   ['casino.bj_max_win', 'Blackjack : gain net possible max. par manche'],
   ['casino.bj_side_max_return', 'Blackjack : retour max. des paris banque'],
@@ -153,6 +156,24 @@ function rtpAt(x: number) {
     if (x <= x1) return r0 + ((r1 - r0) * (x - x0)) / (x1 - x0);
   }
   return 95.1;
+}
+/** Emote machine: RTP by win cap (× the bet), simulated on the Core's engine (50 million rounds, 11/12; exact 95.23 %). */
+const BOOK_RTP_BY_CAP: [number, number][] = [
+  [50, 78.5],
+  [100, 87.8],
+  [200, 93.3],
+  [500, 94.9],
+  [1000, 95.1],
+  [5000, 95.2],
+];
+function bookRtpAt(x: number) {
+  if (x <= 50) return 78.5;
+  for (let i = 1; i < BOOK_RTP_BY_CAP.length; i++) {
+    const [x1, r1] = BOOK_RTP_BY_CAP[i]!;
+    const [x0, r0] = BOOK_RTP_BY_CAP[i - 1]!;
+    if (x <= x1) return r0 + ((r1 - r0) * (x - x0)) / (x1 - x0);
+  }
+  return 95.2;
 }
 const GAME_LABEL: Record<string, string> = {
   slot: 'Machine',
@@ -290,9 +311,14 @@ export function mountCasinoPage(root: HTMLElement) {
     if (!maxBet || !maxWin) return patch(z('rtp'), '');
     const x = maxWin / maxBet;
     const full = Math.floor(maxWin / 1000);
+    const bookX = val('casino.book_max_win_x');
+    const bookMax = val('casino.book_max_bet');
+    const book = bookX
+      ? ` Machine à émotes : gain plafonné à ×${fmt(bookX)} la mise, RTP ≈ <b>${bookRtpAt(bookX).toFixed(1).replace('.', ',')} %</b> quelle que soit la mise${bookMax ? ` (au plus ${fmt(bookX * bookMax)} Jetons d’un tour)` : ''}.`
+      : '';
     patch(
       z('rtp'),
-      `Gain maximum = ${fmt(Math.round(x))} × la mise maximale : RTP de la machine ≈ <b>${rtpAt(x).toFixed(1).replace('.', ',')} %</b> à la mise maximale, ${x >= 1000 ? 'sans effet' : `95,1 % jusqu’à ${fmt(full)} de mise`}. Un gain plafonné est montré « plafonné » au joueur (jamais en silence) ; la roulette refuse avant le tirage une mise qui pourrait dépasser le plafond.`,
+      `Gain maximum = ${fmt(Math.round(x))} × la mise maximale : RTP de la machine ≈ <b>${rtpAt(x).toFixed(1).replace('.', ',')} %</b> à la mise maximale, ${x >= 1000 ? 'sans effet' : `95,1 % jusqu’à ${fmt(full)} de mise`}. Un gain plafonné est montré « plafonné » au joueur (jamais en silence) ; la roulette refuse avant le tirage une mise qui pourrait dépasser le plafond.${book}`,
     );
   }
   function paintApply() {

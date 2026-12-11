@@ -37,7 +37,11 @@ const rng = { int: (n) => Math.floor(Math.random() * n) };
 // The Core's defaults (apps/core-api/src/casino/service.ts CASINO_SETTINGS → limits()).
 const LIMITS = Object.freeze({
   book_min_bet: 20,
-  book_max_bet: 1_000,
+  book_max_bet: 10_000,
+  book_max_bet_ceiling: 10_000,
+  book_max_bet_base: 1_000,
+  book_max_bet_pct: 1,
+  book_max_win_x: 500,
   bj_main_min: 100,
   bj_max_win: 1_000_000,
   bj_side_max_return: 100_000,
@@ -113,7 +117,10 @@ const HOST_MODULES = {
 
 // --- Rounds (slot, book, roulette) ---------------------------------------------------------------------------------------
 function record(game, bet, raw, outcome) {
-  const payout = Math.min(raw, LIMITS.max_win);
+  const payout = Math.min(
+    raw,
+    game === 'book' ? bet * LIMITS.book_max_win_x : LIMITS.max_win,
+  );
   const row = {
     round_id: crypto.randomUUID(),
     game,
@@ -179,6 +186,19 @@ function spinSlot(bet) {
     coffre,
   });
 }
+
+/** The Core's casino/service.ts bookMaxBet (11/12): 1 % of the balance, from 1 000 to 10 000. */
+const bookMax = (b) =>
+  Math.max(
+    LIMITS.book_min_bet,
+    Math.min(
+      LIMITS.book_max_bet_ceiling,
+      Math.max(
+        LIMITS.book_max_bet_base,
+        Math.floor((Math.max(0, b) * LIMITS.book_max_bet_pct) / 1000) * 10,
+      ),
+    ),
+  );
 
 function spinBook(bet) {
   const kind = forced.book;
@@ -250,7 +270,7 @@ function spin(game, body, key) {
       throw refuse('invalid_bet', {}, 400);
     const [min, max] =
       game === 'book'
-        ? [LIMITS.book_min_bet, LIMITS.book_max_bet]
+        ? [LIMITS.book_min_bet, bookMax(balance)]
         : [LIMITS.slot_min_bet, LIMITS.slot_max_bet];
     if (bet < min) throw refuse('below_min', { min });
     if (bet > max) throw refuse('above_max', { max });
@@ -432,6 +452,7 @@ function mutate(t, fn) {
           round: last.round,
           outcome: last.outcome,
           dealer: last.dealer,
+          dealer_cards: last.dealerCards,
           player: p,
         },
         created_at: new Date().toISOString(),
@@ -798,6 +819,8 @@ function rigFor(t, kind) {
     // Split d'As (retour d'Antoni du 23/11) : main 1 A + 10 = 21, main 2 A + 5 — chacune s'arrête à une carte.
     aces21: { seats: { [seat]: [1, 1] }, dealer: [9, 7], then: [10, 5] },
     blackjack: { seats: { [seat]: [1, 10] }, dealer: [9, 7] },
+    // 21 en 3 cartes des deux côtés (audit du 11/12) : 7 + 7 + 7 contre 10 + 6 + 5 — égalité, jamais « BJ ».
+    three21: { seats: { [seat]: [7, 7] }, dealer: [10, 6], then: [7, 5] },
     insurance: { seats: { [seat]: [10, 9] }, dealer: [1, 10] },
     even: { seats: { [seat]: [1, 10] }, dealer: [1, 7] },
     double: { seats: { [seat]: [6, 5] }, dealer: [6, 10], then: [10] },
@@ -1016,7 +1039,7 @@ if (window.top !== window) {
 
 window.__casinoDemo = {
   /** `kind`: slot/book random|loss|line|wild|lines|big|bonus (book: bigbonus too); roulette a number or 'random';
-   *  blackjack random|pair|resplit|aces|blackjack|insurance|even|double|dealer_bust|bust|many (the viewer's next deal). */
+   *  blackjack random|pair|resplit|aces|aces21|blackjack|three21|insurance|even|double|dealer_bust|bust|many (the viewer's next deal). */
   next(game, kind) {
     forced[game] =
       game === 'roulette' && kind !== 'random' ? Number(kind) : kind;

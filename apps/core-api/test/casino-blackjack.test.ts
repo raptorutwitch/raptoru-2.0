@@ -7,7 +7,7 @@ import * as B from '../src/casino/book.js';
 import { BlackjackService } from '../src/casino/blackjack/service.js';
 import * as R from '../src/casino/blackjack/rules.js';
 import { seededRng, type IntRng } from '../src/casino/rng.js';
-import { CasinoError } from '../src/casino/service.js';
+import { bookMaxBet, CasinoError } from '../src/casino/service.js';
 import { editWallet } from '../src/lab-moderation/store.js';
 import { setup, type TestCore } from './helpers.js';
 
@@ -132,6 +132,54 @@ describe('blackjack rules — identical to the validated prototype', () => {
       );
       expect(R.insurancePayout(50, dealer)).toBe(P.insurancePayout(50, dealer));
     }
+  });
+});
+
+describe('blackjack settlement — natural vs ordinary 21 (viewer report, 11/12)', () => {
+  // Card ids: rank = id % 13 + 1 (0 = A♠, 9 = 10♠, 12 = K♠, 6 = 7♠; +13 = another suit).
+  const hand = (cards: number[], fromSplit = false) =>
+    R.newHand(cards, 100, { fromSplit });
+  const NAT = [0, 12]; // A K
+  const D21_3 = [12, 4, 5]; // K 5 6 = 21 in three cards
+  const P21_3 = [6, 19, 32]; // 7 7 7
+  it('a natural is exactly two cards on the deal; three cards to 21 is an ordinary 21 for both sides', () => {
+    expect(R.isNatural(NAT)).toBe(true);
+    expect(R.isNatural(P21_3)).toBe(false);
+    expect(R.dealerOutcome(D21_3)).toBe(21);
+    expect(R.dealerOutcome(NAT)).toBe('BJ');
+  });
+  it('two ordinary 21s push (stake back)', () => {
+    expect(R.settleHand(hand(P21_3), D21_3)).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
+  });
+  it('a natural beats an ordinary 21 (3:2); an ordinary 21 loses to a natural', () => {
+    expect(R.settleHand(hand(NAT), D21_3)).toEqual({
+      verdict: 'blackjack',
+      payout: 250,
+    });
+    expect(R.settleHand(hand(P21_3), NAT)).toEqual({
+      verdict: 'lose',
+      payout: 0,
+    });
+  });
+  it('two naturals push', () => {
+    expect(R.settleHand(hand(NAT), [13, 25])).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
+  });
+  it('21 in two cards after a split is an ordinary 21: 1:1 against 20, a push against a three-card 21', () => {
+    expect(R.isNatural(NAT, true)).toBe(false);
+    expect(R.settleHand(hand(NAT, true), [12, 9])).toEqual({
+      verdict: 'win',
+      payout: 200,
+    });
+    expect(R.settleHand(hand(NAT, true), D21_3)).toEqual({
+      verdict: 'push',
+      payout: 100,
+    });
   });
 });
 
@@ -281,6 +329,21 @@ describe('blackjack service — tables, money, secrets', () => {
       game: 'blackjack',
     })) as unknown as { rounds: unknown[] };
     expect(JSON.stringify(h)).toContain('blackjack');
+    // The real cards are kept with the round (the « Voir les cartes » history view, 11/12): the dealer's and each hand's.
+    const [mine] = await core.db.query<{
+      outcome: {
+        dealer_cards: number[];
+        player: { hands: { cards: number[]; total: number }[] };
+      };
+    }>(
+      "select outcome from casino_rounds where game = 'blackjack' and viewer_id = $1",
+      [A.id],
+    );
+    expect(mine!.outcome.dealer_cards.map(R.valueOf)).toEqual([6, 10, 10]);
+    expect(mine!.outcome.player.hands[0]!.cards.map(R.valueOf)).toEqual([
+      10, 2, 10,
+    ]);
+    expect(s.history.at(-1)!.dealerCards).toEqual(mine!.outcome.dealer_cards);
   });
 
   it('split: two hands, two stakes, settled independently; a resent split never debits twice (post-live audit BJ-01/BJ-07)', async () => {
@@ -544,6 +607,82 @@ describe('emote machine service — one intent, one round, paid once', () => {
   });
 });
 
+// 11/12 (Antoni): the emote machine's bet follows the balance — 1 % of it, from 1 000 to 10 000, never above the
+// balance — and a round's win is capped at ×500 the bet (RTP ≈ 94.9 % at every bet, docs/CASINO.md § 13).
+describe('emote machine — the bet allowed follows the balance; the win is capped per bet', () => {
+  const L = {
+    book_min_bet: 20,
+    book_max_bet: 10_000,
+    book_max_bet_base: 1_000,
+    book_max_bet_pct: 1,
+  };
+  it('1 % of the balance, rounded down to 10, between the guaranteed 1 000 and the 10 000 ceiling', () => {
+    expect(
+      [0, 50_000, 123_456, 345_678, 500_000, 1_000_000, 8_000_000].map((b) =>
+        bookMaxBet(L, b),
+      ),
+    ).toEqual([1_000, 1_000, 1_230, 3_450, 5_000, 10_000, 10_000]);
+    expect(bookMaxBet({ ...L, book_max_bet_pct: 0 }, 9_000_000)).toBe(1_000);
+  });
+  it('the Core refuses above the viewer’s own maximum (with it), takes it at the maximum; the screen gets it', async () => {
+    const core = await lab([A, Bo], 345_678);
+    await editWallet(
+      core.db,
+      core.clock.now(),
+      CH,
+      Bo.id,
+      'set',
+      { tokens: 2_000_000 },
+      'test',
+    );
+    const refused = await core.casino
+      .spinBook(CH, A, { key: 'book-max-0001', bet: 3_460 })
+      .catch((e: CasinoError) => e);
+    expect(refused).toMatchObject({
+      code: 'above_max',
+      details: { max: 3_450 },
+    });
+    expect(await tokens(core)).toBe(345_678);
+    await core.casino.spinBook(CH, A, { key: 'book-max-0002', bet: 3_450 });
+    // The whale: 10 000, not more (the ceiling, before the wallet is even read).
+    await core.casino.spinBook(CH, Bo, { key: 'book-max-0003', bet: 10_000 });
+    expect(
+      await code(
+        core.casino.spinBook(CH, Bo, { key: 'book-max-0004', bet: 10_010 }),
+      ),
+    ).toBe('above_max');
+    const st = (await core.casino.viewerState(CH, Bo)) as unknown as {
+      limits: Record<string, number>;
+    };
+    expect(st.limits).toMatchObject({
+      book_max_bet_ceiling: 10_000,
+      book_max_bet_base: 1_000,
+      book_max_bet_pct: 1,
+      book_max_win_x: 500,
+    });
+    expect(st.limits.book_max_bet).toBe(
+      bookMaxBet(st.limits as typeof L, await tokens(core, Bo)),
+    );
+  });
+  it('a round (free spins included) is paid up to ×book_max_win_x the bet, marked « plafonné »; not the global cap', async () => {
+    const core = await lab([A], 1_000_000);
+    core.casino.rng = seededRng(5) as IntRng;
+    await core.moduleSettings.set(CH, 'casino.book_max_win_x', 50, 'test');
+    let capped: { payout: number; raw_payout: number; capped: boolean } | null =
+      null;
+    for (let i = 0; i < 40 && !capped; i++) {
+      const r = (await core.casino.spinBook(CH, A, {
+        key: `book-cap-${String(i).padStart(4, '0')}`,
+        bet: 1_000,
+        test: { bonus: 5, big: true },
+      })) as { round: { payout: number; raw_payout: number; capped: boolean } };
+      if (r.round.capped) capped = r.round;
+    }
+    expect(capped).toMatchObject({ payout: 50_000, capped: true });
+    expect(capped!.raw_payout).toBeGreaterThan(50_000);
+  });
+});
+
 // 09/12 (Antoni): split Aces are played like any hand (several hits, a stand, a bust; Ace + 10 stays a plain 21; no
 // re-split and no double, as before), and the dealer draws nothing when no hand and no bank bet waits for its total.
 describe('blackjack — split Aces play on; the dealer stops when nobody is left to beat', () => {
@@ -678,6 +817,13 @@ describe('blackjack — split Aces play on; the dealer stops when nobody is left
     expect(s.outcome).toBe(17);
     expect(await r.net()).toEqual([200]);
     expect(s.history.at(-1)!.players[0]).toMatchObject({ bj: false, net: 200 });
+    // The history labels this split Ace + 10 « 21 », never « BJ » (audit of 11/12): no natural recorded.
+    expect(
+      s.history.at(-1)!.players[0]!.hands.map((h) => [h.total, h.natural]),
+    ).toEqual([
+      [18, false],
+      [21, false],
+    ]);
     const rows = await core.db.query<{ bet: number; payout: number }>(
       "select bet, payout from casino_rounds where game = 'blackjack' and viewer_id = $1",
       [A.id],

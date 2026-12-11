@@ -41,6 +41,10 @@ Simulation du moteur du Core, 2 000 000 de tours : RTP 95,4 % (exact : 95,23 %),
 plafond de gain par tour : ×1 000 (mise max 1 000, gain max 1 000 000, réglages par défaut) −0,03 point ; ×500
 −0,36 ; ×100 −7,6. Garder `book_max_bet` ≤ `max_win` ÷ 1 000.
 
+**Depuis le 11/12** (décision d'Antoni, CASINO.md § 13) : la mise suit le solde (1 % du solde, de 1 000 à 10 000) et le
+gain d'un tour est plafonné à ×500 la mise (`book_max_win_x`), indépendamment de `max_win`. Le RTP est de 94,9 % à
+toutes les mises (simulation de 50 millions de tours).
+
 ## Livraison (20/11/2026)
 
 - **PR #90** fusionnée : `main` = `18a4b048`. CI verte. Un correctif hors Casino en passant : la liste « À traiter »
