@@ -1040,6 +1040,9 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
   const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
   const cls = (n) => (n > 0 ? 'g' : n < 0 ? 'l' : 'e');
   const VERDICT = { blackjack: 'blackjack', even: 'gain assuré', win: 'gagné', push: 'égalité', lose: 'perdu', bust: 'bust' };
+  // « BJ » pour un blackjack naturel seulement (le Core le dit ; même money = naturel), jamais pour un 21 en 3 cartes
+  // ou après un Split. Un naturel à égalité contre celui de la banque reste « BJ » (manches enregistrées depuis le 11/12).
+  const handScore = (h) => (h.natural || h.verdict === 'blackjack' || h.verdict === 'even' ? 'BJ' : String(h.total));
   function paintHistory() {
     if (cardsOf) return paintCards();
     const list = [...(st?.history ?? [])].reverse();
@@ -1054,7 +1057,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
                 .map((p) => {
                   const hands = p.hands ?? [];
                   const mainNet = (p.mainPaid ?? 0) - (p.main ?? 0);
-                  const handTxt = hands.map((h) => `${h.verdict === 'blackjack' ? 'BJ' : h.total}${h.doubled ? ' ×2' : ''} ${VERDICT[h.verdict] ?? ''}`).join(' · ');
+                  const handTxt = hands.map((h) => `${handScore(h)}${h.doubled ? ' ×2' : ''} ${VERDICT[h.verdict] ?? ''}`).join(' · ');
                   const sides = (p.side ?? [])
                     .map((x) => `<li class="${x.payout ? 'g' : 'l'}"><span><em>Pari ${SIDE_LABEL[x.spot]}</em> · ${fmt(x.stake)} misés · ${x.payout ? `retour ${fmt(x.payout)}` : 'perdu'}</span><b>${signed(x.payout - x.stake)}</b></li>`)
                     .join('');
@@ -1158,7 +1161,7 @@ export function createTableView(host, { client, spectator = false, canAnnounce =
           .map(
             (p) =>
               `<div class="hcv__p${p.me ? ' me' : ''}"><p class="hcv__name">${esc(p.name)}</p>${p.hands
-                .map((h, k) => row(p.hands.length > 1 ? `Main ${k + 1}` : 'Main', h.cards, `${h.verdict === 'blackjack' ? 'BJ' : h.total}${h.doubled ? ' ×2' : ''}`, h.verdict))
+                .map((h, k) => row(p.hands.length > 1 ? `Main ${k + 1}` : 'Main', h.cards, `${handScore(h)}${h.doubled ? ' ×2' : ''}`, h.verdict))
                 .join('')}</div>`,
           )
           .join('') +

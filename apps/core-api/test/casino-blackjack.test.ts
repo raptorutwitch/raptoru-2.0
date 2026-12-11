@@ -741,6 +741,13 @@ describe('blackjack — split Aces play on; the dealer stops when nobody is left
     expect(s.outcome).toBe(17);
     expect(await r.net()).toEqual([200]);
     expect(s.history.at(-1)!.players[0]).toMatchObject({ bj: false, net: 200 });
+    // The history labels this split Ace + 10 « 21 », never « BJ » (audit of 11/12): no natural recorded.
+    expect(
+      s.history.at(-1)!.players[0]!.hands.map((h) => [h.total, h.natural]),
+    ).toEqual([
+      [18, false],
+      [21, false],
+    ]);
     const rows = await core.db.query<{ bet: number; payout: number }>(
       "select bet, payout from casino_rounds where game = 'blackjack' and viewer_id = $1",
       [A.id],

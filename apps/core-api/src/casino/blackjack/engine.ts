@@ -169,6 +169,8 @@ export interface HistoryRound {
       doubled: boolean;
       /** The hand's real cards (since 11/12). */
       cards?: Card[];
+      /** A natural (2 cards on the deal, never split), whatever the verdict (a push against the dealer's, even money). */
+      natural?: boolean;
     }[];
     side: { spot: string; stake: number; payout: number }[];
     insurance: { stake: number; payout: number } | null;
@@ -823,6 +825,7 @@ function settle(t: TableState, ctx: Ctx) {
           verdict: h.verdict,
           doubled: h.doubled,
           cards: [...h.cards],
+          natural: isNatural(h.cards, h.fromSplit),
         })),
         side: Object.entries(x.result!.side).map(([spot, r]) => ({
           spot,

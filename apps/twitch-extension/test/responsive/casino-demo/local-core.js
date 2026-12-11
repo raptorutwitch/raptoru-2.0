@@ -799,6 +799,8 @@ function rigFor(t, kind) {
     // Split d'As (retour d'Antoni du 23/11) : main 1 A + 10 = 21, main 2 A + 5 — chacune s'arrête à une carte.
     aces21: { seats: { [seat]: [1, 1] }, dealer: [9, 7], then: [10, 5] },
     blackjack: { seats: { [seat]: [1, 10] }, dealer: [9, 7] },
+    // 21 en 3 cartes des deux côtés (audit du 11/12) : 7 + 7 + 7 contre 10 + 6 + 5 — égalité, jamais « BJ ».
+    three21: { seats: { [seat]: [7, 7] }, dealer: [10, 6], then: [7, 5] },
     insurance: { seats: { [seat]: [10, 9] }, dealer: [1, 10] },
     even: { seats: { [seat]: [1, 10] }, dealer: [1, 7] },
     double: { seats: { [seat]: [6, 5] }, dealer: [6, 10], then: [10] },
@@ -1017,7 +1019,7 @@ if (window.top !== window) {
 
 window.__casinoDemo = {
   /** `kind`: slot/book random|loss|line|wild|lines|big|bonus (book: bigbonus too); roulette a number or 'random';
-   *  blackjack random|pair|resplit|aces|blackjack|insurance|even|double|dealer_bust|bust|many (the viewer's next deal). */
+   *  blackjack random|pair|resplit|aces|aces21|blackjack|three21|insurance|even|double|dealer_bust|bust|many (the viewer's next deal). */
   next(game, kind) {
     forced[game] =
       game === 'roulette' && kind !== 'random' ? Number(kind) : kind;
