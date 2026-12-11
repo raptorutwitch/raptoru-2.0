@@ -63,7 +63,13 @@ beforeEach(async () => {
 afterEach(async () => {
   host.stop();
   await new Promise((r) => server.close(r));
-  await rm(dir, { recursive: true, force: true });
+  // Windows: a file the host just closed can still be held for a moment (ENOTEMPTY in the release run of 11/12).
+  await rm(dir, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
 });
 
 /** Reads a page's event stream; `until` resolves when an event matches. */
