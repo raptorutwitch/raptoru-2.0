@@ -12,7 +12,19 @@ Aucune archive n'a été créée, copiée ni versionnée. Les ZIP **ne vont jama
 Les 7 statuts à ne pas confondre : sur `main` → construit → publié → déployé → activé → vérifié en test → **testé en
 live**. Seul « validé par Antoni » vaut validation ([PROJECT_STATUS.md](PROJECT_STATUS.md) § 2).
 
-## 0 ter. Rebranding de l'extension, 10/12/2026 soir (fait foi sur la livraison qui suit)
+## 0 quater. Audit Casino, 11/12/2026 (fait foi sur les livraisons qui suivent)
+
+GO écrit d'Antoni (mandat du 11/12 : machine à émotes, correctifs Blackjack, historique des cartes ; « Je valide
+l'inventaire et te donne toutes les autorisations de livraison nécessaires »).
+
+| Élément         | Valeur                                                                                                                                                                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core            | **`837f44c7`** (PR #177 : cartes et naturels du Blackjack enregistrés, mise de la machine à émotes = 1 % du solde de 1 000 à 10 000, gain d'un tour ×500), déployé le 11/12 à 13:18–13:20 UTC hors live (déploiement `xi1xiwrtontcsavd2msjrij2`, sans migration) ; retour : `170324c5`. Limites relues en Production : 20 / 10 000 / 1 000 / 1 % / ×500 |
+| Bot             | `df3adb5e`, inchangé                                                                                                                                                                                                                                                                                                                                    |
+| Studio          | **0.1.54** publiée le 11/12 (`65c61ae1` = `837f44c7` + correctif du test chatbox-host, PR #178 ; workflow `48803270576`, après deux échecs de tests Windows instables sans rien publier) : quatre réglages de la machine à émotes et son RTP) ; installée : 0.1.51 jusqu'au clic d'Antoni                                                               |
+| Prête à publier | `raptoru-live-PRODUCTION-837f44c72c55-depuis-be1744e-87-commits-shell-v2.zip`, SHA-256 `40164baf0764296247aa808b4e625ed7559b59711cb1af0d835dde0ac84d33d7`, inventaire `dce832faf8c4` validé (87 commits) ; dans `Worktrees/agent/apps/twitch-extension/release/`. Remplace `6b71ef89c091`                                                               |
+
+## 0 ter. Rebranding de l'extension, 10/12/2026 soir
 
 GO écrit d'Antoni (mandat « Dernière passe ergonomique avant livraison »).
 

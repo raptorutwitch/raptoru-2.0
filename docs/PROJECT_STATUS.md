@@ -22,7 +22,12 @@ Antoni. Le **Core** décide (données, Jetons, règles), le **bot `LeCroupier_`*
 SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public** depuis le 28/10
 ([../SECURITY.md](../SECURITY.md)).
 
-**Où on en est (10/12, soir)** :
+**Où on en est (11/12)** :
+
+- **Audit Casino livré le 11/12** (GO écrit, PR #177) : Core **`837f44c7`** déployé hors live (sans migration ; retour
+  `170324c5`), Studio **0.1.54** publiée, **ZIP final `837f44c72c55`** (87 commits, inventaire `dce832faf8c4` validé) qui
+  remplace `6b71ef89c091`. « Voir les cartes » dans l'historique du Blackjack, « BJ » pour les seuls naturels, machine
+  à émotes à 1 % du solde (1 000 à 10 000) et gain ×500 la mise (RTP 94,9 %). Non validé par Antoni.
 
 - Production à jour de `main` (livraison du 10/12 soir, GO écrit d'Antoni) : Core **`170324c5`** (rebranding (PR #174 : Hub regroupé et favoris, languette Tombola, profil, onglets Interactions, modération Chaos, Jeu des mots temps réel) ;
   migration `20261210130000_ext_viewer_favorites` appliquée après sauvegarde), bot `df3adb5e` (à jour : `main` ne lui apporte que des schémas partagés qu'il ne lit pas),
@@ -59,11 +64,11 @@ SAMMI est abandonné (20/10), WizeBot retiré (29/10). Le dépôt est **public**
 | Core `raptoru-core` (Coolify, VPS) | **`454991c8`** (Jeu des mots, modération Dragon), déployé le 10/12 13:06 UTC par l'agent (GO écrit, hors live, déploiement `lyrcivjtcvx0tqpos2j2ghfg`) ; sain                                         | Coolify + `/v1/ops/status`                               | `ba422280` (`deploy core ba42228018d3313c3dce6d97a6499cc740f7fef0 --rollback --go`) |
 | Bot `raptoru-bot` (Coolify, VPS)   | **`df3adb5e`** (22/11), `CHATBOX_RELAY=true`, un seul bot actif                                                                                                                                       | idem                                                     | `2c04a5db`                                                                          |
 | Base PostgreSQL 17                 | sauvegarde Coolify quotidienne 04:00 UTC sur le VPS (dernière réussie : 10/12 04:00 UTC, 32 095 461 o) ; **copie hors VPS la plus récente : 07/11** (celle du 10/12 attend le clic Download d'Antoni) | `coolify-deploy.mjs status`, disque                      | [BACKUPS.md](BACKUPS.md)                                                            |
-| Studio (PC)                        | **0.1.52** publiée le 10/12 (Latest, `454991c8`, workflow `48552702191`) ; installée : 0.1.51                                                                                                         | releases GitHub, `build-info.json`                       | réinstaller 0.1.51                                                                  |
+| Studio (PC)                        | **0.1.54** publiée le 11/12 (Latest, `65c61ae1`, workflow `48803270576`) ; installée : 0.1.51                                                                                                         | releases GitHub, `build-info.json`                       | réinstaller 0.1.51                                                                  |
 | Site raptoru.fr                    | `581e0017` (PR #117 : kit des cosmétiques, documentation ; aucun effet visible)                                                                                                                       | `raptoru.fr/api/status` le 10/12                         | redéployer le commit précédent dans Coolify                                         |
 | Extension **publique**             | **`be1744e75f63`** (prouvée par Antoni le 20/11)                                                                                                                                                      | `apps/twitch-extension/PUBLISHED`                        | console Twitch                                                                      |
 | Extension **Hosted Test**          | `388143f86d52` téléversée par Antoni le 09/12 (avant le lot du soir)                                                                                                                                  | [REPRISE.md](REPRISE.md) § 0                             | —                                                                                   |
-| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip`, SHA-256 `792bf346…1d90d76`, inventaire `ad015cb4c63b` validé                                                       | `Worktrees\agent\…\release\`                             | —                                                                                   |
+| Extension **prête**                | ZIP `raptoru-live-PRODUCTION-837f44c72c55-depuis-be1744e-87-commits-shell-v2.zip`, SHA-256 `40164baf…ac84d33d7`, inventaire `dce832faf8c4` validé                                                     | `Worktrees\agent\…\release\`                             | —                                                                                   |
 | Drapeaux du Core                   | `CASINO_EXTENSION=on`, `MUSIC_HUB_EXTENSION=on`, `CHAOS_EXTENSION=on` (27/11) ; réglages `dragon.enabled` 1, `chaos.enabled` **à relever dans Studio**                                                | API Coolify (20/11, 27/11), Studio                       | `off` + redémarrage (GO)                                                            |
 | OBS                                | **33.0.1**, plugins réparés le 10/11, SE.Live désactivé ; « Scène Dofus » ajoutée le 09/12                                                                                                            | [OBS_ENVIRONNEMENT.md](OBS_ENVIRONNEMENT.md)             | § 4 de ce document                                                                  |
 | Staging `raptoru-core-staging`     | version non revérifiée                                                                                                                                                                                | —                                                        | —                                                                                   |
@@ -94,6 +99,7 @@ L'état de chaque module (développé, livré, validé, problèmes, reste, matur
 
 | Date     | Événement                                                                                                                                                                                                                                                       | Preuve                                                                                             |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 11/12    | Audit Casino (GO écrit, PR #177) : Core `837f44c7`, Studio 0.1.54, ZIP final `837f44c72c55` (87 commits) ; cartes du Blackjack, machine à émotes à 1 % du solde                                                                                                 |
 | 10/12    | Rebranding de l'extension (GO écrit) : Core `170324c5` (favoris, migration), Studio 0.1.53, ZIP final `6b71ef89c091` (84 commits) ; aperçu à jour                                                                                                               | [INVENTAIRE_RELEASES.md](INVENTAIRE_RELEASES.md) § 0 ter                                           |
 | 10/12    | Livraison finale de la consolidation (GO écrit) : Core `454991c8` (Jeu des mots, modération Dragon), Studio 0.1.52, site `581e0017` (PR #117), ZIP final `4b5064476488` ; aperçu local de toute l'extension ; dépôt privé du Panthéon ; enquête timeouts Twitch | [REPRISE.md](REPRISE.md) § 0                                                                       |
 | 10/12    | Bilan global avant la V1 officielle ; ligne Dragon du Dock acceptée par Antoni                                                                                                                                                                                  | [BILAN_V1_2026-12-10.md](BILAN_V1_2026-12-10.md)                                                   |
@@ -153,8 +159,8 @@ Avant : [archive/PROJECT_STATUS_2026-11-22.md](archive/PROJECT_STATUS_2026-11-22
 
 ## 12. Ce qui demande encore Antoni
 
-1. **Studio 0.1.53** : « Rechercher une mise à jour » puis installer (hors live).
-2. **Extension** : téléverser le ZIP `raptoru-live-PRODUCTION-6b71ef89c091-depuis-be1744e-84-commits-shell-v2.zip`
+1. **Studio 0.1.54** : « Rechercher une mise à jour » puis installer (hors live).
+2. **Extension** : téléverser le ZIP `raptoru-live-PRODUCTION-837f44c72c55-depuis-be1744e-87-commits-shell-v2.zip`
    (dossier `Worktrees/agent/apps/twitch-extension/release/`) en Hosted Test hors live, recette PC + téléphones,
    soumission, Release ([ROADMAP.md](ROADMAP.md) § 0).
 3. **Sauvegarde du 10/12** : Coolify › `raptoru-prod-postgres` › Backups › ligne du 10/12 04:00 (32 095 461 o) ›
